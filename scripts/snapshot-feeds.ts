@@ -1,0 +1,101 @@
+// Fetches every feed once and writes src/data/snapshot.json, which the static
+// preview (and the app's very first launch offline) shows until live feeds load.
+//   node scripts/snapshot-feeds.ts            (Node 22.18+, behind a proxy add NODE_USE_ENV_PROXY=1)
+import { writeFileSync } from 'node:fs'
+import { fetchSource } from '../src/data/adapters.ts'
+import { BLUESKY, SOURCES } from '../src/data/sources.ts'
+import { fetchAuthorPosts, fetchVideos } from '../src/data/social.ts'
+import { canExtract, extractText } from '../src/data/extract.ts'
+import { parseHTML } from 'linkedom'
+import { fetchRedditHot } from '../src/data/reddit.ts'
+
+// PUBLIC=1: build for the public website. Stories keep only a short excerpt and
+// a link; no full article text is stored or served.
+const PUBLIC = process.env.PUBLIC === '1'
+const OUT = process.env.OUT ?? new URL('../src/data/snapshot.json', import.meta.url).pathname
+
+const UA = 'Mozilla/5.0 (compatible; KnicksTape/0.1; RSS reader)'
+const get = async (url: string) => {
+  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/rss+xml, application/xml, application/json, */*' }, signal: AbortSignal.timeout(15000) })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.text()
+}
+
+const report: string[] = []
+const all = []
+for (const s of SOURCES.filter((x) => x.feed && x.feed.type !== 'youtube')) {
+  try {
+    if (s.feed!.type === 'reddit' && process.env.REDDIT_CLIENT_ID) {
+      const r = await fetchRedditHot(s, { clientId: process.env.REDDIT_CLIENT_ID, clientSecret: process.env.REDDIT_CLIENT_SECRET ?? '', userAgent: process.env.REDDIT_USER_AGENT ?? 'web:knicks-tape:v0.1' })
+      report.push(`ok   reddit (API)  ${r.length} posts`)
+      all.push(...r.slice(0, 20))
+      continue
+    }
+    const stories = (await fetchSource(s, get)).slice(0, s.id === 'gnews' ? 25 : 15)
+    const full = stories.filter((x) => x.full).length
+    report.push(`ok   ${s.id.padEnd(12)} ${String(stories.length).padStart(3)} stories, ${full} full text`)
+    all.push(...stories)
+  } catch (e) {
+    report.push(`FAIL ${s.id.padEnd(12)} ${(e as Error).message}`)
+  }
+}
+const videos = []
+for (const s of SOURCES.filter((x) => x.feed?.type === 'youtube')) {
+  try {
+    const r = await fetchVideos(s, get)
+    report.push(`ok   ${s.id.padEnd(12)} ${String(r.videos.length).padStart(3)} videos (channel ${r.channelId})`)
+    videos.push(...r.videos.slice(0, 8))
+  } catch (e) {
+    report.push(`FAIL ${s.id.padEnd(12)} ${(e as Error).message}`)
+  }
+}
+videos.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+const posts = []
+for (const a of BLUESKY) {
+  try {
+    const p = await fetchAuthorPosts(a, get, 10)
+    posts.push(...p)
+    report.push(`ok   bsky ${a.handle.padEnd(28)} ${p.length} posts`)
+  } catch (e) {
+    report.push(`FAIL bsky ${a.handle} ${(e as Error).message}`)
+  }
+}
+posts.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+
+// Reader mode for the preview: pre-extract article text the way the app does on tap.
+const parse = (html: string) => parseHTML(html).document as unknown as Document
+let extracted = 0
+await Promise.all(
+  all.map(async (st) => {
+    if (PUBLIC) return
+    const src = SOURCES.find((x) => x.id === st.sourceId)!
+    if (!canExtract(st, src)) return
+    try {
+      const body = await extractText(st.url, get, parse)
+      if (body) {
+        st.body = body
+        st.full = true
+        st.extracted = true
+        st.minutes = Math.max(1, Math.round(body.join(' ').split(/\s+/).length / 230))
+        st.hot = 70
+        extracted++
+      }
+    } catch {
+      /* keep the excerpt */
+    }
+  }),
+)
+report.push(`reader mode: pulled full text for ${extracted} stories`)
+
+if (PUBLIC) {
+  for (const st of all) {
+    st.body = st.body?.slice(0, 1).map((p) => (p.length > 280 ? p.slice(0, 277) + '…' : p))
+    st.full = false
+    st.extracted = false
+    st.minutes = undefined
+  }
+  report.push('public build: stories trimmed to a short excerpt + link')
+}
+writeFileSync(OUT, JSON.stringify({ generatedAt: new Date().toISOString(), stories: all, videos, posts }))
+console.log(report.join('\n'))
+console.log(`\n${all.length} stories written`)

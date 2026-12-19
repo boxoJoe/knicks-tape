@@ -1,0 +1,131 @@
+// Domain model. Kept framework-free so it can be reused by a native (Swift) port
+// or a backend aggregator later.
+
+export type SourceKind = 'news' | 'blog' | 'team' | 'social' | 'video' | 'podcast'
+export type Access = 'free' | 'paid' | 'metered'
+
+export interface Source {
+  id: string
+  name: string
+  short: string // 2-3 letter monogram
+  kind: SourceKind
+  access: Access
+  url: string
+  /** Where an adapter pulls from (RSS, Reddit JSON, YouTube channel feed, etc.). */
+  feed?: { type: 'rss' | 'reddit' | 'youtube' | 'api'; url: string; knicksOnly?: boolean }
+  color: string
+  /** Feed carries the whole article, so it can be read inside the app. */
+  fullText?: boolean
+}
+
+export type StoryTag = 'game' | 'rumor' | 'injury' | 'analysis' | 'feature' | 'highlight' | 'presser'
+
+export interface Story {
+  id: string
+  sourceId: string
+  title: string
+  dek?: string
+  author?: string
+  url: string
+  publishedAt: string // ISO
+  tags: StoryTag[]
+  players?: string[] // player ids
+  minutes?: number // read / watch / listen length
+  body?: string[] // paragraphs shown in the reader (free sources / excerpts only)
+  hot?: number // 0-100 engagement score used for ranking
+  outlet?: string // original publisher, for aggregator feeds like Google News
+  full?: boolean // body is the complete article, not an excerpt
+  extracted?: boolean // text pulled from the web page by reader mode
+}
+
+export interface Player {
+  id: string
+  name: string
+  number: string
+  pos: string
+  ppg: number
+  rpg: number
+  apg: number
+  fg: number // %
+  status: 'active' | 'questionable' | 'out'
+  note?: string
+}
+
+export interface Game {
+  id: string
+  opponent: string
+  oppAbbr: string
+  home: boolean
+  tipoff: string // ISO
+  tv: string
+  result?: { us: number; them: number }
+  cup?: boolean
+}
+
+export interface StandingRow {
+  team: string
+  abbr: string
+  w: number
+  l: number
+  streak: string
+}
+
+export interface Rumor {
+  id: string
+  headline: string
+  detail: string
+  reporter: string
+  outlet: string
+  tier: 1 | 2 | 3 // 1 = top insider, 3 = aggregator / speculation
+  heat: number // 0-100
+  players: string[]
+  reportedAt: string
+}
+
+export interface LiveGame {
+  gameId: string
+  opponent: string
+  oppAbbr: string
+  tv: string
+  period: number
+  clock: string
+  us: number
+  them: number
+  quarters: { us: number[]; them: number[] }
+  leaders: { name: string; line: string }[]
+  plays: { t: string; text: string; team: 'us' | 'them' }[]
+  winProb: number // 0-100 for NYK
+}
+
+/** A short social post (Bluesky). */
+export interface Post {
+  id: string
+  handle: string
+  name: string
+  text: string
+  createdAt: string
+  url: string
+  likes: number
+  reposts: number
+  replies: number
+  avatar?: string
+  image?: string
+}
+
+/** A YouTube video from a Knicks channel. */
+export interface Video {
+  id: string
+  sourceId: string
+  title: string
+  description: string
+  url: string
+  publishedAt: string
+  thumb: string
+  views?: number
+}
+
+export interface Account {
+  handle: string
+  name: string
+  role: string // "SNY", "Fan", "The Athletic"…
+}

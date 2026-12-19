@@ -1,0 +1,32 @@
+// SF Symbols–style line icons. In a SwiftUI port these map 1:1 to SF Symbols
+// (names in comments).
+const P: Record<string, string> = {
+  today: 'M4 5h16M4 10h16M4 15h10M4 20h7', // newspaper
+  game: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 0v18M3 12h18M5.6 5.6c3.2 2.6 3.2 10.2 0 12.8M18.4 5.6c-3.2 2.6-3.2 10.2 0 12.8', // basketball
+  schedule: 'M4 6h16v14H4zM4 10h16M9 3v5M15 3v5', // calendar
+  team: 'M8 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm8 1a3 3 0 1 0 0-6M2 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.2c3.3 0 6 2.6 6 5.8', // person.2
+  rumor: 'M12 3v2M5.6 5.6l1.4 1.4M3 12h2M19 12h2M17 7l1.4-1.4M8 16a4 4 0 1 1 8 0v3H8z', // flame-ish / bulb
+  media: 'M9 7v10l8-5z M3 5h18v14H3z', // play.rectangle
+  saved: 'M6 3h12v18l-6-4-6 4z', // bookmark
+  sources: 'M4 6h10M4 12h16M4 18h7M17 4v4M20 16v4M11 10v4', // slider.horizontal
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  chat: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5', // text.bubble
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  out: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  close: 'M6 6l12 12M18 6 6 18',
+  back: 'M15 5l-7 7 7 7',
+  tv: 'M3 6h18v12H3zM8 21h8',
+  radio: 'M4 9h16v11H4zM7 9l10-5M8 15a1.5 1.5 0 1 0 0-.1M14 13h3M14 16h3',
+  bell: 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
+  check: 'M5 12l5 5 9-10',
+  fold: 'M3 6h8v12H3zM13 6h8v12h-8z',
+  trophy: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6v4H9z',
+}
+
+export function Icon({ name, size = 22 }: { name: string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={P[name]} />
+    </svg>
+  )
+}

@@ -1,0 +1,75 @@
+import type { Account, Source } from './types'
+
+// The source registry. Adding a source = adding a row here. Rows with a `feed`
+// are fetched live by ./feeds.ts. `knicksOnly` filters a league-wide feed down
+// to Knicks stories. `fullText` marks feeds that carry the whole article, so it
+// opens in the in-app reader instead of the browser.
+export const SOURCES: Source[] = [
+  // Team
+  { id: 'knicks', name: 'Knicks.com', short: 'NYK', kind: 'team', access: 'free', url: 'https://www.nba.com/knicks', color: '#006BB6' },
+
+  // Blogs – free, most publish full text in RSS
+  { id: 'pnt', name: 'Posting and Toasting', short: 'P&T', kind: 'blog', access: 'free', url: 'https://www.postingandtoasting.com', feed: { type: 'rss', url: 'https://www.postingandtoasting.com/rss/current.xml' }, fullText: true, color: '#f58426' },
+  { id: 'kfs', name: 'Knicks Film School', short: 'KFS', kind: 'blog', access: 'free', url: 'https://knicksfilmschool.net', feed: { type: 'rss', url: 'https://knicksfilmschool.net/feed/' }, fullText: true, color: '#2a2a2a' },
+  { id: 'dailyknicks', name: 'Daily Knicks', short: 'DK', kind: 'blog', access: 'free', url: 'https://dailyknicks.com', feed: { type: 'rss', url: 'https://dailyknicks.com/feed/' }, fullText: true, color: '#1d4e89' },
+  { id: 'esny', name: 'Elite Sports NY', short: 'ESNY', kind: 'blog', access: 'free', url: 'https://elitesportsny.com', feed: { type: 'rss', url: 'https://elitesportsny.com/feed/', knicksOnly: true }, fullText: true, color: '#111' },
+
+  // News – free
+  { id: 'nypost', name: 'New York Post', short: 'NYP', kind: 'news', access: 'free', url: 'https://nypost.com/new-york-knicks/', feed: { type: 'rss', url: 'https://nypost.com/new-york-knicks/feed/' }, color: '#c8102e' },
+  { id: 'knickswire', name: 'Knicks Wire', short: 'KW', kind: 'news', access: 'free', url: 'https://knickswire.usatoday.com', feed: { type: 'rss', url: 'https://knickswire.usatoday.com/feed/' }, fullText: true, color: '#009bff' },
+  { id: 'hoopshype', name: 'HoopsHype', short: 'HH', kind: 'news', access: 'free', url: 'https://hoopshype.com/team/new-york-knicks/', color: '#e0262b' },
+  { id: 'si', name: 'Knicks On SI', short: 'SI', kind: 'news', access: 'free', url: 'https://www.si.com/nba/knicks', color: '#0a0a0a' },
+  { id: 'espn', name: 'ESPN', short: 'E', kind: 'news', access: 'free', url: 'https://www.espn.com/nba/team/_/name/ny/new-york-knicks', feed: { type: 'rss', url: 'https://www.espn.com/espn/rss/nba/news', knicksOnly: true }, color: '#d00' },
+  { id: 'cbs', name: 'CBS Sports', short: 'CBS', kind: 'news', access: 'free', url: 'https://www.cbssports.com/nba/teams/NY/new-york-knicks/', feed: { type: 'rss', url: 'https://www.cbssports.com/rss/headlines/nba/', knicksOnly: true }, color: '#0d3a7a' },
+  { id: 'gnews', name: 'Google News', short: 'G', kind: 'news', access: 'free', url: 'https://news.google.com', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=%22New+York+Knicks%22+when:2d&hl=en-US&gl=US&ceid=US:en' }, color: '#4285f4' },
+
+  // News – paid / metered (headlines + link out)
+  { id: 'athletic', name: 'The Athletic', short: 'TA', kind: 'news', access: 'paid', url: 'https://www.nytimes.com/athletic/nba/team/knicks/', color: '#1a1a1a' },
+  { id: 'daily-news', name: 'NY Daily News', short: 'DN', kind: 'news', access: 'metered', url: 'https://www.nydailynews.com/sports/basketball/knicks/', color: '#0b4d8f' },
+  { id: 'newsday', name: 'Newsday', short: 'ND', kind: 'news', access: 'paid', url: 'https://www.newsday.com/sports/basketball/knicks', color: '#00467f' },
+  { id: 'sny', name: 'SNY', short: 'SNY', kind: 'news', access: 'free', url: 'https://sny.tv/teams/knicks', color: '#00539b' },
+
+  // Social – posts come from Bluesky (free public API); see BLUESKY below
+  { id: 'reddit', name: 'r/NYKnicks', short: 'r/', kind: 'social', access: 'free', url: 'https://www.reddit.com/r/NYKnicks/', feed: { type: 'reddit', url: 'https://www.reddit.com/r/NYKnicks/hot.json?limit=30' }, color: '#ff4500' },
+
+  // YouTube – `feed.url` is the channel page; the app looks up the channel id
+  // once, then reads https://www.youtube.com/feeds/videos.xml?channel_id=…
+  { id: 'yt-knicks', name: 'New York Knicks', short: 'NYK', kind: 'video', access: 'free', url: 'https://www.youtube.com/@nyknicks', feed: { type: 'youtube', url: 'https://www.youtube.com/@nyknicks' }, color: '#006BB6' },
+  { id: 'kftv', name: 'Knicks Fan TV', short: 'KFTV', kind: 'video', access: 'free', url: 'https://www.youtube.com/@KnicksFanTV', feed: { type: 'youtube', url: 'https://www.youtube.com/@KnicksFanTV' }, color: '#ff0000' },
+  { id: 'yt-kfs', name: 'Knicks Film School', short: 'KFS', kind: 'video', access: 'free', url: 'https://www.youtube.com/@KnickFilmSkool', feed: { type: 'youtube', url: 'https://www.youtube.com/@KnickFilmSkool' }, color: '#2a2a2a' },
+  { id: 'yt-sny', name: 'SNY', short: 'SNY', kind: 'video', access: 'free', url: 'https://www.youtube.com/@SNY', feed: { type: 'youtube', url: 'https://www.youtube.com/@SNY', knicksOnly: true }, color: '#00539b' },
+  { id: 'msg', name: 'MSG Networks', short: 'MSG', kind: 'video', access: 'free', url: 'https://www.youtube.com/@MSGNetworks', feed: { type: 'youtube', url: 'https://www.youtube.com/@MSGNetworks', knicksOnly: true }, color: '#0c2340' },
+
+  // Podcasts (links)
+  { id: 'putback', name: 'The Putback with Ian Begley', short: 'PB', kind: 'podcast', access: 'free', url: 'https://sny.tv', color: '#003da5' },
+  { id: 'lok', name: 'Locked On Knicks', short: 'LOK', kind: 'podcast', access: 'free', url: 'https://www.lockedonpodcasts.com', color: '#e5132f' },
+]
+
+/** Bluesky accounts whose posts fill The Beat. Handles are checked at build time. */
+export const BLUESKY: Account[] = [
+  { handle: 'jledwardsiii.bsky.social', name: 'James L. Edwards III', role: 'The Athletic' },
+  { handle: 'fredkatz.bsky.social', name: 'Fred Katz', role: 'The Athletic' },
+  { handle: 'sbondynba.bsky.social', name: 'Stefan Bondy', role: 'NY Post' },
+  { handle: 'stevepopper.bsky.social', name: 'Steve Popper', role: 'Newsday' },
+  { handle: 'krisplashed.bsky.social', name: 'Kristian Winfield', role: 'NY Daily News' },
+  { handle: 'tommybeernba.bsky.social', name: 'Tommy Beer', role: 'Knicks Centric' },
+  { handle: 'jonathanmacri.bsky.social', name: 'Jonathan Macri', role: 'Knicks Film School' },
+  { handle: 'knickfilmskool.bsky.social', name: 'Knicks Film School', role: 'Fans' },
+  { handle: 'postingandtoasting.bsky.social', name: 'Posting and Toasting', role: 'Fans' },
+  { handle: 'theknickswall.bsky.social', name: 'The Knicks Wall', role: 'Fans' },
+  { handle: 'dannyb.bsky.social', name: 'DannyB', role: 'Fans' },
+  { handle: 'knicksfantv.bsky.social', name: 'Knicks Fan TV', role: 'Fans' },
+  { handle: 'letstalkknickspod.bsky.social', name: "Let's Talk Knicks", role: 'Podcast' },
+]
+
+
+export const sourceById = (id: string) => SOURCES.find((s) => s.id === id) ?? SOURCES[0]
+
+export const KIND_LABEL: Record<Source['kind'], string> = {
+  news: 'News',
+  blog: 'Blogs',
+  team: 'Team',
+  social: 'Social',
+  video: 'Video',
+  podcast: 'Podcasts',
+}

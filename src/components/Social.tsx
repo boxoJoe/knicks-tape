@@ -1,0 +1,53 @@
+import type { Post, Video } from '../data/types'
+import { sourceById } from '../data/sources'
+import { ago } from '../lib/time'
+import { Icon } from './Icon'
+import { Monogram } from './ui'
+
+const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n))
+const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
+
+/** Super tight post row: one meta line, the text, one counts line. */
+export function PostRow({ p }: { p: Post }) {
+  return (
+    <a className="post" href={p.url} target="_blank" rel="noreferrer">
+      <span className="av">
+        {initials(p.name)}
+        {p.avatar && <img src={p.avatar} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.display = 'none')} />}
+      </span>
+      <span className="post-b">
+        <span className="post-m">
+          <b>{p.name}</b> <span>@{p.handle.replace('.bsky.social', '')}</span> <span>· {ago(p.createdAt)}</span>
+        </span>
+        <span className="post-t">{p.text}</span>
+        <span className="post-c">
+          {p.replies > 0 && <span>{k(p.replies)} replies</span>}
+          {p.reposts > 0 && <span>{k(p.reposts)} reposts</span>}
+          {p.likes > 0 && <span>{k(p.likes)} likes</span>}
+        </span>
+      </span>
+    </a>
+  )
+}
+
+export function VideoRow({ v, compact }: { v: Video; compact?: boolean }) {
+  const s = sourceById(v.sourceId)
+  return (
+    <a className={compact ? 'video compact' : 'video'} href={v.url} target="_blank" rel="noreferrer">
+      <span className="thumb" style={{ background: `linear-gradient(135deg, ${s.color}, #050505)` }}>
+        <img src={v.thumb} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.display = 'none')} />
+        <span className="play">
+          <Icon name="media" size={18} />
+        </span>
+      </span>
+      <span className="video-b">
+        <span className="video-t">{v.title}</span>
+        <span className="video-m">
+          <Monogram sourceId={s.id} size={16} /> {s.name} · {ago(v.publishedAt)}
+          {v.views ? ` · ${k(v.views)} views` : ''}
+        </span>
+        {!compact && v.description && <span className="video-d">{v.description}</span>}
+      </span>
+    </a>
+  )
+}

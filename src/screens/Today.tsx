@@ -1,0 +1,185 @@
+import { Fragment, useMemo, useState } from 'react'
+import { PostRow, VideoRow } from '../components/Social'
+import { Skyline } from '../components/Skyline'
+import { Chips, Empty, StoryRow } from '../components/ui'
+import { SourceBar } from '../components/SourceBar'
+import { getGames, nextGame, rankStories, record } from '../data/repository'
+import { sourceById } from '../data/sources'
+import type { Story } from '../data/types'
+import { gameDay, gameTime } from '../lib/time'
+import { useApp } from '../state'
+
+type Filter = 'all' | 'news' | 'blog' | 'rumor' | 'injury' | 'social'
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'Top' },
+  { id: 'news', label: 'News' },
+  { id: 'blog', label: 'Blogs' },
+  { id: 'rumor', label: 'Rumors' },
+  { id: 'injury', label: 'Injuries' },
+  { id: 'social', label: 'Reddit' },
+]
+
+export function useFeed(filter: Filter | 'watch' = 'all') {
+  const app = useApp()
+  return useMemo(() => {
+    let list = rankStories(app.feed.stories, app.enabled)
+    if (app.hidePaywalled) list = list.filter((s) => sourceById(s.sourceId).access === 'free' || app.subscribed.has(s.sourceId))
+    const kind = (s: Story) => sourceById(s.sourceId).kind
+    switch (filter) {
+      case 'news':
+        return list.filter((s) => kind(s) === 'news' || kind(s) === 'team')
+      case 'blog':
+        return list.filter((s) => kind(s) === 'blog')
+      case 'rumor':
+        return list.filter((s) => s.tags.includes('rumor'))
+      case 'injury':
+        return list.filter((s) => s.tags.includes('injury'))
+      case 'social':
+        return list.filter((s) => kind(s) === 'social')
+      case 'watch':
+        return list.filter((s) => kind(s) === 'video' || kind(s) === 'podcast')
+      default:
+        return list
+    }
+  }, [app.feed, app.enabled, app.hidePaywalled, app.subscribed, filter])
+}
+
+function Hero() {
+  const r = record()
+  const next = nextGame()
+  const last = getGames().filter((g) => g.result).at(-1)
+  return (
+    <header className="hero">
+      <Skyline height={150} />
+      <div className="hero-txt">
+        <h1>Knicks Tape</h1>
+        <p>
+          2026 champs · {r.w}-{r.l} · {r.seed}th East · {r.streak}
+        </p>
+      </div>
+      <div className="strip">
+        {next && (
+          <div>
+            <span>Next</span>
+            <b>
+              {next.home ? 'vs' : '@'} {next.oppAbbr}
+            </b>
+            <small>
+              {gameDay(next.tipoff)} {gameTime(next.tipoff)} · {next.tv}
+            </small>
+          </div>
+        )}
+        {last?.result && (
+          <div>
+            <span>Last</span>
+            <b className={last.result.us > last.result.them ? 'w' : 'l'}>
+              {last.result.us > last.result.them ? 'W' : 'L'} {last.result.us}-{last.result.them}
+            </b>
+            <small>
+              {last.home ? 'vs' : '@'} {last.oppAbbr}
+            </small>
+          </div>
+        )}
+        <div>
+          <span>Seed</span>
+          <b>{r.seed}th</b>
+          <small>East</small>
+        </div>
+      </div>
+    </header>
+  )
+}
+
+function Ticker({ items }: { items: Story[] }) {
+  if (!items.length) return null
+  const line = items.map((s) => (
+    <span key={s.id}>
+      <b>{(s.outlet ?? sourceById(s.sourceId).short).toUpperCase()}</b> {s.title}
+    </span>
+  ))
+  return (
+    <div className="ticker" aria-label="Top headlines">
+      <div className="ticker-run">
+        {line}
+        {line}
+      </div>
+    </div>
+  )
+}
+
+/** Right-hand column on the unfolded landscape layout, until a story is opened. */
+export function Rail() {
+  const app = useApp()
+  return (
+    <div className="rail">
+      <section className="module">
+        <h2 className="h2">The beat</h2>
+        {app.feed.posts.length ? <div className="posts">{app.feed.posts.slice(0, 12).map((p) => <PostRow key={p.id} p={p} />)}</div> : <p className="empty sm">Bluesky posts load in the app.</p>}
+      </section>
+      <section className="module">
+        <h2 className="h2">Watch</h2>
+        {app.feed.videos.length ? <div className="videos">{app.feed.videos.slice(0, 6).map((v) => <VideoRow key={v.id} v={v} compact />)}</div> : <p className="empty sm">Knicks videos load in the app.</p>}
+      </section>
+    </div>
+  )
+}
+
+export function Today({ open, activeId, wide }: { open: (s: Story) => void; activeId?: string; wide: boolean }) {
+  const app = useApp()
+  const [filter, setFilter] = useState<Filter>('all')
+  const [src, setSrc] = useState('all')
+  const byType = useFeed(filter)
+  const feed = src === 'all' ? byType : byType.filter((s) => (s.outlet ? `g:${s.outlet}` : s.sourceId) === src)
+  const sourceOpts = useMemo(() => {
+    const m = new Map<string, { id: string; label: string; count: number; sourceId: string }>()
+    for (const s of byType) {
+      const id = s.outlet ? `g:${s.outlet}` : s.sourceId
+      const cur = m.get(id) ?? { id, label: s.outlet ?? sourceById(s.sourceId).name, count: 0, sourceId: s.sourceId }
+      cur.count++
+      m.set(id, cur)
+    }
+    return [...m.values()]
+  }, [byType])
+  const top = useFeed('all')
+  const posts = app.feed.posts.slice(0, 6)
+  const videos = app.feed.videos.slice(0, 4)
+
+  const row = (s: Story, i: number) => (
+    <StoryRow key={s.id} big={i === 0 && filter === 'all'} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />
+  )
+  const beat = posts.length > 0 && (
+    <section className="module">
+      <h2 className="h2">The beat</h2>
+      <div className="posts">{posts.map((p) => <PostRow key={p.id} p={p} />)}</div>
+    </section>
+  )
+  const watch = videos.length > 0 && (
+    <section className="module">
+      <h2 className="h2">Watch</h2>
+      <div className="videos">{videos.map((v) => <VideoRow key={v.id} v={v} compact />)}</div>
+    </section>
+  )
+
+  return (
+    <div className="screen today">
+      <Hero />
+      <Ticker items={top.slice(0, 10)} />
+      <div className="filters">
+        <Chips value={filter} options={FILTERS} onChange={(f) => { setFilter(f); setSrc('all') }} />
+        <SourceBar value={src} options={sourceOpts} total={byType.length} onChange={setSrc} />
+      </div>
+      <div className="feed">
+          {feed.length === 0 && <Empty>Nothing here yet. Turn on more sources in Sources.</Empty>}
+          {feed.map((s, i) => (
+            <Fragment key={s.id}>
+              {row(s, i)}
+              {!wide && filter === 'all' && src === 'all' && i === 4 && beat}
+              {!wide && filter === 'all' && src === 'all' && i === 9 && watch}
+            </Fragment>
+          ))}
+      </div>
+      {app.feed.mode === 'sample' && <p className="sample">Sample headlines. Real stories load when the feeds can be reached.</p>}
+    </div>
+  )
+}
+
