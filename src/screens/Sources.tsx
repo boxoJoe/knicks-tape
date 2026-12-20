@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Monogram, Section } from '../components/ui'
 import { getSources } from '../data/repository'
 import { KIND_LABEL } from '../data/sources'
@@ -14,12 +15,43 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: () => void; la
 
 export function Sources() {
   const app = useApp()
+  const [draft, setDraft] = useState('')
   const groups = getSources().reduce<Record<string, Source[]>>((acc, s) => {
     ;(acc[s.kind] ??= []).push(s)
     return acc
   }, {})
   return (
     <div className="screen">
+      {app.vaultState !== 'off' && (
+        <Section title="Private reader">
+          {app.vaultState === 'none' ? (
+            <p className="intro">Not set up yet. Add a READER_KEY secret to the site's repository to turn on full-text reading.</p>
+          ) : app.vaultState === 'open' ? (
+            <div className="vault">
+              <p className="intro">Unlocked on this device. {Object.keys(app.fullText).length} stories open in full right now.</p>
+              <button className="subchip" onClick={() => app.setReaderKey('')}>
+                Lock
+              </button>
+            </div>
+          ) : (
+            <form
+              className="vault"
+              onSubmit={(e) => {
+                e.preventDefault()
+                app.setReaderKey(draft.trim())
+              }}
+            >
+              <p className="intro">{app.vaultState === 'wrong' ? 'That passphrase did not work. Try again.' : 'Enter your passphrase once to read full articles in the app on this device.'}</p>
+              <div className="vault-row">
+                <input type="password" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Passphrase" aria-label="Reader passphrase" autoComplete="current-password" />
+                <button className="primary" type="submit" disabled={!draft.trim()}>
+                  Unlock
+                </button>
+              </div>
+            </form>
+          )}
+        </Section>
+      )}
       <Section title="Paywalls">
         <ul className="settings">
           <li>

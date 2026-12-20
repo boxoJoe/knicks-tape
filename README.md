@@ -142,3 +142,7 @@ like `web:knicks-tape:v0.1 (by /u/yourname)`.
 - **No sample data left.** `src/data/sample.ts` is gone. Rumor mill is built from real feed stories and beat-writer posts that mention trades/signings. The non-working Alerts toggles were removed until real push notifications exist.
 - **Reader mode** (`src/data/extract.ts`) tries, in order: Readability on the page, the embedded JSON-LD `articleBody`, the AMP page, then the site's WordPress API. In the iOS app this works for every free outlet. On the public website the browser can only read publishers that allow it (CORS): Elite Sports NY and CBS Sports work; NY Post, ESPN and Posting and Toasting stay excerpt + link, and the site never stores full articles.
 - Bing News was added as a second aggregator because its links resolve to the publisher's page (Google News links do not), so reader mode can work on those stories in the iOS app.
+
+## Private reader (full text on the website, owner only)
+
+Set an Actions secret `READER_KEY` (a passphrase). The scheduled build then collects full article text as before but writes it only to `full.enc.json`, encrypted with that passphrase (AES-256-GCM, PBKDF2-SHA256, `src/data/vault.ts`). The public site serves ciphertext only. In the app, Sources → Private reader → enter the passphrase once per device; the reader then shows full text. Without the secret, nothing changes.

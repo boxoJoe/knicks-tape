@@ -1,7 +1,8 @@
 // Fetches every feed once and writes src/data/snapshot.json, which the static
 // preview (and the app's very first launch offline) shows until live feeds load.
 //   node scripts/snapshot-feeds.ts            (Node 22.18+, behind a proxy add NODE_USE_ENV_PROXY=1)
-import { writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { seal } from '../src/data/vault.ts'
 import { fetchSource } from '../src/data/adapters.ts'
 import { BLUESKY, SOURCES } from '../src/data/sources.ts'
 import { fetchAuthorPosts, fetchVideos } from '../src/data/social.ts'
@@ -12,6 +13,10 @@ import { fetchRedditHot } from '../src/data/reddit.ts'
 // PUBLIC=1: build for the public website. Stories keep only a short excerpt and
 // a link; no full article text is stored or served.
 const PUBLIC = process.env.PUBLIC === '1'
+// READER_KEY: the owner's passphrase. With it, full text is still collected but
+// written only as an encrypted vault (full.enc.json) that the app unlocks on the device.
+const READER_KEY = (process.env.READER_KEY ?? '').trim()
+const VAULT_OUT = process.env.VAULT_OUT ?? new URL('../full.enc.json', import.meta.url).pathname
 const OUT = process.env.OUT ?? new URL('../src/data/snapshot.json', import.meta.url).pathname
 
 const UA = 'Mozilla/5.0 (compatible; KnicksTape/0.1; RSS reader)'
@@ -67,7 +72,7 @@ const parse = (html: string) => parseHTML(html).document as unknown as Document
 let extracted = 0
 await Promise.all(
   all.map(async (st) => {
-    if (PUBLIC) return
+    if (PUBLIC && !READER_KEY) return
     const src = SOURCES.find((x) => x.id === st.sourceId)!
     if (!canExtract(st, src)) return
     try {
@@ -87,6 +92,13 @@ await Promise.all(
 )
 report.push(`reader mode: pulled full text for ${extracted} stories`)
 
+rmSync(VAULT_OUT, { force: true })
+if (PUBLIC && READER_KEY) {
+  const full: Record<string, string[]> = {}
+  for (const st of all) if (st.full && st.body?.length) full[st.id] = st.body
+  writeFileSync(VAULT_OUT, JSON.stringify(await seal(READER_KEY, full)))
+  report.push(`private vault: ${Object.keys(full).length} full stories, encrypted`)
+}
 if (PUBLIC) {
   for (const st of all) {
     st.body = st.body?.slice(0, 1).map((p) => (p.length > 280 ? p.slice(0, 277) + '…' : p))

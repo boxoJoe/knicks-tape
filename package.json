@@ -11,7 +11,7 @@
     "build:preview": "tsc -b && vite build --mode preview",
     "ios": "npm run build && npx cap sync ios && npx cap open ios",
     "feeds:snapshot": "node scripts/snapshot-feeds.ts",
-    "build:web": "PUBLIC=1 node scripts/snapshot-feeds.ts && node scripts/snapshot-sports.ts && tsc -b && vite build --mode web && cp src/data/snapshot.json dist/data.json && cp src/data/sports.json dist/sports.json",
+    "build:web": "PUBLIC=1 node scripts/snapshot-feeds.ts && node scripts/snapshot-sports.ts && tsc -b && vite build --mode web && cp src/data/snapshot.json dist/data.json && cp src/data/sports.json dist/sports.json && (cp full.enc.json dist/full.enc.json 2>/dev/null || true)",
     "sports:snapshot": "node scripts/snapshot-sports.ts"
   },
   "dependencies": {

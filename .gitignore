@@ -2,3 +2,4 @@ node_modules
 dist
 preview-dist
 .DS_Store
+full.enc.json

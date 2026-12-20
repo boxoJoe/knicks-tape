@@ -59,7 +59,7 @@ export function Reader({ story, onClose, asSheet }: { story: Story | null; onClo
       </div>
     )
   const s = sourceById(story.sourceId)
-  const pulled = reader.body
+  const pulled = reader.body ?? app.fullText[story.id]
   const body = pulled ?? story.body
   const full = !!pulled || story.full
   const locked = s.access !== 'free' && !app.subscribed.has(s.id)

@@ -34,6 +34,8 @@ jobs:
           # Optional: Reddit's official API (Settings > Secrets and variables > Actions)
           REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}
           REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
+          # Optional: passphrase that encrypts full article text for the owner's private reader
+          READER_KEY: ${{ secrets.READER_KEY }}
           REDDIT_USER_AGENT: ${{ vars.REDDIT_USER_AGENT || 'web:knicks-tape:v0.1' }}
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -3,6 +3,8 @@ import { cachedResult, refreshFeeds, snapshotResult, type FeedResult } from './d
 import { getSources } from './data/repository'
 import { useSportsState } from './data/sports'
 import { usePersistent } from './lib/storage'
+import { Capacitor } from '@capacitor/core'
+import { open as openVault, type FullText } from './data/vault'
 
 function useAppState() {
   const all = getSources().map((s) => s.id)
@@ -13,6 +15,7 @@ function useAppState() {
   const [potg, setPotg] = usePersistent<string | null>('potg.g6', null)
   const sportsState = useSportsState()
   const feeds = useFeeds(enabled)
+  const vault = useVault(feeds.feed.updatedAt)
 
   const toggle = (list: string[], set: (v: string[]) => void) => (id: string) =>
     set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
@@ -30,6 +33,7 @@ function useAppState() {
     setPotg,
     ...sportsState,
     ...feeds,
+    ...vault,
     refresh: async () => {
       await Promise.all([feeds.refresh(), sportsState.refreshSports()])
     },
@@ -72,6 +76,35 @@ function useFeeds(enabledIds: string[]) {
   return { feed, refreshing, refresh }
 }
 
+
+// Private reader: the owner's passphrase unlocks the encrypted full-text file on this device.
+function useVault(stamp: string | null) {
+  const [pass, setPass] = usePersistent<string>('readerKey', '')
+  const [fullText, setFullText] = useState<FullText>({})
+  const [vaultState, setVaultState] = useState<'off' | 'locked' | 'open' | 'wrong' | 'none'>('off')
+  useEffect(() => {
+    if (Capacitor.isNativePlatform() || import.meta.env.DEV || import.meta.env.MODE === 'preview') return
+    let alive = true
+    ;(async () => {
+      try {
+        const r = await fetch(`${new URL('./', location.href)}full.enc.json?t=${Date.now()}`, { cache: 'no-store' })
+        if (!r.ok) return alive && setVaultState('none')
+        const v = await r.json()
+        if (!pass) return alive && setVaultState('locked')
+        const text = await openVault(pass, v).catch(() => null)
+        if (!alive) return
+        if (text) setFullText(text)
+        setVaultState(text ? 'open' : 'wrong')
+      } catch {
+        if (alive) setVaultState((s) => (s === 'open' ? s : 'none'))
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [pass, stamp])
+  return { fullText, vaultState, readerKey: pass, setReaderKey: setPass }
+}
 
 type AppState = ReturnType<typeof useAppState>
 const Ctx = createContext<AppState | null>(null)
