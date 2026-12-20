@@ -47,6 +47,7 @@ export interface Story {
   outlet?: string // original publisher, for aggregator feeds like Google News
   full?: boolean // body is the complete article, not an excerpt
   extracted?: boolean // text pulled from the web page by reader mode
+  seenAt?: string // when the build first saw the story (The Register keeps stories across runs)
 }
 
 export interface Player {

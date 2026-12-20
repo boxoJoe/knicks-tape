@@ -10,7 +10,7 @@ import type { Story, StoryTag } from '../../data/types'
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { Monogram } from '../../components/ui'
-import { Bars, DESK_COLOR, DESKS, hourly, MastArt, Mod, outletOf, pct, Spark, StoryList, useRegisterStories, type Desk } from './parts'
+import { arrivedAt, Bars, DESK_COLOR, DESKS, fmtDate, fmtTime, hourly, MastArt, matcher, Mod, outletOf, pct, QuoteTile, Spark, StoryList, useRegisterPosts, useRegisterStories, type Desk } from './parts'
 import { REGISTER_REFRESH_MS } from '../../data/register-state'
 
 function useClock(ms = 30000) {
@@ -168,7 +168,7 @@ function Conflicts({ stories, go }: { stories: Story[]; go: (r: string) => void 
   const day = stories.filter((s) => Date.now() - new Date(s.publishedAt).getTime() < 864e5)
   const rows = CONFLICTS.map((c) => ({ c, n: day.filter((s) => c.re.test(s.title)).length, pulse: reg.pulse[c.id] ?? [] })).sort((a, b) => b.n - a.n)
   return (
-    <Mod title="Conflict watch" note="Stories today · share of world coverage, 7 days" action={<button className="reg-more" onClick={() => go('reg-world')}>World desk</button>}>
+    <Mod title="Conflict watch" note="Stories today · share of our coverage, 7 days" action={<button className="reg-more" onClick={() => go('reg-world')}>World desk</button>}>
       <div className="reg-conflicts mini">
         {rows.slice(0, 4).map(({ c, n, pulse }) => (
           <button key={c.id} className="reg-conflict" onClick={() => go('reg-world')}>
@@ -210,19 +210,120 @@ function Odds({ go }: { go: (r: string) => void }) {
   )
 }
 
+/** Markets, rates, oil and the next reports, in one scrolling strip. */
+export function EconomyStrip({ go }: { go?: (r: string) => void }) {
+  const { reg } = useApp()
+  const quotes = (reg.quotes ?? []).filter((q) => q.id !== 'us5')
+  const next = (reg.econCalendar ?? []).filter((e) => new Date(e.date).getTime() > Date.now() - 3600e3).slice(0, 4)
+  if (!quotes.length && !next.length) return null
+  return (
+    <Mod title="Economy" note="Markets, rates and oil" action={go && <button className="reg-more" onClick={() => go('reg-signals')}>All signals</button>}>
+      {quotes.length > 0 && <div className="reg-quotes">{quotes.map((q) => <QuoteTile key={q.id} q={q} />)}</div>}
+      {next.length > 0 && (
+        <ul className="reg-econ-cal">
+          {next.map((e) => (
+            <li key={e.date + e.label}>
+              <b>{fmtDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })}</b> {e.label} <small>{fmtTime(e.date)}</small>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Mod>
+  )
+}
+
+/** What landed while the reader was away: the stories most outlets picked up, and official actions. */
+function Away({ fresh, since, open, onShow, showing, onDone }: { fresh: Story[]; since: string; open: (s: Story) => void; onShow: () => void; showing: boolean; onDone: () => void }) {
+  const { reg } = useApp()
+  const awayH = (Date.now() - new Date(since).getTime()) / 3600e3
+  const clusters = useMemo(() => (awayH >= 3 ? clusterStories(fresh, Math.min(36, awayH + 1), outletOf).slice(0, 5) : []), [fresh, awayH])
+  if (!fresh.length) return null
+  const votes = reg.votes.filter((v) => v.date > since).length
+  const docs = reg.docs.filter((d) => d.date > since && !/rule/i.test(d.kind)).length
+  const quakes = reg.quakes.filter((q) => q.mag >= 6 && q.time > since).length
+  const also = [votes && `${votes} roll call${votes > 1 ? 's' : ''}`, docs && `${docs} presidential document${docs > 1 ? 's' : ''}`, quakes && `${quakes} M6+ earthquake${quakes > 1 ? 's' : ''}`].filter(Boolean)
+  const when = new Date(since).toLocaleString([], awayH > 20 ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { hour: 'numeric', minute: '2-digit' })
+  return (
+    <section className="reg-since">
+      <div className="reg-since-bar">
+        <span>
+          <b>{fresh.length} new</b> since you last looked ({when})
+        </span>
+        <button className={showing ? 'on' : undefined} onClick={onShow}>{showing ? 'Show everything' : 'Show only new'}</button>
+        <button onClick={onDone} aria-label="Mark all as seen">Caught up</button>
+      </div>
+      {clusters.length > 0 && (
+        <div className="reg-away">
+          <h3 className="reg-h3">{awayH >= 6 ? 'While you were away' : 'Since then'}</h3>
+          <ol>
+            {clusters.map((c) => (
+              <li key={c.lead.id}>
+                <button onClick={() => open(c.lead)}>
+                  {c.lead.title} <small>{c.outlets.length} outlets · {ago(c.lead.publishedAt)}</small>
+                </button>
+              </li>
+            ))}
+          </ol>
+          {also.length > 0 && <p className="reg-sub">Also on the record: {also.join(', ')}.</p>}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Followed topics, each with its own row: how much was filed today and the newest headline. */
+function Following({ stories, pick, active }: { stories: Story[]; pick: (q: string) => void; active: string }) {
+  const { follows, toggleFollow } = useApp()
+  const rows = useMemo(
+    () =>
+      follows.map((f) => {
+        const hits = stories.filter(matcher(f)).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+        return { f, n: hits.filter((s) => Date.now() - new Date(s.publishedAt).getTime() < 864e5).length, top: hits[0] }
+      }),
+    [follows, stories],
+  )
+  if (!rows.length) return null
+  return (
+    <Mod title="Following" note="Your topics, last 24 hours">
+      <ul className="reg-follows">
+        {rows.map(({ f, n, top }) => (
+          <li key={f} className={active.toLowerCase() === f.toLowerCase() ? 'on' : undefined}>
+            <button className="reg-follow" onClick={() => pick(active.toLowerCase() === f.toLowerCase() ? '' : f)}>
+              <span>
+                <strong>{f}</strong>
+                <b>{n}</b>
+              </span>
+              <small>{top ? `${top.title} · ${outletOf(top)}, ${ago(top.publishedAt)}` : 'Nothing filed yet'}</small>
+            </button>
+            <button className="reg-unfollow" onClick={() => toggleFollow(f)} aria-label={`Stop following ${f}`}>×</button>
+          </li>
+        ))}
+      </ul>
+    </Mod>
+  )
+}
+
 export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => void; activeId?: string; wide: boolean; go: (r: string) => void }) {
   const app = useApp()
   const all = useRegisterStories()
   const [desk, setDesk] = useState<Desk>('all')
   const [src, setSrc] = useState('all')
+  const [q, setQ] = useState('')
+  const [onlyNew, setOnlyNew] = useState(false)
+  const since = app.regSince
+  const fresh = useMemo(() => (since ? all.filter((s) => arrivedAt(s) > since && sourceById(s.sourceId).kind !== 'gov') : []), [all, since])
+  const query = q.trim()
   const byDesk = useMemo(() => {
+    // A search looks through every story on file, newest first.
+    if (query.length >= 2) return all.filter(matcher(query)).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+    if (onlyNew && since) return fresh
     if (desk === 'all') return all.filter((s) => sourceById(s.sourceId).kind !== 'gov')
     if (desk.startsWith('region:')) {
       const re = REGIONS.find((r) => `region:${r.id}` === desk)!.re
       return all.filter((s) => re.test(`${s.title} ${s.dek ?? ''}`))
     }
     return all.filter((s) => s.tags.includes(desk as StoryTag))
-  }, [all, desk])
+  }, [all, desk, query, onlyNew, since, fresh])
   const list = src === 'all' ? byDesk : byDesk.filter((s) => (s.outlet ? `g:${s.outlet}` : s.sourceId) === src)
   const sourceOpts = useMemo(() => {
     const m = new Map<string, { id: string; label: string; count: number; sourceId: string }>()
@@ -235,34 +336,49 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
     return [...m.values()]
   }, [byDesk])
   const latest = useMemo(() => [...all].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 12), [all])
-  const posts = app.feed.posts.slice(0, 6)
+  const posts = useRegisterPosts().slice(0, 6)
   const beat = posts.length > 0 && (
     <Mod title="On the wire" note="Newsrooms and reporters on Bluesky" action={<button className="reg-more" onClick={() => go('reg-beat')}>The beat</button>}>
       <div className="posts">{posts.map((p) => <PostRow key={p.id} p={p} />)}</div>
     </Mod>
   )
-  const top = desk === 'all' && src === 'all'
+  const top = desk === 'all' && src === 'all' && query.length < 2 && !onlyNew
+  const followed = app.follows.some((f) => f.toLowerCase() === query.toLowerCase())
   return (
     <div className="screen today reg-front">
       <Masthead stories={all} />
       <Ticker items={latest} />
       <Breaking stories={all} open={open} />
+      {since && query.length < 2 && fresh.length > 0 && <Away fresh={fresh} since={since} open={open} showing={onlyNew} onShow={() => setOnlyNew(!onlyNew)} onDone={() => { setOnlyNew(false); app.markSeen() }} />}
+      <Following stories={all} pick={setQ} active={query} />
       {top && <MostCovered stories={all} open={open} />}
       <div className="filters">
-        <Chips value={desk} options={[...DESKS, ...REGIONS.map((r) => ({ id: `region:${r.id}` as Desk, label: r.label }))]} onChange={(d) => { setDesk(d); setSrc('all') }} />
+        <div className="reg-search">
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search every story: a topic, a person, a bill" aria-label="Search stories" enterKeyHint="search" />
+          {query.length >= 2 && (
+            <>
+              <small>{byDesk.length} found</small>
+              <button className={followed ? 'on' : undefined} onClick={() => app.toggleFollow(query)}>{followed ? 'Following' : 'Follow'}</button>
+              <button onClick={() => setQ('')} aria-label="Clear search">Clear</button>
+            </>
+          )}
+        </div>
+        {query.length < 2 && <Chips value={desk} options={[...DESKS, ...REGIONS.map((r) => ({ id: `region:${r.id}` as Desk, label: r.label }))]} onChange={(d) => { setDesk(d); setSrc('all'); setOnlyNew(false) }} />}
         <SourceBar value={src} options={sourceOpts} total={byDesk.length} onChange={setSrc} />
       </div>
       <StoryList
         stories={list}
         open={open}
         activeId={activeId}
-        limit={120}
+        limit={query.length >= 2 ? 200 : 120}
+        empty={query.length >= 2 ? `Nothing on file mentions “${query}”. Follow it and its row fills in when something is filed.` : undefined}
         interleave={
           top
             ? {
                 3: <DeskBoard stories={all} desk={desk} setDesk={setDesk} />,
                 7: !wide && beat,
                 11: <Conflicts stories={all} go={go} />,
+                14: <EconomyStrip go={go} />,
                 16: <Odds go={go} />,
               }
             : undefined
@@ -274,8 +390,9 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
 
 /** Right-hand column on the wide layout, until a story is opened. */
 export function RegisterRail({ go }: { go: (r: string) => void }) {
-  const app = useApp()
-  const latest = useMemo(() => [...app.feed.stories].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 8), [app.feed.stories])
+  const stories = useRegisterStories()
+  const posts = useRegisterPosts()
+  const latest = useMemo(() => [...stories].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 8), [stories])
   return (
     <div className="rail">
       <Mod title="Latest">
@@ -291,7 +408,7 @@ export function RegisterRail({ go }: { go: (r: string) => void }) {
         </ul>
       </Mod>
       <Mod title="On the wire" action={<button className="reg-more" onClick={() => go('reg-beat')}>The beat</button>}>
-        {app.feed.posts.length ? <div className="posts">{app.feed.posts.slice(0, 10).map((p) => <PostRow key={p.id} p={p} />)}</div> : <p className="empty sm">Bluesky posts load in the app.</p>}
+        {posts.length ? <div className="posts">{posts.slice(0, 10).map((p) => <PostRow key={p.id} p={p} />)}</div> : <p className="empty sm">Bluesky posts load in the app.</p>}
       </Mod>
       <Odds go={go} />
     </div>

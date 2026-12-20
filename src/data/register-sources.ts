@@ -62,7 +62,7 @@ export const REGISTER_SOURCES: Source[] = [
 
   // Courts and the law
   { id: 'r-scotusblog', name: 'SCOTUSblog', short: 'SB', kind: 'blog', access: 'free', url: 'https://www.scotusblog.com', feed: { type: 'rss', url: 'https://www.scotusblog.com/feed/' }, fullText: true, topic: R, desk: ['us', 'courts'], color: '#16365c' },
-  { id: 'r-lawfare', name: 'Lawfare', short: 'LF', kind: 'blog', access: 'free', agg: 'bing', url: 'https://www.lawfaremedia.org', feed: { type: 'rss', url: bing('site:lawfaremedia.org') }, topic: R, desk: ['courts'], color: '#2b4a6f' },
+  { id: 'r-lawfare', name: 'Lawfare', short: 'LF', kind: 'blog', access: 'free', agg: 'gnews', url: 'https://www.lawfaremedia.org', feed: { type: 'rss', url: gnews('site:lawfaremedia.org when:7d') }, topic: R, desk: ['courts'], color: '#2b4a6f' },
   { id: 'r-justsec', name: 'Just Security', short: 'JS', kind: 'blog', access: 'free', url: 'https://www.justsecurity.org', feed: { type: 'rss', url: 'https://www.justsecurity.org/feed/' }, fullText: true, topic: R, desk: ['courts'], color: '#0b3954' },
 
   // Elections

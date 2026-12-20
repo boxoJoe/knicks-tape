@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { cachedResult, refreshFeeds, snapshotResult, type FeedResult } from './data/feeds'
+import { cachedResult, dedupe, fetchMore, refreshFeeds, snapshotResult, type FeedResult } from './data/feeds'
 import { useSportsState } from './data/sports'
 import { usePersistent } from './lib/storage'
 import { Capacitor } from '@capacitor/core'
@@ -75,6 +75,11 @@ function useFeeds(enabledIds: string[], cfg: BrandConfig) {
     const r = await refreshFeeds(new Set(key.split(',')), cfg)
     if (r) setFeed(r)
     setRefreshing(false)
+    // The front file is on screen; now bring in the older stories behind it.
+    if (r && cfg.moreFile) {
+      const more = await fetchMore(cfg, r.updatedAt ?? '')
+      if (more) setFeed((cur) => (cur.updatedAt === r.updatedAt ? { ...cur, stories: dedupe([...cur.stories, ...more.stories]) } : cur))
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
   // (also triggered by pull-to-refresh in App.tsx)

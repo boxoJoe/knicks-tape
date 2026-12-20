@@ -5,30 +5,28 @@ import { Chips, Monogram } from '../../components/ui'
 import { PostRow } from '../../components/Social'
 import { sourceById } from '../../data/sources'
 import type { Post, Story } from '../../data/types'
-import { useApp } from '../../state'
-import { useFeed } from '../Today'
-import { fmtTime, outletOf } from './parts'
+import { fmtTime, outletOf, useRegisterFeed, useRegisterPosts } from './parts'
 
 type Item = { t: string; story?: Story; post?: Post }
 type F = 'all' | 'breaking' | 'stories' | 'posts' | 'official'
 
 export function Wire({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
-  const app = useApp()
-  const stories = useFeed('all')
+  const stories = useRegisterFeed()
+  const posts = useRegisterPosts()
   const [f, setF] = useState<F>('all')
   const items = useMemo(() => {
     const cutoff = Date.now() - 36 * 3600e3
     const breaking = /\bbreaking\b|just in|developing|live updates/i
     let list: Item[] = [
       ...stories.map((s) => ({ t: s.publishedAt, story: s })),
-      ...app.feed.posts.map((p) => ({ t: p.createdAt, post: p })),
+      ...posts.map((p) => ({ t: p.createdAt, post: p })),
     ].filter((i) => new Date(i.t).getTime() > cutoff && new Date(i.t).getTime() < Date.now() + 5 * 60e3)
     if (f === 'breaking') list = list.filter((i) => (i.story ? i.story.tags.includes('breaking') : breaking.test(i.post!.text)))
     if (f === 'stories') list = list.filter((i) => i.story && sourceById(i.story.sourceId).kind !== 'gov')
     if (f === 'posts') list = list.filter((i) => i.post)
     if (f === 'official') list = list.filter((i) => i.story && sourceById(i.story.sourceId).kind === 'gov')
     return list.sort((a, b) => b.t.localeCompare(a.t)).slice(0, 250)
-  }, [stories, app.feed.posts, f])
+  }, [stories, posts, f])
 
   let lastHour = ''
   return (

@@ -3,10 +3,10 @@
 // major rules, then the news from the Congress desk.
 import { useMemo, useState } from 'react'
 import { Chips } from '../../components/ui'
-import type { Vote } from '../../data/register'
+import { BILL_STAGES, billKey, billName, billStage, type Bill, type Vote } from '../../data/register'
 import type { Story } from '../../data/types'
 import { useApp } from '../../state'
-import { ExtLink, fmtDate, fmtTime, Mod, StoryList, updated, useRegisterStories } from './parts'
+import { ExtLink, fmtDate, fmtTime, Mod, outletOf, StoryList, updated, useRegisterStories } from './parts'
 
 const PARTY: Record<string, string> = { Republican: '#c8102e', Democratic: '#1d4ed8', Independent: '#7c3aed' }
 
@@ -53,6 +53,62 @@ export function VoteCard({ v }: { v: Vote }) {
 
 type Tab = 'votes' | 'bills' | 'exec' | 'laws'
 
+/** Bills furthest along first, each with its progress, its roll calls and the news about it. */
+function Bills({ stories, open }: { stories: Story[]; open: (s: Story) => void }) {
+  const { reg } = useApp()
+  const [scope, setScope] = useState<'moving' | 'all'>('moving')
+  const rows = useMemo(() => {
+    const votes = new Map<string, Vote[]>()
+    for (const v of reg.votes) if (v.bill) votes.set(billKey(v.bill), [...(votes.get(billKey(v.bill)) ?? []), v])
+    return reg.bills
+      .map((b: Bill) => {
+        const name = billName(b.title)
+        const numRe = new RegExp(`\\b${b.number.replace(/[.\s]+/g, '\\.?\\s?')}\\b`, 'i')
+        const news = stories.filter((s) => numRe.test(`${s.title} ${s.dek ?? ''}`) || (name ? `${s.title} ${s.dek ?? ''}`.toLowerCase().includes(name.toLowerCase()) : false)).slice(0, 3)
+        return { b, stage: billStage(b.latest), votes: votes.get(billKey(b.number)) ?? [], news }
+      })
+      .sort((x, y) => y.stage - x.stage || y.b.date.localeCompare(x.b.date))
+  }, [reg.bills, reg.votes, stories])
+  const moving = rows.filter((r) => r.stage >= 1 || r.votes.length > 0)
+  const list = scope === 'moving' && moving.length ? moving : rows
+  if (!rows.length) return <p className="empty sm">The bill tracker fills in after the next build. It reads Congress.gov's free API.</p>
+  return (
+    <>
+      <Chips value={scope} onChange={setScope} options={[{ id: 'moving', label: `Moving (${moving.length})` }, { id: 'all', label: `All recent (${rows.length})` }]} />
+      <ul className="docs reg-bills">
+        {list.slice(0, 80).map(({ b, stage, votes, news }) => (
+          <li key={b.id}>
+            <a href={b.url} target="_blank" rel="noopener noreferrer">
+              <small>
+                <b>{b.number}</b> · {fmtDate(b.date)} · <em className={`stage s${stage}`}>{BILL_STAGES[stage]}</em>
+              </small>
+              <strong>{b.title}</strong>
+              <span className="reg-stage" role="img" aria-label={`Stage ${stage + 1} of ${BILL_STAGES.length}: ${BILL_STAGES[stage]}`}>
+                {BILL_STAGES.map((_, i) => <i key={i} className={i <= stage ? 'on' : undefined} />)}
+              </span>
+              {b.latest && <span>{b.latest}</span>}
+            </a>
+            {(votes.length > 0 || news.length > 0) && (
+              <div className="reg-bill-links">
+                {votes.slice(0, 3).map((v) => (
+                  <a key={v.id} href={v.url} target="_blank" rel="noopener noreferrer">
+                    {v.chamber} roll {v.num}: {v.yea}–{v.nay}{v.result ? `, ${v.result.toLowerCase()}` : ''}
+                  </a>
+                ))}
+                {news.map((s) => (
+                  <button key={s.id} onClick={() => open(s)}>
+                    {s.title} <small>{outletOf(s)}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
 export function Congress({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
   const { reg } = useApp()
   const [tab, setTab] = useState<Tab>('votes')
@@ -92,25 +148,7 @@ export function Congress({ open, activeId }: { open: (s: Story) => void; activeI
           <div className="votes">{votes.length ? votes.slice(0, 20).map((v) => <VoteCard key={v.id} v={v} />) : <p className="empty sm">No recorded votes yet. {updated(reg.updatedAt)}.</p>}</div>
         </>
       )}
-      {tab === 'bills' && (
-        <ul className="docs">
-          {reg.bills.length ? (
-            reg.bills.map((b) => (
-              <li key={b.id}>
-                <a href={b.url} target="_blank" rel="noopener noreferrer">
-                  <small>
-                    <b>{b.number}</b> · {fmtDate(b.date)}
-                  </small>
-                  <strong>{b.title}</strong>
-                  {b.latest && <span>{b.latest}</span>}
-                </a>
-              </li>
-            ))
-          ) : (
-            <p className="empty sm">The bill tracker fills in after the next build. It reads Congress.gov's free API.</p>
-          )}
-        </ul>
-      )}
+      {tab === 'bills' && <Bills stories={stories} open={open} />}
       {tab === 'exec' && (
         <>
           <h3 className="reg-h3">Presidential documents</h3>

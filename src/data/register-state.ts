@@ -29,6 +29,26 @@ export function useRegisterState(active: boolean) {
   latest.current = reg
   const busy = useRef(false)
   const [watchlist, setWatchlist] = usePersistent<string[]>('register.watch', [])
+  // Topics, people or bills the reader follows: each gets its own row on the front page.
+  const [follows, setFollows] = usePersistent<string[]>('register.follows', [])
+  // When the reader last had The Register open, as of the start of this visit.
+  const [since, setSince] = useState<string | null>(null)
+  useEffect(() => {
+    if (!active) return
+    let hiddenAt = 0
+    load<string | null>('register.lastSeen', null).then((v) => {
+      setSince(v)
+      save('register.lastSeen', new Date().toISOString())
+    })
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now()
+        save('register.lastSeen', new Date().toISOString())
+      } else if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3) setSince(new Date(hiddenAt).toISOString()) // back after a while: a new visit
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [active])
 
   const refreshRegister = useCallback(async () => {
     if (busy.current || offline) return
@@ -78,5 +98,11 @@ export function useRegisterState(active: boolean) {
   }, [active, refreshRegister])
 
   const toggleWatch = (id: string) => setWatchlist(watchlist.includes(id) ? watchlist.filter((x) => x !== id) : [...watchlist, id])
-  return { reg, regCheckedAt: checkedAt, refreshRegister, watchlist: new Set(watchlist), toggleWatch }
+  const toggleFollow = (q: string) => {
+    const k = q.trim()
+    if (!k) return
+    const has = follows.some((f) => f.toLowerCase() === k.toLowerCase())
+    setFollows(has ? follows.filter((f) => f.toLowerCase() !== k.toLowerCase()) : [...follows, k].slice(-12))
+  }
+  return { reg, regCheckedAt: checkedAt, refreshRegister, watchlist: new Set(watchlist), toggleWatch, follows, toggleFollow, regSince: since, markSeen: () => setSince(new Date().toISOString()) }
 }

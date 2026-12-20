@@ -6,9 +6,43 @@ import { Chips } from '../../components/ui'
 import type { Story } from '../../data/types'
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
-import { Bars, ExtLink, fmtTime, Mod, pct, StoryList, updated, useRegisterStories } from './parts'
+import { Bars, ExtLink, fmtTime, Mod, pct, QuoteTile, StoryList, updated, useRegisterStories } from './parts'
 
-type Tab = 'ledger' | 'markets' | 'hazards' | 'cyber'
+type Tab = 'ledger' | 'economy' | 'markets' | 'hazards' | 'cyber'
+
+const GROUPS: { id: string; label: string }[] = [{ id: 'markets', label: 'Markets' }, { id: 'rates', label: 'Rates' }, { id: 'commodities', label: 'Oil and gold' }, { id: 'economy', label: 'Jobs and prices' }]
+function Economy() {
+  const { reg } = useApp()
+  const quotes = reg.quotes ?? []
+  const cal = (reg.econCalendar ?? []).filter((e) => new Date(e.date).getTime() > Date.now() - 3600e3)
+  if (!quotes.length && !cal.length) return <p className="empty sm">Markets, rates and report dates load with the next build.</p>
+  return (
+    <>
+      {GROUPS.map((g) => {
+        const list = quotes.filter((q) => q.group === g.id)
+        return list.length ? (
+          <div key={g.id}>
+            <h3 className="reg-h3">{g.label}</h3>
+            <div className="reg-quotes wrap">{list.map((q) => <QuoteTile key={q.id} q={q} />)}</div>
+          </div>
+        ) : null
+      })}
+      {cal.length > 0 && (
+        <>
+          <h3 className="reg-h3">Next reports</h3>
+          <ul className="reg-econ-cal">
+            {cal.map((e) => (
+              <li key={e.date + e.label}>
+                <b>{new Date(e.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</b> {e.label} <small>{fmtTime(e.date)}</small>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="reg-sub">Quotes from Yahoo Finance and the St. Louis Fed (FRED), refreshed with each build and delayed. Report dates from the Bureau of Labor Statistics and the Federal Reserve.</p>
+    </>
+  )
+}
 
 function Ledger() {
   const { reg } = useApp()
@@ -153,10 +187,15 @@ export function Signals({ open, activeId }: { open: (s: Story) => void; activeId
         {updated(reg.updatedAt)}
         {regCheckedAt ? ` · live sources checked ${ago(regCheckedAt) === 'now' ? 'just now' : ago(regCheckedAt) + ' ago'}` : ''}
       </p>
-      <Chips value={tab} onChange={setTab} options={[{ id: 'ledger', label: 'Day log' }, { id: 'markets', label: 'Odds' }, { id: 'hazards', label: 'Quakes, weather, disasters' }, { id: 'cyber', label: 'Cyber' }]} />
+      <Chips value={tab} onChange={setTab} options={[{ id: 'ledger', label: 'Day log' }, { id: 'economy', label: 'Economy' }, { id: 'markets', label: 'Odds' }, { id: 'hazards', label: 'Quakes, weather, disasters' }, { id: 'cyber', label: 'Cyber' }]} />
       {tab === 'ledger' && (
         <Mod title="The day's events" note="Wikipedia current events">
           <Ledger />
+        </Mod>
+      )}
+      {tab === 'economy' && (
+        <Mod title="Economy" note="Markets, rates, oil, jobs and prices">
+          <Economy />
         </Mod>
       )}
       {tab === 'markets' && (

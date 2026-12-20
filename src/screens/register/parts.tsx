@@ -3,6 +3,8 @@
 import { Fragment, useMemo, type ReactNode } from 'react'
 import { StoryRow, Empty } from '../../components/ui'
 import { sourceById } from '../../data/sources'
+import { offbeat, socialOutlet } from '../../data/adapters'
+import { clusterStories, type Quote } from '../../data/register'
 import type { Story, StoryTag } from '../../data/types'
 import { useApp } from '../../state'
 import { useFeed } from '../Today'
@@ -111,9 +113,37 @@ export const DESKS: { id: Desk; label: string }[] = [
 ]
 export const DESK_COLOR: Partial<Record<StoryTag, string>> = { breaking: '#c8102e', us: '#1d4ed8', world: '#0e7490', congress: '#7c3aed', whitehouse: '#334155', courts: '#a16207', election: '#be185d', war: '#b91c1c', economy: '#15803d', tech: '#0369a1', testimony: '#9333ea' }
 
+/** Outlets that all published the same story inside 45 minutes: that is breaking news, whatever the headline says. */
+export function burstIds(list: Story[], outlet: (s: Story) => string) {
+  const ids = new Map<string, number>()
+  for (const c of clusterStories(list, 3, outlet)) {
+    if (c.outlets.length < 4) continue
+    const by = [...c.stories].sort((a, b) => a.publishedAt.localeCompare(b.publishedAt))
+    const t = by.map((s) => new Date(s.publishedAt).getTime())
+    let hit = false
+    for (let i = 0; i < by.length && !hit; i++) {
+      const o = new Set<string>()
+      for (let k = i; k < by.length && t[k] - t[i] <= 45 * 60e3; k++) o.add(outlet(by[k]))
+      hit = o.size >= 4
+    }
+    if (hit && Date.now() - t.at(-1)! < 2 * 3600e3) for (const s of by) ids.set(s.id, c.outlets.length)
+  }
+  return ids
+}
+
+/** The Register's stories: sports and lifestyle items out, bursts of coverage flagged as breaking. */
+export function useRegisterFeed() {
+  const list = useFeed('all')
+  return useMemo(() => {
+    const clean = list.filter((s) => !offbeat(s.title, s.tags) && !socialOutlet(s.outlet))
+    const burst = burstIds(clean, outletOf)
+    return burst.size ? clean.map((s) => (burst.has(s.id) && !s.tags.includes('breaking') ? { ...s, tags: [...s.tags, 'breaking' as StoryTag] } : s)) : clean
+  }, [list])
+}
+
 /** The Register's ranked stories: fresh, breaking first, primary sources and wires boosted. */
 export function useRegisterStories() {
-  const list = useFeed('all')
+  const list = useRegisterFeed()
   return useMemo(() => {
     const score = (s: Story) => {
       const ageH = (Date.now() - new Date(s.publishedAt).getTime()) / 3600e3
@@ -127,6 +157,48 @@ export function useRegisterStories() {
     }
     return [...list].sort((a, b) => score(b) - score(a))
   }, [list])
+}
+
+/** Newsroom posts, minus the sports and lifestyle ones. */
+export function useRegisterPosts() {
+  const { feed } = useApp()
+  return useMemo(() => feed.posts.filter((p) => !offbeat(p.text)), [feed.posts])
+}
+
+/** When a story reached the app: the build's first sighting, or its own timestamp. */
+export const arrivedAt = (s: Story) => s.seenAt ?? s.publishedAt
+
+/** Every word of the query appears in the headline, summary or outlet. "Quoted words" stay together. */
+export function matcher(q: string) {
+  const terms = (q.toLowerCase().match(/"[^"]+"|\S+/g) ?? []).map((t) => t.replace(/"/g, '')).filter(Boolean)
+  return (s: Story) => {
+    const hay = `${s.title} ${s.dek ?? ''} ${outletOf(s)}`.toLowerCase()
+    return terms.length > 0 && terms.every((t) => hay.includes(t))
+  }
+}
+
+const num = (q: Quote) => {
+  const v = q.value
+  const body = v >= 1000 ? v.toLocaleString(undefined, { maximumFractionDigits: v >= 10000 ? 0 : 1 }) : v.toFixed(2)
+  return q.unit === '%' ? `${body}%` : q.unit === '$' ? `$${body}` : body
+}
+const move = (q: Quote) => {
+  if (q.change === undefined) return ''
+  const sign = q.change > 0 ? '+' : q.change < 0 ? '−' : ''
+  // yields and rates move in points; prices in percent
+  return q.unit === '%' ? `${sign}${Math.abs(q.change).toFixed(2)} pt` : `${sign}${Math.abs(q.pct ?? 0).toFixed(2)}%`
+}
+/** One reading on the economy strip: name, level, move and a month of closes. */
+export function QuoteTile({ q }: { q: Quote }) {
+  const dir = !q.change ? 'flat' : q.change > 0 ? 'up' : 'down'
+  return (
+    <div className={`reg-quote ${dir}`}>
+      <span>{q.label}</span>
+      <b>{num(q)}</b>
+      <small>{move(q) || fmtDate(q.asOf)}</small>
+      {q.spark && q.spark.length > 2 && <Spark values={q.spark} w={84} h={22} fill={false} />}
+    </div>
+  )
 }
 
 export const outletOf = (s: Story) => s.outlet ?? sourceById(s.sourceId).name.replace(/ (Politics|World|Congress|News)$/, '').replace(/: .*$/, '')

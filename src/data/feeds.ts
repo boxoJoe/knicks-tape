@@ -88,6 +88,23 @@ async function webResult(b: BrandConfig): Promise<FeedResult | null> {
   }
 }
 
+/** The rest of a brand's stories (older than the front file), fetched once the first screen is up. */
+const moreCache: Record<string, { stamp: string; stories: Story[] }> = {}
+export async function fetchMore(b: BrandConfig, stamp: string): Promise<{ stories: Story[] } | null> {
+  if (moreCache[b.id]?.stamp === stamp) return moreCache[b.id]
+  if (!b.moreFile || Capacitor.isNativePlatform() || import.meta.env.DEV || import.meta.env.MODE === 'preview') return null
+  try {
+    const r = await fetch(`${new URL('./', location.href)}${b.moreFile}?t=${Date.now()}`, { cache: 'no-store' })
+    if (!r.ok) return null
+    const j = (await r.json()) as { generatedAt: string; stories: Story[] }
+    if (!j.stories?.length) return null
+    moreCache[b.id] = { stamp, stories: j.stories }
+    return j
+  } catch {
+    return null
+  }
+}
+
 /** Fetch every enabled source in parallel. Never throws. */
 export async function refreshFeeds(enabled: Set<string>, b: BrandConfig): Promise<FeedResult | null> {
   const get = fetcher()

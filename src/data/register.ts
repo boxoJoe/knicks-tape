@@ -34,6 +34,21 @@ export interface Bill {
   date: string
   url: string
 }
+/** How far a bill has travelled, read from its latest action. */
+export const BILL_STAGES = ['Introduced', 'Out of committee', 'Passed one chamber', 'Passed both', 'To the President', 'Law'] as const
+export function billStage(latest: string): number {
+  const t = latest.toLowerCase()
+  if (/became public law|signed by (the )?president|became private law/.test(t)) return 5
+  if (/presented to (the )?president|vetoed|pocket veto/.test(t)) return 4
+  if (/cleared for (the )?white house|conference report agreed to in (the )?(house|senate).*(house|senate)|resolving differences|agreed to (the )?(house|senate) amendment|concurred in the (house|senate) amendment|passed (the )?(house|senate) (without amendment|with an amendment).*(message|received)/.test(t)) return 3
+  if (/passed (the )?(house|senate)|passed\/agreed to in (the )?(house|senate)|on passage passed|agreed to in (the )?(house|senate)|suspend the rules and (pass|agree)[^.]*agreed to|motion to reconsider laid on the table|received in the (house|senate)|message on (house|senate) action|held at the desk|resolution agreed to|submitted in the senate, considered, and agreed to/.test(t)) return 2
+  if (/reported|ordered to be reported|placed on (the )?[a-z ]*calendar|discharged|mark-?up|rule h\.? ?res|considered (under|as)|motion to proceed|cloture/.test(t)) return 1
+  return 0
+}
+/** "H.R. 1234", "H R 1234" and "HR1234" all become "HR1234". */
+export const billKey = (n: string) => n.toUpperCase().replace(/[^A-Z0-9]/g, '')
+/** A bill's popular name ("Laken Riley Act"), when its title starts with one. */
+export const billName = (title: string) => title.match(/^((?:[A-Z][\w’'.&-]*|of|and|the|for|to|in) ?){2,9}Act\b/)?.[0]?.trim() ?? null
 export interface Hearing {
   id: string
   chamber: 'House' | 'Senate' | 'Joint'
@@ -107,6 +122,23 @@ export interface Election {
   date: string // YYYY-MM-DD, or YYYY-MM when the day isn't set
   text: string
   country?: string
+  us?: boolean // United States calendar (federal, state and primary dates)
+}
+/** A market or economic reading for the economy strip. */
+export interface Quote {
+  id: string
+  label: string
+  value: number
+  unit?: '%' | '$' | ''
+  change?: number // against the previous close or reading
+  pct?: number
+  asOf: string
+  spark?: number[]
+  group: 'markets' | 'rates' | 'commodities' | 'economy'
+}
+export interface EconEvent {
+  date: string // ISO
+  label: string
 }
 export interface LedgerItem {
   date: string // YYYY-MM-DD
@@ -130,8 +162,11 @@ export interface RegisterData {
   markets: Market[]
   elections: Election[]
   ledger: LedgerItem[]
-  /** Share of worldwide news coverage per conflict, 7 days in 6-hour steps (GDELT). */
+  /** Share of The Register's own stories on each conflict, 7 days in 6-hour steps. */
   pulse: Record<string, number[]>
+  pulseFrom?: string // when the first step of the lines starts
+  quotes?: Quote[]
+  econCalendar?: EconEvent[]
   report?: string[]
 }
 export const EMPTY_REGISTER: RegisterData = { updatedAt: '', votes: [], floor: [], bills: [], hearings: [], docs: [], laws: [], transcripts: [], quakes: [], alerts: [], disasters: [], advisories: [], markets: [], elections: [], ledger: [], pulse: {} }
@@ -170,11 +205,11 @@ export const CONFLICTS: Conflict[] = [
 ]
 
 export const REGIONS: { id: string; label: string; re: RegExp }[] = [
-  { id: 'europe', label: 'Europe', re: /ukrain|russia|kremlin|putin|kyiv|moscow|europe|\beu\b|brussels|britain|\buk\b|london|starmer|france|paris|macron|germany|berlin|italy|spain|poland|hungary|nato|greece|sweden|finland|norway|denmark|greenland|netherlands|belgium|ireland|scotland|romania|serbia|balkan|baltic|belarus|moldova|georgia/i },
-  { id: 'mideast', label: 'Middle East', re: /israel|gaza|west bank|palestin|iran|tehran|iraq|syria|lebanon|hezbollah|yemen|houthi|saudi|qatar|uae|emirates|egypt|jordan|turkey|t[uü]rkiye|erdogan|netanyahu|hamas|kurd|oman|kuwait|bahrain/i },
-  { id: 'asia', label: 'Asia-Pacific', re: /china|beijing|xi jinping|taiwan|japan|tokyo|korea|pyongyang|seoul|india|modi|pakistan|afghan|taliban|bangladesh|myanmar|thailand|philippines|vietnam|indonesia|malaysia|australia|new zealand|south china sea|hong kong|cambodia|nepal|sri lanka/i },
-  { id: 'africa', label: 'Africa', re: /africa|sudan|congo|ethiopia|somalia|nigeria|sahel|mali|niger\b|burkina|kenya|south africa|libya|tunisia|algeria|morocco|ghana|senegal|uganda|rwanda|tanzania|mozambique|zimbabwe|cameroon|chad|eritrea/i },
-  { id: 'americas', label: 'Americas', re: /mexico|canada|venezuela|colombia|brazil|argentina|cuba|haiti|panama|chile|peru|ecuador|bolivia|guatemala|honduras|el salvador|nicaragua|caribbean|latin america|ottawa|carney/i },
+  { id: 'europe', label: 'Europe', re: /ukrain|russia|kremlin|putin|kyiv|moscow|europe|\beu\b|brussels|britain|\buk\b|london|starmer|france|paris|macron|germany|berlin|italy|spain|poland|hungary|nato|greece|sweden|finland|norway|denmark|greenland|netherlands|belgium|ireland|scotland|romania|serbia|balkan|baltic|belarus|moldova|tbilisi/i },
+  { id: 'mideast', label: 'Middle East', re: /israel|gaza|west bank|palestin|iran|tehran|iraq|syria|lebanon|hezbollah|yemen|houthi|saudi|qatar|\buae\b|emirates|egypt|amman|t[uü]rkiye|erdogan|ankara|istanbul|netanyahu|hamas|kurd|\boman\b|kuwait|bahrain/i },
+  { id: 'asia', label: 'Asia-Pacific', re: /china|beijing|xi jinping|taiwan|japan|tokyo|korea|pyongyang|seoul|india\b|new delhi|\bmodi\b|pakistan|afghan|taliban|bangladesh|myanmar|thailand|philippines|vietnam|indonesia|malaysia|australia|new zealand|south china sea|hong kong|cambodia|nepal|sri lanka/i },
+  { id: 'africa', label: 'Africa', re: /africa|sudan|congo|ethiopia|somalia|nigeria|sahel|\bmali\b|\bniger\b|burkina|kenya|south africa|libya|tunisia|algeria|morocco|ghana|senegal|uganda|rwanda|tanzania|mozambique|zimbabwe|cameroon|eritrea/i },
+  { id: 'americas', label: 'Americas', re: /mexico\b|mexican|canada|venezuela|colombia|brazil|argentina|\bcuba|haiti|panama|chile|peru|ecuador|bolivia|guatemala|honduras|el salvador|nicaragua|caribbean|latin america|ottawa|carney/i },
 ]
 
 /** Words that point at a country on the world map. Key = map name. */
@@ -190,13 +225,13 @@ export const COUNTRY_WORDS: Record<string, RegExp> = {
   Yemen: /yemen|houthi/i,
   'Saudi Arabia': /saudi|riyadh/i,
   Egypt: /egypt|cairo/i,
-  Turkey: /turkey|t[uü]rkiye|erdogan|ankara/i,
+  Turkey: /t[uü]rkiye|erdogan|ankara|istanbul|turkish/i,
   China: /china|chinese|beijing|xi jinping/i,
   Taiwan: /taiwan|taipei/i,
   Japan: /japan|tokyo/i,
   'South Korea': /south korea|seoul/i,
   'North Korea': /north korea|pyongyang|kim jong/i,
-  India: /\bindia|modi|new delhi/i,
+  India: /\bindia\b|\bmodi\b|new delhi/i,
   Pakistan: /pakistan|islamabad/i,
   Afghanistan: /afghan|taliban|kabul/i,
   Myanmar: /myanmar|burma/i,
@@ -221,7 +256,7 @@ export const COUNTRY_WORDS: Record<string, RegExp> = {
   Libya: /libya|tripoli/i,
   'South Africa': /south africa|pretoria|johannesburg|ramaphosa/i,
   Kenya: /kenya|nairobi/i,
-  Mexico: /mexic/i,
+  Mexico: /mexico\b|mexican/i,
   Canada: /canada|canadian|ottawa|carney/i,
   Venezuela: /venezuela|maduro|caracas/i,
   Colombia: /colombia|bogot/i,
@@ -647,4 +682,123 @@ export function mergeMarkets(list: Market[]) {
   const m = new Map<string, Market>()
   for (const x of list) m.set(x.id, x)
   return [...m.values()].sort((a, b) => b.volume24h - a.volume24h)
+}
+
+// ---------- Economy: quotes (Yahoo, with FRED daily closes behind it) and release dates ----------
+export const YAHOO: { id: string; symbol: string; label: string; unit: Quote['unit']; group: Quote['group'] }[] = [
+  { id: 'spx', symbol: '^GSPC', label: 'S&P 500', unit: '', group: 'markets' },
+  { id: 'dow', symbol: '^DJI', label: 'Dow', unit: '', group: 'markets' },
+  { id: 'ndq', symbol: '^IXIC', label: 'Nasdaq', unit: '', group: 'markets' },
+  { id: 'vix', symbol: '^VIX', label: 'VIX (fear gauge)', unit: '', group: 'markets' },
+  { id: 'us10', symbol: '^TNX', label: '10-yr Treasury', unit: '%', group: 'rates' },
+  { id: 'us5', symbol: '^FVX', label: '5-yr Treasury', unit: '%', group: 'rates' },
+  { id: 'us30', symbol: '^TYX', label: '30-yr Treasury', unit: '%', group: 'rates' },
+  { id: 'wti', symbol: 'CL=F', label: 'Oil (WTI)', unit: '$', group: 'commodities' },
+  { id: 'brent', symbol: 'BZ=F', label: 'Oil (Brent)', unit: '$', group: 'commodities' },
+  { id: 'gold', symbol: 'GC=F', label: 'Gold', unit: '$', group: 'commodities' },
+  { id: 'dxy', symbol: 'DX-Y.NYB', label: 'Dollar index', unit: '', group: 'markets' },
+]
+export const YAHOO_URL = (symbol: string) => `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1mo&interval=1d`
+export function parseYahoo(raw: string, def: (typeof YAHOO)[number]): Quote | null {
+  const r = (JSON.parse(raw) as { chart?: { result?: { meta?: { regularMarketPrice?: number; regularMarketTime?: number }; indicators?: { quote?: { close?: (number | null)[] }[] } }[] } }).chart?.result?.[0]
+  const closes = (r?.indicators?.quote?.[0]?.close ?? []).filter((x): x is number => typeof x === 'number')
+  const value = r?.meta?.regularMarketPrice ?? closes.at(-1)
+  if (typeof value !== 'number' || !closes.length) return null
+  const prev = closes.length > 1 ? closes.at(-2)! : undefined
+  const change = prev !== undefined ? value - prev : undefined
+  return { id: def.id, label: def.label, unit: def.unit, group: def.group, value, change, pct: prev ? ((value - prev) / prev) * 100 : undefined, asOf: new Date((r?.meta?.regularMarketTime ?? Date.now() / 1000) * 1000).toISOString(), spark: closes.slice(-22) }
+}
+
+/** FRED's public chart CSV: one date column, one column per series, blanks where a series has no reading. */
+export const FRED: { id: string; series: string; label: string; unit: Quote['unit']; group: Quote['group'] }[] = [
+  { id: 'spx', series: 'SP500', label: 'S&P 500', unit: '', group: 'markets' },
+  { id: 'dow', series: 'DJIA', label: 'Dow', unit: '', group: 'markets' },
+  { id: 'ndq', series: 'NASDAQCOM', label: 'Nasdaq', unit: '', group: 'markets' },
+  { id: 'us2', series: 'DGS2', label: '2-yr Treasury', unit: '%', group: 'rates' },
+  { id: 'us10', series: 'DGS10', label: '10-yr Treasury', unit: '%', group: 'rates' },
+  { id: 'fed', series: 'DFEDTARU', label: 'Fed funds (upper)', unit: '%', group: 'rates' },
+  { id: 'wti', series: 'DCOILWTICO', label: 'Oil (WTI)', unit: '$', group: 'commodities' },
+  { id: 'brent', series: 'DCOILBRENTEU', label: 'Oil (Brent)', unit: '$', group: 'commodities' },
+  { id: 'unrate', series: 'UNRATE', label: 'Unemployment', unit: '%', group: 'economy' },
+  { id: 'cpi', series: 'CPIAUCSL', label: 'Inflation (CPI, yr/yr)', unit: '%', group: 'economy' },
+]
+export const FRED_URL = (series: string, from: string) => `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${series}&cosd=${from}`
+export function parseFred(csv: string, def: (typeof FRED)[number]): Quote | null {
+  const rows = csv.trim().split(/\r?\n/).slice(1).map((l) => l.split(',')).filter((c) => c.length >= 2 && c[1] !== '' && c[1] !== '.' && Number.isFinite(Number(c[1])))
+  if (rows.length < 2) return null
+  let vals = rows.map((c) => Number(c[1]))
+  if (def.id === 'cpi') {
+    // the index itself means little: show the change from a year earlier
+    if (vals.length < 13) return null
+    vals = vals.slice(12).map((v, i) => (v / vals[i] - 1) * 100)
+    if (vals.length < 1) return null
+  }
+  const value = vals.at(-1)!
+  const prev = vals.at(-2)
+  return { id: def.id, label: def.label, unit: def.unit, group: def.group, value, change: prev !== undefined ? value - prev : undefined, pct: prev && def.unit !== '%' ? ((value - prev) / prev) * 100 : undefined, asOf: iso(`${rows.at(-1)![0]}T21:00:00Z`) || new Date().toISOString(), spark: vals.slice(-22) }
+}
+
+/** An .ics calendar (BLS release schedule): the events whose name matches, from today on. */
+export function parseIcs(ics: string, want: RegExp, now = Date.now()): EconEvent[] {
+  const out: EconEvent[] = []
+  for (const ev of ics.replace(/\r?\n[ \t]/g, '').split('BEGIN:VEVENT').slice(1)) {
+    const summary = ev.match(/^SUMMARY[^:]*:(.*)$/m)?.[1]?.trim().replace(/\\,/g, ',') ?? ''
+    const dt = ev.match(/^DTSTART[^:]*:(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/m)
+    if (!summary || !dt || !want.test(summary)) continue
+    // BLS times are Eastern; 8:30 a.m. is the usual release
+    const date = new Date(`${dt[1]}-${dt[2]}-${dt[3]}T${dt[4] ?? '08'}:${dt[5] ?? '30'}:00-05:00`)
+    if (date.getTime() > now - 6 * 3600e3) out.push({ date: date.toISOString(), label: summary })
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date))
+}
+/** Federal Reserve calendar JSON: FOMC meetings and the chair's press conferences. */
+export function parseFedCalendar(raw: string, now = Date.now()): EconEvent[] {
+  const j = JSON.parse(raw.replace(/^\uFEFF/, '')) as { events?: { title?: string; month?: string; days?: string; time?: string; type?: string }[] }
+  const out: EconEvent[] = []
+  for (const e of j.events ?? []) {
+    if (!e.title || !e.month || !/FOMC/i.test(e.title) || /minutes/i.test(e.title)) continue
+    const day = (e.days ?? '').match(/\d{1,2}/g)?.at(-1)
+    if (!day) continue
+    const date = new Date(`${e.month}-${day.padStart(2, '0')}T14:00:00-05:00`)
+    if (!Number.isNaN(date.getTime()) && date.getTime() > now - 6 * 3600e3) out.push({ date: date.toISOString(), label: /press/i.test(e.title) ? 'Fed rate decision and press conference' : 'Fed rate decision (FOMC)' })
+  }
+  const seen = new Set<string>()
+  return out.sort((a, b) => a.date.localeCompare(b.date)).filter((e) => !seen.has(e.date.slice(0, 10)) && seen.add(e.date.slice(0, 10)))
+}
+
+// ---------- U.S. election calendar ----------
+/** Election Day: the Tuesday after the first Monday in November. What's on the ballot follows the four-year cycle. */
+export function usElectionDays(fromYear: number, years = 2): Election[] {
+  const out: Election[] = []
+  for (let y = fromYear; y < fromYear + years; y++) {
+    const nov1 = new Date(Date.UTC(y, 10, 1)).getUTCDay()
+    const day = 1 + ((8 - nov1) % 7) + 1 // first Monday, plus one
+    const what = y % 4 === 0 ? 'President, all 435 House seats, a third of the Senate and 11 governors' : y % 4 === 2 ? 'Midterms: all 435 House seats, a third of the Senate and 36 governors' : y % 4 === 3 ? 'Governors in Kentucky, Louisiana and Mississippi, plus state legislatures and mayors' : 'Governors in New Jersey and Virginia, plus state legislatures and mayors'
+    out.push({ date: `${y}-11-${String(day).padStart(2, '0')}`, text: `Election Day. ${what}`, country: 'United States', us: true })
+  }
+  return out
+}
+/** Dated election sentences from a Wikipedia page's wikitext (primaries, specials, runoffs). */
+export function parseUsElectionDates(wikitext: string, page: string, now = Date.now()): Election[] {
+  const out: Election[] = []
+  const KEY = /primar|caucus|special election|runoff|general election|election (will|is scheduled|is to|was|were)|elections? (will|are scheduled)|filing deadline|convention|debate|inaugurat/i
+  const DATE = new RegExp(`\\b(${MONTHS.join('|')}) (\\d{1,2}), (\\d{4})\\b`)
+  const seen = new Set<string>()
+  for (const line of wikitext.split('\n')) {
+    if (/^\s*(\{\{|\}\}|<ref|\[\[(File|Category):)/.test(line)) continue
+    const text = wikiText(line.replace(/<ref[^>]*\/>|<ref[^>]*>[\s\S]*?<\/ref>/g, '').replace(/^[|!*:#;\s]+/, '').replace(/\|\|/g, '. '))
+    for (const sent of text.split(/(?<=[.;])\s+(?=[A-Z])/)) {
+      const d = sent.match(DATE)
+      if (!d || !KEY.test(sent) || sent.length < 25) continue
+      const date = `${d[3]}-${String(MONTHS.indexOf(d[1]) + 1).padStart(2, '0')}-${d[2].padStart(2, '0')}`
+      const t = new Date(`${date}T12:00:00Z`).getTime()
+      if (t < now - 864e5 || t > now + 800 * 864e5) continue
+      const clean = sent.replace(/\s+/g, ' ').trim()
+      const k = `${date}|${clean.slice(0, 40)}`
+      if (seen.has(k) || [...seen].filter((x) => x.startsWith(date)).length >= 3) continue
+      seen.add(k)
+      out.push({ date, text: clean.length > 200 ? clean.slice(0, 197) + '…' : clean, country: page, us: true })
+    }
+  }
+  return out
 }
