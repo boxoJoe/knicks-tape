@@ -36,6 +36,13 @@ const OUT = process.env.OUT ?? new URL(`../src/data/${pre}snapshot.json`, import
 const UA = 'Mozilla/5.0 (compatible; KnicksTape/0.1; RSS reader)'
 const get = async (url: string) => {
   const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/rss+xml, application/xml, application/json, */*' }, signal: AbortSignal.timeout(15000) })
+  if (r.status === 429) {
+    // Google News asks for a pause when several searches arrive together: wait once and retry.
+    await new Promise((res) => setTimeout(res, 4000))
+    const again = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/rss+xml, application/xml, application/json, */*' }, signal: AbortSignal.timeout(15000) })
+    if (!again.ok) throw new Error(`HTTP ${again.status}`)
+    return again.text()
+  }
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return r.text()
 }

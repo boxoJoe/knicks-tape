@@ -47,14 +47,18 @@ try {
   if (cap) {
     g.cap = cap
     report.push(`ok   cap space    ${(cap.space / 1e6).toFixed(1)}M this season${cap.next !== undefined ? `, ${(cap.next / 1e6).toFixed(1)}M next` : ''}`)
-  } else report.push('FAIL cap space    table not recognised (kept last copy)')
+  } else {
+    const html = await get('https://overthecap.com/salary-cap-space')
+    const i = html.search(/new-york-giants/i)
+    report.push(`FAIL cap space    table not recognised (kept last copy); page ${html.length} bytes, near the Giants row: ${i < 0 ? 'no Giants link' : JSON.stringify(html.slice(Math.max(0, i - 120), i + 420))}`)
+  }
 } catch (e) {
   report.push(`FAIL cap space    ${(e as Error).message} (kept last copy)`)
 }
 
 // Podcasts: find each show's feed once through Apple's podcast directory, then read its newest episodes.
 const SHOWS: { id: string; term: string; name: RegExp; link: string }[] = [
-  { id: 'huddle', term: 'Giants Huddle New York Giants', name: /giants huddle/i, link: 'https://www.giants.com/podcasts/' },
+  { id: 'huddle', term: 'Giants Huddle', name: /huddle/i, link: 'https://www.giants.com/podcasts/' },
   { id: 'bbv', term: 'Big Blue View New York Giants', name: /big blue view/i, link: 'https://www.bigblueview.com/pages/podcasts' },
   { id: 'talkin', term: "Talkin' Giants", name: /talkin.? giants/i, link: 'https://www.youtube.com/@TalkinGiants' },
   { id: 'lockedon', term: 'Locked On Giants', name: /locked on giants/i, link: 'https://www.youtube.com/@LockedOnGiantsNFL' },
