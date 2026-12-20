@@ -29,10 +29,6 @@ export const UFC_SOURCES: Source[] = [
   { id: 'athletic-mma', name: 'The Athletic MMA', short: 'TA', kind: 'news', access: 'paid', url: 'https://www.nytimes.com/athletic/ufc/', topic: 'ufc', color: '#1a1a1a' },
   { id: 'nypost-mma', name: 'NY Post MMA', short: 'NYP', kind: 'news', access: 'free', url: 'https://nypost.com/mma/', feed: { type: 'rss', url: 'https://nypost.com/mma/feed/' }, topic: 'ufc', color: '#c8102e' },
 
-  // Social
-  { id: 'r-mma', name: 'r/MMA', short: 'r/', kind: 'social', access: 'free', url: 'https://www.reddit.com/r/MMA/', feed: { type: 'reddit', url: 'https://www.reddit.com/r/MMA/hot.json?limit=30' }, topic: 'ufc', color: '#ff4500' },
-  { id: 'r-ufc', name: 'r/ufc', short: 'r/', kind: 'social', access: 'free', url: 'https://www.reddit.com/r/ufc/', feed: { type: 'reddit', url: 'https://www.reddit.com/r/ufc/hot.json?limit=30' }, topic: 'ufc', color: '#ff5700' },
-
   // YouTube
   { id: 'yt-ufc', name: 'UFC', short: 'UFC', kind: 'video', access: 'free', url: 'https://www.youtube.com/@ufc', feed: { type: 'youtube', url: 'https://www.youtube.com/@ufc' }, topic: 'ufc', color: '#d20a0a' },
   { id: 'yt-espnmma', name: 'ESPN MMA', short: 'E', kind: 'video', access: 'free', url: 'https://www.youtube.com/@espnmma', feed: { type: 'youtube', url: 'https://www.youtube.com/@espnmma' }, topic: 'ufc', color: '#d00' },

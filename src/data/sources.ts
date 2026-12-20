@@ -33,7 +33,6 @@ export const SOURCES: Source[] = [
   { id: 'sny', name: 'SNY', short: 'SNY', kind: 'news', access: 'free', url: 'https://sny.tv/teams/knicks', color: '#00539b' },
 
   // Social – posts come from Bluesky (free public API); see BLUESKY below
-  { id: 'reddit', name: 'r/NYKnicks', short: 'r/', kind: 'social', access: 'free', url: 'https://www.reddit.com/r/NYKnicks/', feed: { type: 'reddit', url: 'https://www.reddit.com/r/NYKnicks/hot.json?limit=30' }, color: '#ff4500' },
 
   // YouTube – `feed.url` is the channel page; the app looks up the channel id
   // once, then reads https://www.youtube.com/feeds/videos.xml?channel_id=…
