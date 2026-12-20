@@ -447,17 +447,17 @@ h1, h2, h3 { margin: 0; }
 .app.folded .screen > .videos .video-d { -webkit-line-clamp: 2; font-size: 12.5px; }
 .app.folded .screen > .videos .video-t { font-size: 14px; }
 
-/* source picker */
-.srcbar { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-inline: -12px; padding-inline: 12px; }
-.srcbar::-webkit-scrollbar { display: none; }
-.app:not(.folded) .srcbar { margin-inline: 0; padding-inline: 0; flex-wrap: wrap; }
-.src-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px 0 6px; border-radius: 16px; background: var(--surface); font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; }
-.src-chip:first-child { padding-inline-start: 12px; }
-.src-chip .mono { width: 20px !important; height: 20px !important; font-size: 7px !important; border-radius: 6px; }
-.src-chip .n { font-size: 11px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
-.src-chip.on { background: var(--orange); color: #050505; }
-.src-chip.on .n { color: #050505; opacity: 0.7; }
-.mini-av { width: 20px; height: 20px; border-radius: 50%; background: var(--blue); color: #fff; display: grid; place-items: center; font-size: 8px; font-weight: 800; }
+/* source picker (dropdown) */
+.srcpick { position: relative; justify-self: start; display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; min-height: 32px; padding: 0 12px; border-radius: 16px; background: var(--surface); font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; cursor: pointer; }
+.srcpick.on { padding-inline-start: 6px; }
+.srcpick-k { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--orange); }
+.srcpick-v { overflow: hidden; text-overflow: ellipsis; }
+.srcpick .n { font-size: 11px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+.srcpick-caret { color: var(--muted); flex: none; }
+.srcpick .mono { width: 20px !important; height: 20px !important; font-size: 7px !important; border-radius: 6px; }
+.srcpick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; appearance: none; border: 0; }
+.srcpick:focus-within { outline: 2px solid var(--orange); outline-offset: 2px; }
+.mini-av { width: 20px; height: 20px; border-radius: 50%; background: var(--blue); color: #fff; display: grid; place-items: center; font-size: 8px; font-weight: 800; flex: none; }
 
 /* pull to refresh */
 .ptr { display: flex; align-items: center; justify-content: center; gap: 8px; overflow: hidden; font-size: 13px; font-weight: 700; color: var(--muted); transition: height 0.2s; }
