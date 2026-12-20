@@ -8,6 +8,8 @@
 // Optional repository secrets (Settings > Secrets and variables > Actions):
 //   EIA_API_KEY  optional: without it the same hourly EIA data (demand, forecasts, fuel mix, interchange)
 //                is read from EIA's public Grid Monitor, which needs no key.
+//   GRIDSTATUS_API_KEY  free from gridstatus.io (Settings > API): PJM's five-minute zone and hub prices,
+//                day-ahead prices, load and fuel mix. Used in preference to PJM_API_KEY.
 //   PJM_API_KEY  free from PJM's Data Miner 2 (accountmanager.pjm.com): PJM's five-minute load, hub prices,
 //                binding constraints and generation outages. Without it PJM runs on EIA's hourly data
 //                and NYISO's price at the PJM border.
@@ -20,7 +22,7 @@ import {
   parseMisoRtPrices, parseNyisoConstraints, parseNyisoDaPrices, parseNyisoEvents, parseNyisoForecast, parseNyisoGenOutages, parseNyisoLoad, parseNyisoOutages, parseNyisoRtPrices, parseReactors, parseSppConstraints, parseSppMtlf, parseSppRtPrices,
   parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries,
 } from '../src/data/currents.ts'
-import { capacityMargin, keepMix, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
+import { capacityMargin, keepMix, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
 
 const OUT = new URL('../src/data/currents.json', import.meta.url).pathname
 const CACHE = new URL('../.cache/', import.meta.url).pathname
@@ -293,12 +295,68 @@ async function isone(): Promise<IsoSnapshot> {
   return s
 }
 
+/**
+ * PJM through Grid Status (api.gridstatus.io) with a free key: five-minute prices for every zone and hub,
+ * day-ahead prices, load and fuel mix. The free plan allows 500,000 rows a month, so each run asks only
+ * for the newest ten minutes and day-ahead is read only when the table on file runs short.
+ */
+async function pjmGridStatus(p: IsoSnapshot, key: string): Promise<IsoSnapshot> {
+  const s: IsoSnapshot = { ...p, missing: [] }
+  let last = 0
+  const q = async (dataset: string, from: Date, to: Date, extra: Record<string, string> = {}) => {
+    await sleep(Math.max(0, 1300 - (Date.now() - last)))
+    last = Date.now()
+    return get(`https://api.gridstatus.io/v1/datasets/${dataset}/query?${new URLSearchParams({ start_time: iso(from), end_time: iso(to), return_format: 'json', limit: '2000', ...extra })}`, { headers: { 'x-api-key': key } })
+  }
+  const places = { filter_column: 'location_type', filter_value: 'HUB,ZONE', filter_operator: 'in', columns: 'interval_start_utc,location,location_type,lmp,congestion' }
+  const label = (n: string, zone: boolean) => PJM_HUBS[n] ?? (zone ? `${n} zone` : n)
+  const tenAgo = new Date(now.getTime() - 10 * 60e3)
+  const rtRows = await step('PJM zone + hub prices (Grid Status)', async () => parseGsLmp(await q('pjm_lmp_real_time_5_min', tenAgo, now, places)), [])
+  const newest = new Map<string, PriceRow & { zone: boolean }>()
+  for (const r of rtRows) newest.set(r.location, { node: r.location, label: label(r.location, r.zone), rt: r.lmp, congestion: r.congestion, at: r.t, zone: r.zone })
+  // Day-ahead is published once a day: read it when the table on file does not reach six hours ahead.
+  let daAll = p.daTable ?? []
+  const reach = daAll[0]?.points.at(-1)?.t ?? ''
+  if (reach < iso(new Date(now.getTime() + 6 * 3600e3))) {
+    const hour = new Date(Math.floor(now.getTime() / 3600e3) * 3600e3)
+    const rows = await step('PJM day-ahead zone + hub prices (Grid Status)', async () => parseGsLmp(await q('pjm_lmp_day_ahead_hourly', new Date(hour.getTime() - 2 * 3600e3), new Date(hour.getTime() + 34 * 3600e3), places)), [])
+    const fresh: PriceSeries[] = []
+    for (const r of rows) {
+      const l = label(r.location, r.zone)
+      let ser = fresh.find((x) => x.label === l)
+      if (!ser) fresh.push((ser = { label: l, market: 'DA', points: [] }))
+      ser.points.push({ t: r.t, v: r.lmp })
+    }
+    if (fresh.length) daAll = fresh
+  }
+  s.daTable = daAll
+  const charted = ['WESTERN HUB', 'EASTERN HUB', 'AEP-DAYTON HUB', 'DOMINION HUB', 'N ILLINOIS HUB'].map((n) => PJM_HUBS[n])
+  const da = daAll.filter((x) => charted.includes(x.label))
+  // the named hubs first, then the zones, then the remaining hubs
+  const rank = (r: PriceRow & { zone: boolean }) => (PJM_HUBS[r.node] ? 0 : r.zone ? 1 : 2)
+  const rt: PriceRow[] = [...newest.values()].sort((a, b) => rank(a) - rank(b) || a.node.localeCompare(b.node)).map(({ zone: _z, ...r }) => r)
+  if (rt.length) {
+    s.prices = withDa(rt, daAll)
+    s.series = [...da, ...rtSeries(p.series.filter((x) => charted.includes(x.label)), rt.filter((r) => charted.includes(r.label)))]
+  }
+  const load = await step('PJM load (Grid Status)', async () => parseGsLoad(await q('pjm_load', tenAgo, now)), [] as Point[])
+  if (load.length) {
+    const cut = iso(new Date(now.getTime() - 26 * 3600e3))
+    const have = new Set(load.map((x) => x.t))
+    s.load = mergeLoad(p.load, { actual: [...(p.load?.actual ?? []).filter((x) => x.t >= cut && !have.has(x.t)), ...load].sort((a, b) => a.t.localeCompare(b.t)) })
+  }
+  s.mix = await mixStep(p, 'PJM fuel mix (Grid Status)', 'Grid Status', async () => parseGsFuelMix(await q('pjm_fuel_mix', new Date(now.getTime() - 20 * 60e3), now)))
+  if (rt.length || load.length) s.updatedAt = iso(now)
+  return s
+}
+
 async function pjm(): Promise<IsoSnapshot> {
   const p = before('PJM')
   const key = process.env.PJM_API_KEY?.trim()
+  if (process.env.GRIDSTATUS_API_KEY?.trim()) return pjmGridStatus(p, process.env.GRIDSTATUS_API_KEY.trim())
   if (!key) {
-    report.push('note PJM: no PJM_API_KEY, so load, forecast and fuel mix come from EIA and the price from NYISO\'s PJM border')
-    return { ...p, missing: ['PJM_API_KEY'] }
+    report.push('note PJM: no GRIDSTATUS_API_KEY, so load, forecast and fuel mix come from EIA and the price from NYISO\'s PJM border')
+    return { ...p, missing: ['GRIDSTATUS_API_KEY'] }
   }
   const s: IsoSnapshot = { ...p, missing: [] }
   // PJM allows a non-member account six data connections a minute, so calls are paced to five.
@@ -431,9 +489,10 @@ async function eiaRows(kind: 'region' | 'fuel', bas: string[], types: string[], 
 const eia = await step('EIA demand + day-ahead forecasts', async () => parseEia(await eiaRows('region', EIA_BAS.map((b) => b.ba), ['D', 'DF'], 30)), prev.eia)
 // Without a PJM key, EIA gives PJM's load and day-ahead forecast, and NYISO prices PJM's eastern border.
 const eiaPjm = eia.find((e) => e.ba === 'PJM')
-if (eiaPjm && isos.PJM && !process.env.PJM_API_KEY?.trim()) isos.PJM = { ...isos.PJM, load: { actual: eiaPjm.demand, dayAhead: eiaPjm.forecast, latest: [], unit: 'MW' }, updatedAt: iso(now) }
+const pjmKeyless = !!isos.PJM?.missing?.length
+if (eiaPjm && isos.PJM && (pjmKeyless || !isos.PJM.load?.actual.length)) isos.PJM = { ...isos.PJM, load: { actual: eiaPjm.demand, dayAhead: eiaPjm.forecast, latest: [], unit: 'MW' }, updatedAt: iso(now) }
 else if (eiaPjm && isos.PJM?.load) isos.PJM = { ...isos.PJM, load: { ...isos.PJM.load, dayAhead: eiaPjm.forecast } }
-if (isos.PJM && !process.env.PJM_API_KEY?.trim() && nyisoRtCsv) {
+if (isos.PJM && pjmKeyless && nyisoRtCsv) {
   const border = parseNyisoPjmBorder(nyisoRtCsv)
   if (border.length) isos.PJM = { ...isos.PJM, prices: border, series: rtSeries(isos.PJM.series, border) }
 }
@@ -585,7 +644,7 @@ const upcoming = meetings
   .slice(0, 400)
 
 const notes: string[] = []
-if (!process.env.PJM_API_KEY) notes.push('PJM_API_KEY')
+if (!process.env.PJM_API_KEY && !process.env.GRIDSTATUS_API_KEY) notes.push('GRIDSTATUS_API_KEY')
 if (!eiaKey && !eia.length) notes.push('EIA_API_KEY')
 const data: CurrentsData = {
   updatedAt: iso(now),

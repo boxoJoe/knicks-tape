@@ -51,6 +51,7 @@ jobs:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           # Optional, free: Currents' PJM data (Data Miner 2) and EIA's hourly demand for utilities outside the markets
           PJM_API_KEY: ${{ secrets.PJM_API_KEY }}
+          GRIDSTATUS_API_KEY: ${{ secrets.GRIDSTATUS_API_KEY }}
           EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
           VITE_SHA: ${{ github.sha }}
           REDDIT_USER_AGENT: ${{ vars.REDDIT_USER_AGENT || 'web:knicks-tape:v0.1' }}
