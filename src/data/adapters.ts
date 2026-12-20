@@ -120,8 +120,40 @@ function registerTags(text: string, desk?: StoryTag[]): StoryTag[] {
   return [...t]
 }
 
+// Currents: the electricity industry's desks.
+export const CURRENTS_DESK_RE: Partial<Record<StoryTag, RegExp>> = {
+  ferc: /\bferc\b|federal energy regulatory|\bdocket\b|\bcommissioners?\b.*\b(energy|power)|order (no\.? )?\d{3,4}\b|rulemaking|show.cause/i,
+  rto: /\b(pjm|miso|ercot|caiso|california iso|nyiso|iso.?ne|iso new england|spp|southwest power pool|rto|iso)\b|grid operator|independent system operator|regional transmission organization/i,
+  markets: /capacity (auction|market|price)|base residual auction|\bbra\b|resource adequacy|wholesale (power|electricity|market|price)|power prices|electricity prices|\blmps?\b|day.ahead market|real.time market|price (spike|cap|collar)|energy market|ancillary|edam|markets\+|market design|auction results/i,
+  reliability: /reliab|\bnerc\b|blackout|outages?\b|rolling|load shed|energy emergency|\beea\b|conservation (appeal|alert)|grid (alert|emergency|stress|strain)|winter storm|heat wave|cold snap|extreme (heat|cold)|\b202\(c\)|emergency order|reserve shortage|max gen|flex alert|tight (supply|conditions)/i,
+  transmission: /transmission|interconnect|high.voltage|\bhvdc\b|power lines?\b|substation|transmission planning|order (no\.? )?1920|order (no\.? )?2023|queue|interregional|siting|grid.enhancing|reconductor/i,
+  planning: /transmission planning|integrated resource plan|\birp\b|planning region|\bmtep\b|\brtep\b|long.range|load forecast|sertp|northerngrid|westconnect|westtec|\bfrcc\b|scrtp|order (no\.? )?1920|regional plan|portfolio/i,
+  loads: /data cent|large load|hyperscal|\bai\b.*(power|grid|electric)|co.locat|load growth|electricity demand|crypto min|behind.the.meter/i,
+  gas: /natural gas|\blng\b|pipeline|gas.electric|gas prices|henry hub|gas supply|fuel (supply|security)/i,
+  policy: /\bdoe\b|department of energy|\bepa\b|congress|senate|house (bill|committee)|legislat|state (regulators|commission)|public (utility|service) commission|\bpuc\b|\bpsc\b|rate case|ratepayers?|tax credits?|permitting|executive order|white house/i,
+  brattle: /\bbrattle\b/i,
+}
+// Currents: keep power stories only. "MISO" and "Brattle" both have lives outside the grid.
+const CUR_OFF_RE = /brattleboro|brattle (street|theat|square|book)|miso (soup|paste|ramen|glaze|butter|flavou?r|salmon|cod|dressing)|tsukemen|recipe|crimea|occupied|ukrain|gaza|your phone battery/i
+const CUR_POWER_RE = /\b(power|grid|electric|electricity|energy|utilit|ferc|nerc|transmission|megawatt|gigawatt|mw|gw|load|data cent|blackout|outage|nuclear|reactor|natural gas|solar|wind|batter|storage|interconnect|capacity|rto|iso|pjm|ercot|caiso|nyiso|spp|kwh|ratepayer|rate case|substation|reliab|generat)/i
+function currentsKeep(text: string, desk?: StoryTag[]): boolean {
+  if (CUR_OFF_RE.test(text)) return false
+  // Brattle's own desk covers its economics and litigation work too.
+  if (desk?.includes('brattle')) return true
+  return CUR_POWER_RE.test(text)
+}
+
+function currentsTags(text: string, desk?: StoryTag[]): StoryTag[] {
+  const t = new Set<StoryTag>(desk ?? [])
+  for (const [k, re] of Object.entries(CURRENTS_DESK_RE)) if (re!.test(text)) t.add(k as StoryTag)
+  // "Brattle" in a headline about the street or the theatre is not the firm
+  if (t.has('brattle') && /brattle (street|theat|square)|brattleboro/i.test(text) && !(desk ?? []).includes('brattle')) t.delete('brattle')
+  return [...t]
+}
+
 function tagsFor(text: string, topic?: Source['topic'], gear?: boolean, desk?: StoryTag[]): StoryTag[] {
   if (topic === 'register') return registerTags(text, desk)
+  if (topic === 'currents') return currentsTags(text, desk)
   if (topic === 'strip') return []
   if (topic === 'ufc') return ufcTags(text)
   if (topic === 'giants') return nflTags(text)
@@ -251,6 +283,8 @@ export async function fetchSource(src: Source, get: Fetcher): Promise<Story[]> {
   // The sports apps: no sportsbook promos, betting guides, "watch for free", shopping posts or index pages,
   // and nothing from another sport that a league-wide feed mixes in.
   if (src.topic === 'register') return list
+  // Currents: Brattle searches also find Brattleboro, Vermont and Cambridge's Brattle Street.
+  if (src.topic === 'currents') return list.filter((s) => currentsKeep(`${s.title} ${s.dek ?? ''}`, src.desk))
   // The Strip: drop auction listings, film databases and shops that news searches mix in.
   if (src.topic === 'strip') return list.filter((s) => !/\b(IMDb|Artnet|eBay|Heritage Auctions|Amazon|Etsy|Walmart)\b/i.test(s.outlet ?? '') && !/\boriginal art\b|\bfor sale\b/i.test(s.title))
   return list
@@ -284,7 +318,7 @@ const SELF: Record<string, RegExp> = {
 }
 /** A story a sports app should not show: a promo, an index page, or another sport's news. */
 export function junk(s: Pick<Story, 'title' | 'dek' | 'outlet'>, topic?: Source['topic']): boolean {
-  if (topic === 'register' || topic === 'strip') return false
+  if (topic === 'register' || topic === 'strip' || topic === 'currents') return false
   if ((PROMO.test(s.title) && !BET_NEWS.test(s.title)) || (WATCH_GUIDE.test(s.title) && topic !== 'golf') || JUNK.test(s.title) || /online store|fanatics|pro shop/i.test(s.outlet ?? '')) return true
   const app = topic ?? 'knicks'
   const text = `${s.title} ${s.dek ?? ''}`

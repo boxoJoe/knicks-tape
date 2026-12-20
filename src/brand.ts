@@ -1,4 +1,4 @@
-// One app, several apps inside: Knicks Tape, The Register, GolfGrip, Royal Blue, The Pinstripe,
+// One app, several apps inside: Knicks Tape, The Register, Currents, GolfGrip, Royal Blue, The Pinstripe,
 // UFCTape and The Strip. Tapping the logo switches.
 // Each brand has its own sources, beat accounts, data files and saved lists.
 import { BLUESKY, SOURCES } from './data/sources'
@@ -8,9 +8,10 @@ import { NYY_BLUESKY, NYY_SOURCES } from './data/nyy-sources'
 import { GIANTS_BLUESKY, GIANTS_SOURCES } from './data/giants-sources'
 import { REGISTER_BLUESKY, REGISTER_SOURCES } from './data/register-sources'
 import { STRIP_BLUESKY, STRIP_SOURCES } from './data/strip-sources'
+import { CURRENTS_BLUESKY, CURRENTS_SOURCES } from './data/currents-sources'
 import type { Account, Source } from './data/types'
 
-export type Brand = 'knicks' | 'ufc' | 'golf' | 'nyy' | 'giants' | 'register' | 'strip'
+export type Brand = 'knicks' | 'ufc' | 'golf' | 'nyy' | 'giants' | 'register' | 'strip' | 'currents'
 
 export interface BrandConfig {
   id: Brand
@@ -34,6 +35,7 @@ export const BRANDS: Record<Brand, BrandConfig> = {
   golf: { id: 'golf', name: 'GolfGrip', sources: GOLF_SOURCES, accounts: GOLF_BLUESKY, keys: 'golf.', dataFile: 'golf-data.json', vaultFile: 'golf-full.enc.json', moreFile: 'golf-more.json' },
   giants: { id: 'giants', name: 'Royal Blue', sources: GIANTS_SOURCES, accounts: GIANTS_BLUESKY, keys: 'nyg.', dataFile: 'giants-data.json', vaultFile: 'giants-full.enc.json', moreFile: 'giants-more.json' },
   register: { id: 'register', name: 'The Register', sources: REGISTER_SOURCES, accounts: REGISTER_BLUESKY, keys: 'register.', dataFile: 'register-data.json', vaultFile: 'register-full.enc.json', moreFile: 'register-more.json' },
+  currents: { id: 'currents', name: 'Currents', sources: CURRENTS_SOURCES, accounts: CURRENTS_BLUESKY, keys: 'cur.', dataFile: 'currents-data.json', vaultFile: 'currents-full.enc.json', moreFile: 'currents-more.json' },
   strip: { id: 'strip', name: 'The Strip', sources: STRIP_SOURCES, accounts: STRIP_BLUESKY, keys: 'strip.', dataFile: 'strip-data.json', vaultFile: 'strip-full.enc.json', daily: true },
   nyy: { id: 'nyy', name: 'The Pinstripe', sources: NYY_SOURCES, accounts: NYY_BLUESKY, keys: 'nyy.', dataFile: 'nyy-data.json', vaultFile: 'nyy-full.enc.json', moreFile: 'nyy-more.json' },
 }
@@ -42,12 +44,12 @@ export const BRANDS: Record<Brand, BrandConfig> = {
 const LS = 'kt.brand'
 export function initialBrand(): Brand {
   try {
-    for (const b of ['ufc', 'golf', 'nyy', 'giants', 'register', 'strip'] as const) {
+    for (const b of ['ufc', 'golf', 'nyy', 'giants', 'register', 'strip', 'currents'] as const) {
       if (location.search.includes(`app=${b}`)) return b
       if (location.hash.startsWith(`#${b}`)) return b
     }
     const saved = localStorage.getItem(LS)
-    return saved === 'ufc' || saved === 'golf' || saved === 'nyy' || saved === 'giants' || saved === 'register' || saved === 'strip' ? saved : 'knicks'
+    return saved === 'ufc' || saved === 'golf' || saved === 'nyy' || saved === 'giants' || saved === 'register' || saved === 'strip' || saved === 'currents' ? saved : 'knicks'
   } catch {
     return 'knicks'
   }

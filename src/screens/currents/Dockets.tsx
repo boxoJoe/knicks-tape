@@ -1,0 +1,276 @@
+// Currents' FERC desk: comment and intervention deadlines from FERC's notices
+// of filings, the dockets the wholesale markets are watching (and any the
+// reader follows), the monthly open meeting agenda, rules and proposed rules
+// with their comment dates, the newest RTO/ISO filings, and FERC coverage.
+import { useMemo, useState } from 'react'
+import { baseDocket, DOCKETS, docketUrl, isoById, type Filing } from '../../data/currents'
+import type { Story } from '../../data/types'
+import { useApp } from '../../state'
+import { ago } from '../../lib/time'
+import { ExtLink, Mod, outletOf, StoryList } from '../register/parts'
+import { fmtClock, fmtDay, isoColor, untilLabel, useCurrentsStories } from './parts'
+
+type Scope = 'rto' | 'rules' | 'all'
+const inScope = (f: Filing, scope: Scope) => (scope === 'all' ? true : scope === 'rto' ? !!f.iso : /^(RM|AD|EL|PL)/.test(f.docket))
+
+function Deadlines({ followed }: { followed: Set<string> }) {
+  const { cur } = useApp()
+  const [scope, setScope] = useState<Scope>('rto')
+  const [q, setQ] = useState('')
+  const query = q.trim().toLowerCase()
+  const rows = useMemo(() => {
+    const now = new Date().toISOString()
+    return cur.filings
+      .filter((f) => f.comment && f.comment >= now)
+      .filter((f) => (query ? `${f.docket} ${f.applicant} ${f.description}`.toLowerCase().includes(query) : inScope(f, scope) || followed.has(baseDocket(f.docket))))
+      .sort((a, b) => a.comment!.localeCompare(b.comment!))
+  }, [cur.filings, scope, query, followed])
+  const byDay = useMemo(() => {
+    const m = new Map<string, Filing[]>()
+    for (const f of rows.slice(0, 160)) {
+      const k = new Date(f.comment!).toDateString()
+      if (!m.has(k)) m.set(k, [])
+      m.get(k)!.push(f)
+    }
+    return [...m]
+  }, [rows])
+  return (
+    <Mod title="Comment deadlines" note="Interventions, protests and comments due at FERC (5 p.m. ET), from its notices of filings">
+      <div className="cur-row">
+        <div className="chips sm">
+          {([['rto', 'RTO/ISO filings'], ['rules', 'Rulemakings & complaints'], ['all', 'All electric']] as const).map(([id, l]) => (
+            <button key={id} className={scope === id && !query ? 'chip on' : 'chip'} onClick={() => { setScope(id); setQ('') }}>
+              {l}
+            </button>
+          ))}
+        </div>
+        <input className="cur-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Docket, company or topic" aria-label="Search filings" />
+      </div>
+      {!cur.filings.length ? (
+        <p className="empty sm">Waiting for FERC’s notices from the Federal Register.</p>
+      ) : !rows.length ? (
+        <p className="empty sm">No open deadlines match.</p>
+      ) : (
+        <div className="cur-days">
+          {byDay.map(([day, list]) => (
+            <section key={day}>
+              <h3 className="cur-day">
+                {fmtDay(list[0].comment!, { weekday: 'long', month: 'short', day: 'numeric' })} <small>{untilLabel(list[0].comment!)}</small>
+              </h3>
+              <ul className="cur-filings">
+                {list.map((f) => (
+                  <FilingRow key={`${f.docket}|${f.accession}`} f={f} followed={followed.has(baseDocket(f.docket))} />
+                ))}
+              </ul>
+            </section>
+          ))}
+          {rows.length > 160 && <p className="cur-note">{rows.length - 160} more later; search to narrow.</p>}
+        </div>
+      )}
+    </Mod>
+  )
+}
+
+function FilingRow({ f, followed, showDue = false }: { f: Filing; followed?: boolean; showDue?: boolean }) {
+  const { toggleDocket } = useApp()
+  return (
+    <li className={followed ? 'followed' : undefined}>
+      <span className="cur-dk">
+        <ExtLink href={docketUrl(f.docket)}>{f.docket}</ExtLink>
+        {f.iso && (
+          <i className="cur-tag" style={{ background: isoColor(f.iso) }}>
+            {isoById(f.iso)?.short}
+          </i>
+        )}
+      </span>
+      <span className="cur-fl">
+        <strong>{f.applicant}</strong>
+        <small>{f.description}</small>
+        <small className="cur-meta">
+          Filed {f.filed ? fmtDay(f.filed, { month: 'short', day: 'numeric' }) : '—'}
+          {showDue && f.comment ? ` · comments ${fmtDay(f.comment, { month: 'short', day: 'numeric' })} (${untilLabel(f.comment)})` : ''} · <ExtLink href={f.url}>notice</ExtLink>
+        </small>
+      </span>
+      <button className={followed ? 'cur-follow on' : 'cur-follow'} onClick={() => toggleDocket(f.docket)} aria-pressed={followed}>
+        {followed ? 'Following' : 'Follow'}
+      </button>
+    </li>
+  )
+}
+
+function DocketCards({ stories, open }: { stories: Story[]; open: (s: Story) => void }) {
+  const { cur, followedDockets, toggleDocket } = useApp()
+  const [add, setAdd] = useState('')
+  const extra = followedDockets.filter((d) => !DOCKETS.some((x) => x.docket === d)).map((d) => ({ docket: d, title: 'Followed docket', note: '', tags: [] as string[] }))
+  const cards = [...extra, ...DOCKETS]
+  return (
+    <Mod title="Dockets to watch" note="The newest filings, notices and coverage in each">
+      <form
+        className="cur-row"
+        onSubmit={(e) => {
+          e.preventDefault()
+          toggleDocket(add)
+          setAdd('')
+        }}
+      >
+        <input className="cur-search" value={add} onChange={(e) => setAdd(e.target.value)} placeholder="Follow a docket, e.g. ER27-531" aria-label="Docket number to follow" />
+        <button className="primary sm" type="submit" disabled={!/^[A-Za-z]{2}\d{2}-\d+/.test(add.trim())}>
+          Follow
+        </button>
+      </form>
+      <div className="cur-dockets">
+        {cards.map((d) => {
+          const filings = cur.filings.filter((f) => baseDocket(f.docket) === d.docket).sort((a, b) => (b.filed ?? '').localeCompare(a.filed ?? ''))
+          const docs = cur.ferc.filter((x) => x.dockets.some((k) => baseDocket(k) === d.docket))
+          const re = new RegExp(d.docket.replace('-', '\\W?'), 'i')
+          const news = stories.filter((s) => re.test(`${s.title} ${s.dek ?? ''}`)).slice(0, 3)
+          const agenda = cur.openMeeting?.items.filter((i) => i.dockets.some((k) => baseDocket(k) === d.docket)) ?? []
+          const next = filings.filter((f) => f.comment && f.comment > new Date().toISOString()).sort((a, b) => a.comment!.localeCompare(b.comment!))[0]
+          const mine = followedDockets.includes(d.docket)
+          return (
+            <article key={d.docket} className={mine ? 'cur-docket mine' : 'cur-docket'}>
+              <header>
+                <ExtLink href={docketUrl(d.docket)} className="cur-dk-n">
+                  {d.docket}
+                </ExtLink>
+                <strong>{d.title}</strong>
+                <button className={mine ? 'cur-follow on' : 'cur-follow'} onClick={() => toggleDocket(d.docket)} aria-pressed={mine}>
+                  {mine ? 'Following' : 'Follow'}
+                </button>
+              </header>
+              {d.note && <p>{d.note}</p>}
+              {agenda.length > 0 && cur.openMeeting && (
+                <p className="cur-flag">
+                  On the {fmtDay(cur.openMeeting.date, { month: 'long', day: 'numeric' })} open meeting agenda ({agenda.map((a) => a.item).join(', ')})
+                </p>
+              )}
+              {next && <p className="cur-flag due">Comments due {fmtDay(next.comment!, { weekday: 'short', month: 'short', day: 'numeric' })}, {untilLabel(next.comment!)}</p>}
+              <ul className="cur-mini">
+                {filings.slice(0, 3).map((f) => (
+                  <li key={f.accession ?? f.docket}>
+                    <small>{f.filed ? fmtDay(f.filed, { month: 'short', day: 'numeric' }) : ''} · {f.docket}</small> {f.applicant}: {f.description}
+                  </li>
+                ))}
+                {docs.slice(0, 2).map((x) => (
+                  <li key={x.id}>
+                    <small>{fmtDay(`${x.published}T12:00:00Z`, { month: 'short', day: 'numeric' })} · Federal Register</small> <ExtLink href={x.url}>{x.title}</ExtLink>
+                  </li>
+                ))}
+                {news.map((s) => (
+                  <li key={s.id}>
+                    <small>{ago(s.publishedAt)} · {outletOf(s)}</small>{' '}
+                    <button className="cur-linkbtn" onClick={() => open(s)}>
+                      {s.title}
+                    </button>
+                  </li>
+                ))}
+                {!filings.length && !docs.length && !news.length && <li className="empty-li">No new filings, notices or coverage in the last six weeks.</li>}
+              </ul>
+            </article>
+          )
+        })}
+      </div>
+    </Mod>
+  )
+}
+
+function OpenMeeting() {
+  const { cur } = useApp()
+  const m = cur.openMeeting
+  if (!m) return null
+  const past = new Date(m.date).getTime() < Date.now() - 864e5
+  const electric = m.items.filter((i) => /^E-/.test(i.item))
+  return (
+    <Mod title={`FERC open meeting, ${fmtDay(m.date, { weekday: 'long', month: 'long', day: 'numeric' })}`} note={past ? 'Most recent agenda' : `${untilLabel(m.date)} · ${fmtClock(m.date)}`} action={<ExtLink href={m.url} className="reg-more">Sunshine notice</ExtLink>}>
+      {electric.length ? (
+        <ul className="cur-agenda-items">
+          {electric.map((i) => (
+            <li key={i.item}>
+              <b>{i.item}</b>
+              <span>
+                {i.dockets.map((d) => (
+                  <ExtLink key={d} href={docketUrl(d)} className="cur-dk-n">
+                    {d}
+                  </ExtLink>
+                ))}
+                <small>{i.title}</small>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="empty sm">The agenda’s electric items will appear here when FERC posts them.</p>
+      )}
+      {m.items.length > electric.length && <p className="cur-note">Plus {m.items.length - electric.length} gas, hydro and other items.</p>}
+    </Mod>
+  )
+}
+
+function Rules() {
+  const { cur } = useApp()
+  const rules = cur.ferc.filter((d) => /rule/i.test(d.type) || d.commentsClose).slice(0, 20)
+  if (!rules.length) return null
+  return (
+    <Mod title="Rules, proposed rules and notices with comment dates" note="Federal Register">
+      <ul className="cur-mini big">
+        {rules.map((d) => (
+          <li key={d.id}>
+            <small>
+              {d.type} · {fmtDay(`${d.published}T12:00:00Z`, { month: 'short', day: 'numeric' })}
+              {d.dockets.length ? ` · ${d.dockets.slice(0, 3).join(', ')}` : ''}
+              {d.commentsClose ? ` · comments close ${fmtDay(`${d.commentsClose}T12:00:00Z`, { month: 'short', day: 'numeric' })}` : ''}
+              {d.effective ? ` · effective ${fmtDay(`${d.effective}T12:00:00Z`, { month: 'short', day: 'numeric' })}` : ''}
+            </small>
+            <ExtLink href={d.url}>{d.title}</ExtLink>
+          </li>
+        ))}
+      </ul>
+    </Mod>
+  )
+}
+
+function RtoFilings({ followed }: { followed: Set<string> }) {
+  const { cur } = useApp()
+  const [iso, setIso] = useState('all')
+  const list = cur.filings.filter((f) => f.iso && (iso === 'all' || f.iso === iso)).slice(0, 40)
+  const isos = [...new Set(cur.filings.map((f) => f.iso).filter(Boolean))] as string[]
+  if (!isos.length) return null
+  return (
+    <Mod title="Newest RTO/ISO filings" note="Tariff changes, agreements and compliance filings">
+      <div className="chips sm">
+        <button className={iso === 'all' ? 'chip on' : 'chip'} onClick={() => setIso('all')}>
+          All
+        </button>
+        {isos.map((i) => (
+          <button key={i} className={iso === i ? 'chip on' : 'chip'} onClick={() => setIso(i)}>
+            {isoById(i)?.short ?? i} ({cur.filings.filter((f) => f.iso === i).length})
+          </button>
+        ))}
+      </div>
+      <ul className="cur-filings">
+        {list.map((f) => (
+          <FilingRow key={`${f.docket}|${f.accession}`} f={f} followed={followed.has(baseDocket(f.docket))} showDue />
+        ))}
+      </ul>
+    </Mod>
+  )
+}
+
+export function Dockets({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
+  const { followedDockets } = useApp()
+  const followed = useMemo(() => new Set(followedDockets), [followedDockets])
+  const stories = useCurrentsStories()
+  const ferc = useMemo(() => stories.filter((s) => s.tags.includes('ferc')), [stories])
+  return (
+    <div className="screen cur-dockets-screen">
+      <OpenMeeting />
+      <Deadlines followed={followed} />
+      <DocketCards stories={stories} open={open} />
+      <Rules />
+      <RtoFilings followed={followed} />
+      <Mod title="FERC in the news">
+        <StoryList stories={ferc} open={open} activeId={activeId} limit={30} empty="No FERC coverage on file yet." />
+      </Mod>
+    </div>
+  )
+}

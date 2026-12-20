@@ -236,6 +236,47 @@ Optional: add a free api.data.gov key as the repo secret `CONGRESS_API_KEY`
 (Settings > Secrets and variables > Actions) for a fuller hearings list and bill
 tracker. Without it the build uses the shared demo key, which is rate limited.
 
+## Currents (the electricity industry, same site)
+
+Open with `?app=currents` or the logo switcher. Built on The Register's story
+pipeline (`BRAND=currents` in `snapshot-feeds.ts`, `keep-stories.ts`), plus
+`scripts/snapshot-currents.ts`, which writes `src/data/currents.json` every build:
+
+- **Grid**: load, day-ahead and latest load forecasts, hub prices (real-time and
+  day-ahead), binding constraints, outages and operator conditions straight from
+  each operator's public files: MISO public API, ERCOT dashboards and MIS pages,
+  SPP file browser, CAISO Today's Outlook + OASIS, NYISO OASIS and MIS, ISO-NE
+  ISO Express. Real-time prices build up a 26-hour line across runs
+  (`.cache/currents-last.json`). NRC reactor status, NWS warnings by footprint.
+- **FERC**: combined notices of filings (comment dates), rules, proposed rules and
+  notices, the Sunshine Act open-meeting agenda and staff attendance notices, all
+  from the Federal Register API. Curated dockets live in `DOCKETS` in
+  `src/data/currents.ts`; anyone can follow more in the app.
+- **Meetings**: PJM's iCalendar, ISO-NE committee calendars, ERCOT/CAISO/SPP
+  calendar pages, FERC staff-attendance notices.
+- **Planning**: FERC's Order No. 1920 compliance schedule for every region
+  (`PLANNING_REGIONS`), with filings and news per region.
+- **Brattle**: Google News, Bing and brattle.com news on the Brattle Group.
+
+- **Map** (`src/screens/currents/GridMap.tsx`, loaded on demand): MapLibre GL over
+  OpenFreeMap's OpenStreetMap tiles, with Open Infrastructure Map's power layer
+  (lines by voltage, substations, plants) and our own layers: footprints from
+  `src/data/currents-geo.json` (county-level, built once by
+  `scripts/geo/build-currents-geo.py` from NREL ReEDS zones and Census counties),
+  hub and zone prices, derated nuclear units, weather warnings. If the tiles
+  cannot load the grid layers still draw.
+- **Diagnosis** (`src/data/currents-grid.ts`): every operator is scored on the same
+  questions (congestion, demand against forecast, reserves, real-time against
+  day-ahead price, wind and solar against forecast, supply mix against
+  yesterday, nuclear fleet, imports, weather) from fuel mix, forecasts and
+  reserves each one publishes. A panel shows only when at least two operators
+  can fill it (`sharedBy`), so no region gets a view the others lack.
+
+Optional free repo secrets: `PJM_API_KEY` (PJM Data Miner 2: PJM's load,
+forecast, prices and constraints) and `EIA_API_KEY` (EIA hourly demand and
+day-ahead forecasts for utilities outside the RTO markets, and a backup for PJM).
+Without them those panels say what is missing; everything else still runs.
+
 ## Runs on its own (no Claude needed)
 
 Nothing in the live app (Knicks Tape, UFCTape or GolfGrip) depends on Claude or on this project staying active.
