@@ -311,7 +311,9 @@ async function pjmGridStatus(p: IsoSnapshot, key: string): Promise<IsoSnapshot> 
   const places = { filter_column: 'location_type', filter_value: 'HUB,ZONE', filter_operator: 'in', columns: 'interval_start_utc,location,location_type,lmp,congestion' }
   const label = (n: string, zone: boolean) => PJM_HUBS[n] ?? (zone ? `${n} zone` : n)
   const tenAgo = new Date(now.getTime() - 10 * 60e3)
-  const rtRows = await step('PJM zone + hub prices (Grid Status)', async () => parseGsLmp(await q('pjm_lmp_real_time_5_min', tenAgo, now, places)), [])
+  // Ask only for intervals not yet on file, so no row is ever paid for twice.
+  const after = (t: string | undefined) => (t && new Date(t).getTime() + 60e3 > tenAgo.getTime() ? new Date(new Date(t).getTime() + 60e3) : tenAgo)
+  const rtRows = await step('PJM zone + hub prices (Grid Status)', async () => parseGsLmp(await q('pjm_lmp_real_time_5_min', after(p.prices[0]?.at), now, places)), [], true)
   const newest = new Map<string, PriceRow & { zone: boolean }>()
   for (const r of rtRows) newest.set(r.location, { node: r.location, label: label(r.location, r.zone), rt: r.lmp, congestion: r.congestion, at: r.t, zone: r.zone })
   // Day-ahead is published once a day: read it when the table on file does not reach six hours ahead.
@@ -339,13 +341,24 @@ async function pjmGridStatus(p: IsoSnapshot, key: string): Promise<IsoSnapshot> 
     s.prices = withDa(rt, daAll)
     s.series = [...da, ...rtSeries(p.series.filter((x) => charted.includes(x.label)), rt.filter((r) => charted.includes(r.label)))]
   }
-  const load = await step('PJM load (Grid Status)', async () => parseGsLoad(await q('pjm_load', tenAgo, now)), [] as Point[])
+  const load = await step('PJM load (Grid Status)', async () => parseGsLoad(await q('pjm_load', after(p.load?.actual.at(-1)?.t), now)), [] as Point[], true)
   if (load.length) {
     const cut = iso(new Date(now.getTime() - 26 * 3600e3))
     const have = new Set(load.map((x) => x.t))
     s.load = mergeLoad(p.load, { actual: [...(p.load?.actual ?? []).filter((x) => x.t >= cut && !have.has(x.t)), ...load].sort((a, b) => a.t.localeCompare(b.t)) })
   }
-  s.mix = await mixStep(p, 'PJM fuel mix (Grid Status)', 'Grid Status', async () => parseGsFuelMix(await q('pjm_fuel_mix', new Date(now.getTime() - 20 * 60e3), now)))
+  // The mix is kept in 15-minute slots, so it is read only when the newest slot has aged out.
+  const mixAge = p.mix?.rows.length ? now.getTime() - new Date(p.mix.rows.at(-1)!.t).getTime() : Infinity
+  if (mixAge > 14 * 60e3) s.mix = await mixStep(p, 'PJM fuel mix (Grid Status)', 'Grid Status', async () => parseGsFuelMix(await q('pjm_fuel_mix', new Date(now.getTime() - 12 * 60e3), now)))
+  // Once an hour, log how much of the plan's allowance the month has used.
+  if (now.getUTCMinutes() < 6) {
+    try {
+      const u = JSON.parse(await get('https://api.gridstatus.io/v1/api_usage', { headers: { 'x-api-key': key } })) as { plan_name?: string; limits?: Record<string, number>; current_period_usage?: Record<string, number> }
+      report.push(`note Grid Status usage (${u.plan_name ?? 'plan'}): ${u.current_period_usage?.total_api_rows_returned ?? '?'} of ${u.limits?.api_rows_returned_limit ?? '?'} rows, ${u.current_period_usage?.total_requests ?? '?'} of ${u.limits?.api_requests_limit ?? '?'} requests this period`)
+    } catch (e) {
+      report.push(`note Grid Status usage: ${(e as Error).message.slice(0, 80)}`)
+    }
+  }
   if (rt.length || load.length) s.updatedAt = iso(now)
   return s
 }

@@ -2,9 +2,9 @@
 // mix against yesterday, wind and solar against the forecast, price separation
 // across the footprint, reserves. Every panel is built from fields all the
 // operators share, and hides unless at least two operators can fill it.
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { ISOS, isoById, type IsoId, type IsoSnapshot, type MixRow, type Point } from '../../data/currents'
-import { diagnose, FUELS, mixNowAndBefore, sharedBy, stress, STRESS_COLOR, STRESS_WORD, topConstraint, type Driver } from '../../data/currents-grid'
+import { diagnose, FUELS, mixNowAndBefore, priceColor, sharedBy, stress, STRESS_COLOR, STRESS_WORD, topConstraint, type Driver } from '../../data/currents-grid'
 import { useApp } from '../../state'
 import { fmtClock, fmtGW, fmtMW, fmtPrice, fmtShadow, TimeChart, useWidth, type ChartSeries } from './parts'
 
@@ -269,6 +269,55 @@ export function Diagnosis({ id, drivers }: { id: IsoId; drivers: Driver[] }) {
           <h3 className="reg-h3">Reserves</h3>
           <ReserveGauge s={s} />
         </section>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Every priced point on one scale, highest first: the bar is the real-time price, the tick is what the
+ * day-ahead market cleared for this hour, so the gap between them is the surprise. The same view for
+ * every operator, whether it prices hubs, zones or both.
+ */
+export function PriceLadder({ s }: { s: IsoSnapshot }) {
+  const [all, setAll] = useState(false)
+  const rows = s.prices.filter((p) => Number.isFinite(p.rt)).sort((a, b) => b.rt! - a.rt!)
+  if (!rows.length) return null
+  const vals = rows.flatMap((p) => (Number.isFinite(p.da) ? [p.rt!, p.da!] : [p.rt!]))
+  const lo = Math.min(0, ...vals)
+  const hi = Math.max(10, ...vals)
+  const x = (v: number) => ((v - lo) / (hi - lo)) * 100
+  const shown = all ? rows : rows.slice(0, 12)
+  return (
+    <div className="cur-ladder">
+      <p className="cur-ladder-head">
+        <span>
+          <i /> real-time
+        </span>
+        <span>
+          <u /> day-ahead, this hour
+        </span>
+        <span>$/MWh{rows[0].at ? `, ${fmtClock(rows[0].at)}` : ''}</span>
+      </p>
+      {shown.map((p) => {
+        const d = Number.isFinite(p.da) ? p.rt! - p.da! : undefined
+        return (
+          <div key={p.node} className="cur-ladder-row" title={p.congestion !== undefined && Number.isFinite(p.congestion) ? `Congestion ${fmtPrice(p.congestion)}` : undefined}>
+            <span>{p.label}</span>
+            <span className="cur-ladder-track">
+              {lo < 0 && <em style={{ left: `${x(0)}%` }} />}
+              <i style={{ left: `${x(Math.min(0, p.rt!))}%`, width: `${Math.max(1, Math.abs(x(p.rt!) - x(0)))}%`, background: priceColor(p.rt) }} />
+              {Number.isFinite(p.da) && <u style={{ left: `${x(p.da!)}%` }} />}
+            </span>
+            <b>{fmtPrice(p.rt)}</b>
+            <small className={d === undefined ? undefined : d >= 10 ? 'up' : d <= -10 ? 'dn' : undefined}>{d === undefined ? '' : `${d >= 0 ? '+' : '−'}$${Math.abs(d).toFixed(0)}`}</small>
+          </div>
+        )
+      })}
+      {rows.length > 12 && (
+        <button className="reg-more" onClick={() => setAll(!all)}>
+          {all ? 'Show the top 12' : `Show all ${rows.length} locations`}
+        </button>
       )}
     </div>
   )

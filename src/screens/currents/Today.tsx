@@ -61,15 +61,27 @@ function Spark({ actual, forecast, color }: { actual: Point[]; forecast?: Point[
   )
 }
 
-/** One line per grid operator: stress, the day's load curve, load now, the lead hub price, the fuel mix. */
+const sumMix = (r?: Record<string, unknown>) => (r ? FUELS.reduce((a, f) => a + Math.max(0, Number(r[f.id] ?? 0)), 0) : 0)
+/** The highest forecast in the next 24 hours and when it lands. */
+function peakAhead(fc?: Point[]) {
+  const from = Date.now() - 3600e3
+  const ahead = (fc ?? []).filter((p) => new Date(p.t).getTime() >= from && new Date(p.t).getTime() <= from + 25 * 3600e3)
+  return ahead.length >= 3 ? ahead.reduce((a, b) => (b.v > a.v ? b : a)) : undefined
+}
+
+/**
+ * Every grid on one screen, the same reading for each: its condition, the day's load curve against
+ * forecast, load now, the price now against day-ahead, how close load is to the coming peak, and how
+ * much of supply is wind and solar. Rows keep a fixed order so the eye learns where each grid sits.
+ */
 export function GridBoard({ go }: { go: (r: string) => void }) {
   const { cur, setIsoPick } = useApp()
   const diag = useDiagnosis()
-  // the most strained first, so the row that needs attention is at the top
-  const rows = ISOS.map((i, n) => ({ i, n, s: cur.isos[i.id], d: diag[i.id] })).sort((a, b) => Number(reporting(b.s)) - Number(reporting(a.s)) || b.d.score - a.d.score || a.n - b.n)
   return (
     <div className="cur-pulse-list" role="list">
-      {rows.map(({ i, s, d }) => {
+      {ISOS.map((i) => {
+        const s = cur.isos[i.id]
+        const d = diag[i.id]
         const has = reporting(s)
         const load = nowValue(s?.load?.actual)
         const fcs = s?.load?.dayAhead?.length ? s.load.dayAhead : s?.load?.latest
@@ -78,6 +90,12 @@ export function GridBoard({ go }: { go: (r: string) => void }) {
         const miss = load && fc ? ((load - fc) / fc) * 100 : undefined
         const hub = s?.prices.find((p) => Number.isFinite(p.rt))
         const mix = s?.mix?.rows.at(-1)
+        const total = sumMix(mix)
+        const wind = total ? (Math.max(0, mix?.wind ?? 0) / total) * 100 : 0
+        const solar = total ? (Math.max(0, mix?.solar ?? 0) / total) * 100 : 0
+        const peak = peakAhead(fcs)
+        const ofPeak = load && peak ? Math.min(100, (load / peak.v) * 100) : undefined
+        const dDa = hub && Number.isFinite(hub.da) ? hub.rt! - hub.da! : undefined
         const score = has ? d.score : 0
         return (
           <button
@@ -94,34 +112,78 @@ export function GridBoard({ go }: { go: (r: string) => void }) {
               <b>{i.short}</b>
             </span>
             <span className="cur-pulse-chart">
-              {has ? <Spark actual={s!.load?.actual ?? []} forecast={fcs} color={i.color} /> : <small>{s?.missing?.length ? 'Waiting on a data source' : 'No reading yet'}</small>}
-              {mix && (
+              {has ? <Spark actual={s!.load?.actual ?? []} forecast={fcs} color={i.color} /> : <small>No reading yet</small>}
+              {total > 0 && (
                 <span className="cur-pulse-mix" aria-hidden="true">
-                  {FUELS.filter((f) => (mix[f.id] ?? 0) > 0).map((f) => (
-                    <i key={f.id} style={{ flexGrow: mix[f.id], background: f.color }} />
+                  {FUELS.filter((f) => (mix![f.id] ?? 0) > 0).map((f) => (
+                    <i key={f.id} style={{ flexGrow: mix![f.id], background: f.color }} />
                   ))}
                 </span>
               )}
             </span>
             <span className="cur-pulse-load">
               <strong>{has ? fmtGW(load) : '—'}</strong>
-              {miss !== undefined && <small className={Math.abs(miss) >= 3 ? 'hot' : undefined}>{miss >= 0 ? '+' : '−'}{Math.abs(miss).toFixed(1)}%</small>}
+              {miss !== undefined && (
+                <small className={miss >= 6 ? 'hot' : undefined}>
+                  {miss >= 0 ? '+' : '−'}
+                  {Math.abs(miss).toFixed(1)}%
+                </small>
+              )}
             </span>
-            <span className="cur-pulse-price" style={{ background: hub ? priceColor(hub.rt) : 'transparent' }}>{hub ? `$${Math.round(hub.rt!)}` : ''}</span>
+            <span className="cur-pulse-pricecol">
+              <span className="cur-pulse-price" style={{ background: hub ? priceColor(hub.rt) : 'transparent' }}>{hub ? `$${Math.round(hub.rt!)}` : ''}</span>
+              {dDa !== undefined && (
+                <small className={dDa >= 40 ? 'hot' : undefined}>
+                  {dDa >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(dDa))} vs DA
+                </small>
+              )}
+            </span>
+            {has && (ofPeak !== undefined || total > 0) && (
+              <span className="cur-pulse-gauges">
+                {ofPeak !== undefined && (
+                  <span className="cur-gauge">
+                    <span className="cur-gauge-bar">
+                      <i style={{ width: `${ofPeak}%`, background: i.color }} />
+                    </span>
+                    <small>
+                      {Math.round(ofPeak)}% of {new Date(peak!.t).toLocaleTimeString([], { hour: 'numeric' })} peak
+                    </small>
+                  </span>
+                )}
+                {total > 0 && (
+                  <span className="cur-gauge">
+                    <span className="cur-gauge-bar">
+                      <i style={{ width: `${wind}%`, background: '#22d3ee' }} />
+                      <i style={{ width: `${solar}%`, background: '#facc15' }} />
+                    </span>
+                    <small>{Math.round(wind + solar)}% wind and solar</small>
+                  </span>
+                )}
+              </span>
+            )}
             {has && d.lead && score >= 1 && (
               <span className="cur-pulse-why" style={{ color: STRESS_COLOR[score] }}>
-                {STRESS_WORD[score]}: <em>{d.lead.id === 'demand' && miss !== undefined ? `load running ${miss >= 0 ? 'over' : 'under'} forecast` : `${d.lead.label.toLowerCase()}, ${d.lead.value}`}</em>
+                {STRESS_WORD[score]}: <em>{d.lead.id === 'demand' && miss !== undefined ? `load ${Math.abs(miss).toFixed(1)}% ${miss >= 0 ? 'over' : 'under'} forecast` : `${d.lead.label.toLowerCase()}, ${d.lead.value}`}</em>
               </span>
             )}
           </button>
         )
       })}
       <p className="cur-pulse-key">
-        <span><i className="l" /> load, last 24 h</span>
-        <span><i className="d" /> forecast</span>
+        <span>
+          <i className="l" /> load, last 24 h
+        </span>
+        <span>
+          <i className="d" /> forecast
+        </span>
         <span>% = load against forecast</span>
-        <span>$ = hub price per MWh</span>
-        <span className="mixkey">{FUELS.slice(0, 6).map((f) => <i key={f.id} style={{ background: f.color }} title={f.label} />)} fuel mix</span>
+        <span>$ = price per MWh, against day-ahead</span>
+        <span className="mixkey">
+          {FUELS.slice(0, 6).map((f) => (
+            <i key={f.id} style={{ background: f.color }} title={f.label} />
+          ))}{' '}
+          fuel mix
+        </span>
       </p>
     </div>
   )
@@ -133,11 +195,17 @@ function Masthead() {
   const stamp = [feed.updatedAt, cur.updatedAt].filter(Boolean).sort().at(-1) ?? null
   const diag = useDiagnosis()
   const live = ISOS.filter((i) => reporting(cur.isos[i.id]))
-  const strained = live.filter((i) => diag[i.id].score >= 2)
+  const names = (list: typeof live) => (list.length > 2 ? `${list.length} grids` : list.map((i) => i.short).join(' and '))
+  const emergency = live.filter((i) => diag[i.id].score === 3)
+  const tight = live.filter((i) => diag[i.id].score === 2)
   const watch = live.filter((i) => diag[i.id].score === 1)
   const total = live.reduce((a, i) => a + (nowValue(cur.isos[i.id]?.load?.actual) ?? 0), 0)
+  // the load-weighted price across the grids that publish both
+  const priced = live.map((i) => ({ l: nowValue(cur.isos[i.id]?.load?.actual) ?? 0, p: cur.isos[i.id]?.prices.find((x) => Number.isFinite(x.rt))?.rt })).filter((x) => x.l > 0 && x.p !== undefined)
+  const avg = priced.length ? priced.reduce((a, x) => a + x.l * x.p!, 0) / priced.reduce((a, x) => a + x.l, 0) : undefined
   const worst = Math.max(0, ...live.map((i) => diag[i.id].score)) as 0 | 1 | 2 | 3
-  const headline = !live.length ? 'Waiting for grid data' : strained.length ? `${strained.length > 2 ? `${strained.length} grids` : strained.map((i) => i.short).join(' and ')} strained` : watch.length ? `${watch.length > 2 ? `${watch.length} grids` : watch.map((i) => i.short).join(' and ')} on watch` : 'All grids calm'
+  const headline = !live.length ? 'Waiting for grid data' : emergency.length ? `${names(emergency)} in emergency` : tight.length ? `${names(tight)} tight` : watch.length ? `${names(watch)} on watch` : 'All grids normal'
+  const also = emergency.length ? [...tight, ...watch] : tight.length ? watch : []
   return (
     <header className="hero cur-hero cur-hero-slim">
       <MastArt />
@@ -148,8 +216,7 @@ function Masthead() {
         </p>
         <h1 style={{ ['--tone' as string]: STRESS_COLOR[worst] }}>{headline}</h1>
         <p className="cur-edition">
-          {live.length} of 7 operators reporting{total > 0 ? ` · ${Math.round(total / 1000)} GW on the wire` : ''}
-          {strained.length > 0 && watch.length > 0 ? ` · ${watch.length} more on watch` : ''}
+          {[live.length < 7 ? `${live.length} of 7 reporting` : '', total > 0 ? `${Math.round(total / 1000)} GW` : '', avg !== undefined ? `avg $${Math.round(avg)}/MWh` : '', also.length > 0 ? `${also.length} more flagged` : ''].filter(Boolean).join(' · ')}
         </p>
       </div>
     </header>
