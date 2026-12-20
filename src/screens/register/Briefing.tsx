@@ -11,7 +11,7 @@ import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { Monogram } from '../../components/ui'
 import { searchFor } from '../Search'
-import { arrivedAt, Bars, DESK_COLOR, DESKS, fmtDate, fmtTime, hourly, MastArt, matcher, Mod, outletOf, pct, QuoteTile, Spark, StoryList, useRegisterPosts, useRegisterStories, type Desk } from './parts'
+import { arrivedAt, Bars, DESK_COLOR, DESKS, fmtDate, fmtTime, hourly, MastArt, matcher, Mod, outletOf, pct, QuoteTile, Spark, StoryList, useRegisterPosts, useRegisterStories, type Desk, askConflict } from './parts'
 import { useWire, WireList } from './Wire'
 import { REGISTER_REFRESH_MS } from '../../data/register-state'
 
@@ -156,7 +156,14 @@ function Conflicts({ stories, go }: { stories: Story[]; go: (r: string) => void 
     <Mod title="Conflict watch" note="Stories today · share of our coverage, 7 days" action={<button className="reg-more" onClick={() => go('reg-world')}>World desk</button>}>
       <div className="reg-conflicts mini">
         {rows.slice(0, 4).map(({ c, n, pulse }) => (
-          <button key={c.id} className="reg-conflict" onClick={() => go('reg-world')}>
+          <button
+            key={c.id}
+            className="reg-conflict"
+            onClick={() => {
+              askConflict(c.id)
+              go('reg-world')
+            }}
+          >
             <span>
               <strong>{c.short}</strong>
               <small>{n} today</small>

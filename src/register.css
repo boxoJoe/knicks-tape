@@ -305,3 +305,12 @@
 /* Landscape split: the front page is a narrow column, so the masthead shrinks to fit it. */
 :root[data-brand='register'] .app.wide .reg-hero .reg-mast h1 { font-size: 34px; }
 .app.wide .reg-edition { padding-inline: 12px; }
+
+/* Conflict pages on the World desk */
+.reg-conflict-open { display: grid; text-align: start; flex: 1; min-width: 0; }
+.reg-conflict.card .reg-more { justify-self: start; }
+.reg-spark-btn { display: block; width: 100%; }
+.reg-back { white-space: nowrap; }
+.reg-switch { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: none; }
+.reg-switch .subchip { white-space: nowrap; }
+.reg-world { scroll-margin-top: 96px; }
