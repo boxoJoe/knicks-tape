@@ -284,7 +284,7 @@ export function GameRow({ g, onOpen }: { g: MGame; onOpen?: () => void }) {
         </strong>
         <small>
           {g.note && <i className="yg-note">{g.note.replace(/ - /, ' · ')}</i>}
-          {g.postponed ? 'Postponed' : g.state === 'post' ? [g.wp && `W ${g.wp}`, g.lp && `L ${g.lp}`, g.sv && `S ${g.sv}`].filter(Boolean).join(' · ') : g.state === 'in' ? g.detail : `${gameDay(g.date)}${g.timeTbd ? '' : ` · ${gameTime(g.date)}`}${g.tv.length ? ` · ${g.tv.slice(0, 2).join(', ')}` : ''}`}
+          {g.postponed ? 'Postponed' : g.state === 'post' ? [g.wp && `W ${g.wp}`, g.lp && `L ${g.lp}`, g.sv && `S ${g.sv}`, g.tv.length && g.tv.slice(0, 2).join(', ')].filter(Boolean).join(' · ') : g.state === 'in' ? `${g.detail}${g.tv.length ? ` · ${g.tv.slice(0, 2).join(', ')}` : ''}` : `${gameDay(g.date)}${g.timeTbd ? '' : ` · ${gameTime(g.date)}`} · ${g.tv.length ? g.tv.slice(0, 2).join(', ') : 'TV TBA'}`}
         </small>
       </span>
       {g.state !== 'pre' && !g.postponed && g.us !== undefined && (

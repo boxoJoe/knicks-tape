@@ -56,7 +56,7 @@ export function Schedule() {
           </h2>
           <p>
             {gameDay(next.tipoff)} · {gameTime(next.tipoff)}
-            {next.tv && ` · ${next.tv}`}
+            {` · ${next.tv || 'TV TBA'}`}
           </p>
           <div className="cd">{next.state === 'in' ? `Live · ${next.us ?? 0}-${next.them ?? 0}` : countdown(next.tipoff).s > 0 ? countdown(next.tipoff).label : 'Tip-off'}</div>
         </div>
@@ -130,12 +130,15 @@ function GameRow({ g, isNext }: { g: SchedGame; isNext: boolean }) {
               <span className="g-score">
                 <WL us={g.us} them={g.them} /> {g.us}-{g.them}
               </span>
-              <small>{g.record}</small>
+              <small>{[g.record, g.tv].filter(Boolean).join(' · ')}</small>
             </>
           ) : g.state === 'in' ? (
-            <span className="g-score live">
-              {g.us ?? 0}-{g.them ?? 0}
-            </span>
+            <>
+              <span className="g-score live">
+                {g.us ?? 0}-{g.them ?? 0}
+              </span>
+              {g.tv && <small>{g.tv}</small>}
+            </>
           ) : (
             <span className="tv">{g.tv || '—'}</span>
           )}

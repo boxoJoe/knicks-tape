@@ -1,5 +1,6 @@
 import { Course } from '../../components/Course'
 import { featured, lastResult, BOARD_TOURS, tourById, type GolfEvent } from '../../data/golf'
+import { tvLine } from '../../data/golf-watch'
 import { gameDay } from '../../lib/time'
 import { useApp } from '../../state'
 import { parClass } from './parts'
@@ -33,7 +34,10 @@ export function GolfHero() {
           <div>
             <span>Next · {tourById(next.tour).short}</span>
             <b>{next.name.replace(/ presented by .*| pres\. by .*/i, '')}</b>
-            <small>{gameDay(next.start)}</small>
+            <small>
+              {gameDay(next.start)}
+              {tvLine(next.tv, next.tour) ? ` · ${tvLine(next.tv, next.tour)}` : ''}
+            </small>
           </div>
         ) : null}
         {recent?.winner && (
@@ -51,7 +55,10 @@ export function GolfHero() {
             <b>
               {tglNext.state === 'in' ? `${tglNext.away.abbr} ${tglNext.away.score ?? 0}-${tglNext.home.score ?? 0} ${tglNext.home.abbr}` : `${tglNext.away.abbr} v ${tglNext.home.abbr}`}
             </b>
-            <small>{tglNext.state === 'in' ? tglNext.detail : gameDay(tglNext.date)}</small>
+            <small>
+              {tglNext.state === 'in' ? tglNext.detail : gameDay(tglNext.date)}
+              {tvLine(tglNext.tv, tglNext.tour) ? ` · ${tvLine(tglNext.tv, tglNext.tour)}` : ''}
+            </small>
           </div>
         )}
       </div>

@@ -43,7 +43,7 @@ export function NyyHero() {
               {next.state === 'in' ? `${next.us ?? 0}-${next.them ?? 0} ` : next.home ? 'vs ' : '@ '}
               {next.opp.abbr}
             </b>
-            <small>{next.state === 'in' ? next.detail : days > 6 ? `${new Date(next.date).toLocaleDateString([], { month: 'short', day: 'numeric' })} · in ${days} days` : `${gameDay(next.date)} ${gameTime(next.date)}${next.tv[0] ? ' · ' + next.tv[0] : ''}`}</small>
+            <small>{next.state === 'in' ? `${next.detail}${next.tv[0] ? ' · ' + next.tv[0] : ''}` : days > 6 ? `${new Date(next.date).toLocaleDateString([], { month: 'short', day: 'numeric' })} · in ${days} days${next.tv[0] ? ' · ' + next.tv[0] : ''}` : `${gameDay(next.date)} ${gameTime(next.date)}${next.tv[0] ? ' · ' + next.tv[0] : ''}`}</small>
           </div>
         )}
         {last && (

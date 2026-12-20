@@ -5,7 +5,11 @@
 // page, the iOS app and the GitHub build can read. Framework-free: the same
 // parsers run in the browser and in scripts/snapshot-nyy.ts under Node.
 
+import { pickTv } from './tv.ts'
+
 export const NYY_ID = '10'
+/** The Yankees' own local channels (YES, and WPIX for its over-the-air games). */
+const YES_RE = /^(YES|WPIX|PIX11)$/i
 export const API = 'https://site.api.espn.com/apis/site/v2/sports/baseball/mlb'
 const STANDINGS = 'https://site.api.espn.com/apis/v2/sports/baseball/mlb/standings'
 const ATHLETE = 'https://site.api.espn.com/apis/common/v3/sports/baseball/mlb/athletes'
@@ -139,7 +143,7 @@ export function parseSchedule(raw: string, kind: GameKind): MGame[] {
       opp: teamOf(them.team),
       state: st.state === 'in' ? 'in' : st.state === 'post' ? 'post' : 'pre',
       detail: st.shortDetail ?? st.detail ?? '',
-      tv: [...new Set<string>((c.broadcasts ?? []).filter((b: J) => b.type?.shortName === 'TV' || b.market?.type === 'National').map((b: J) => b.media?.shortName).filter(Boolean))],
+      tv: pickTv(c.broadcasts, { side: me.homeAway === 'home' ? 'home' : 'away', local: 'YES', ours: YES_RE }),
       venue: c.venue?.fullName,
       timeTbd: c.timeValid === false,
     }
@@ -368,7 +372,7 @@ export function parseScoreboard(raw: string): ScoreGame[] {
       balls: sit?.balls,
       strikes: sit?.strikes,
       on: sit ? [!!sit.onFirst, !!sit.onSecond, !!sit.onThird] : undefined,
-      tv: [...new Set<string>((c.broadcasts ?? []).flatMap((b: J) => b.names ?? [b.media?.shortName]).filter(Boolean))],
+      tv: pickTv(c.broadcasts, { side: isUs(String(home?.team?.id)) ? 'home' : isUs(String(away?.team?.id)) ? 'away' : undefined, local: 'YES', ours: YES_RE }),
       wp: feat('winningPitcher'),
       lp: feat('losingPitcher'),
       sv: feat('savingPitcher'),
@@ -630,7 +634,7 @@ export function parseSummary(raw: string): GameDetail {
     attendance: s.gameInfo?.attendance,
     series: series?.summary,
     note: s.header?.gameNote ?? comp.notes?.[0]?.headline,
-    tv: [...new Set<string>((s.broadcasts ?? comp.broadcasts ?? []).map((b: J) => b.media?.shortName ?? b.station).filter(Boolean))],
+    tv: pickTv(s.broadcasts ?? comp.broadcasts, { max: 3 }),
     wp: feat('winningPitcher'),
     lp: feat('losingPitcher'),
     sv: feat('savingPitcher'),

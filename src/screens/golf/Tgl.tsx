@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { Chips } from '../../components/ui'
 import { teamTable, type TeamMatch, type TeamSide } from '../../data/golf'
+import { tvLine } from '../../data/golf-watch'
 import { gameDay, gameTime } from '../../lib/time'
 import { useApp } from '../../state'
 
@@ -26,7 +27,7 @@ function Match({ m }: { m: TeamMatch }) {
         <span>{m.state === 'in' ? <span className="live-dot">{m.detail || 'Live'}</span> : m.state === 'post' ? `Final${m.overtime ? ' (OT)' : ''}` : `${gameDay(m.date)} ${gameTime(m.date)}`}</span>
         <span>
           {m.playoffs ? 'Playoffs · ' : ''}
-          {m.tv ?? ''}
+          {tvLine(m.tv, m.tour)}
         </span>
       </header>
       <div className="tm-row">

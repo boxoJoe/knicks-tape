@@ -37,7 +37,7 @@ function EventItem({ e, open, onToggle }: { e: UfcEvent; open: boolean; onToggle
           <small>
             {e.state === 'post' ? '' : `${gameDay(e.date)} ${gameTime(e.date)} · `}
             {[e.venue, e.city].filter(Boolean).join(', ')}
-            {e.tv && e.state !== 'post' ? ` · ${e.tv}` : ''} · {e.bouts.length} fights
+            {e.tv ? ` · ${e.tv}` : ''} · {e.bouts.length} fights
           </small>
         </span>
       </button>

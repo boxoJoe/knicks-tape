@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { fetchLeaderboard, money, TOURS, tourById, worldRank, type GolfEvent, type GolfPlayer, type TourId } from '../../data/golf'
+import { tvLine } from '../../data/golf-watch'
 import { tap } from '../../lib/haptics'
 import { gameTime } from '../../lib/time'
 import { useApp } from '../../state'
@@ -109,7 +110,7 @@ export function EventHead({ ev }: { ev: GolfEvent }) {
       <p>
         {ev.state === 'in' ? <span className="live-dot">{ev.detail || 'Live'}</span> : ev.canceled ? 'Canceled' : ev.state === 'post' ? 'Final' : `${d(ev.start)} – ${d(ev.end)}`}
         {ev.purse ? ` · ${ev.purse} purse` : ''}
-        {ev.tv ? ` · ${ev.tv}` : ''}
+        {ev.state !== 'post' && tvLine(ev.tv, ev.tour) ? ` · ${tvLine(ev.tv, ev.tour)}` : ev.tv ? ` · ${ev.tv}` : ''}
       </p>
       {(ev.cut || ev.defending || ev.teamResult) && (
         <p className="ev-sub">

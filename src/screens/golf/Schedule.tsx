@@ -7,6 +7,7 @@ import { bigKind, STROKE_TOURS, top50, tourById, type BigKind, type GolfEvent, t
 import { tap } from '../../lib/haptics'
 import { useApp } from '../../state'
 import { Flag, parClass, TourChips } from './parts'
+import { tvLine } from '../../data/golf-watch'
 
 const KIND: Record<BigKind, string> = { major: 'Major', team: 'Team cup', olympics: 'Olympics', flagship: 'Flagship', elite: 'Top-50 field' }
 type When = 'upcoming' | 'results'
@@ -87,7 +88,7 @@ export function GolfSchedule({ go }: { go: (r: string) => void }) {
                       <small>
                         {new Date(e.start).toLocaleDateString([], { month: 'short', day: 'numeric' })} – {new Date(e.end).toLocaleDateString([], { month: 'short', day: 'numeric' })}
                         {e.purse ? ` · ${e.purse}` : ''}
-                        {e.tv ? ` · ${e.tv}` : ''}
+                        {tvLine(e.tv, e.tour) ? ` · ${tvLine(e.tv, e.tour)}` : ''}
                       </small>
                     )}
                   </span>
