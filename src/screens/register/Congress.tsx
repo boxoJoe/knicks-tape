@@ -55,11 +55,22 @@ type Tab = 'votes' | 'bills' | 'exec' | 'laws'
 
 const short = (full?: string) => (full ?? '').replace(/^(Rep\.|Sen\.|Del\.|Resident Commissioner)\s+([^,]+),\s*([^[]+?)\s*\[(\w+)-(\w+)(?:-[^\]]*)?\]$/, '$1 $3 $2 ($4-$5)')
 
+type BillSort = 'stage' | 'recent' | 'cosponsors' | 'news' | 'subject' | 'chamber'
+const SORTS: { id: BillSort; label: string }[] = [
+  { id: 'stage', label: 'Furthest along' },
+  { id: 'recent', label: 'Latest action' },
+  { id: 'cosponsors', label: 'Most cosponsors' },
+  { id: 'news', label: 'Most in the news' },
+  { id: 'subject', label: 'Subject' },
+  { id: 'chamber', label: 'House, then Senate' },
+]
+
 /** Bills furthest along first. Each row carries the key facts; tap it to unfold the summary, the people behind it and its path so far. */
 function Bills({ stories, open }: { stories: Story[]; open: (s: Story) => void }) {
   const { reg } = useApp()
   const [scope, setScope] = useState<'moving' | 'all'>('moving')
   const [openId, setOpenId] = useState<string | null>(null)
+  const [sort, setSort] = useState<BillSort>('stage')
   const rows = useMemo(() => {
     const votes = new Map<string, Vote[]>()
     for (const v of reg.votes) if (v.bill) votes.set(billKey(v.bill), [...(votes.get(billKey(v.bill)) ?? []), v])
@@ -67,18 +78,36 @@ function Bills({ stories, open }: { stories: Story[]; open: (s: Story) => void }
       .map((b: Bill) => {
         const name = billName(b.title)
         const numRe = new RegExp(`\\b${b.number.replace(/[.\s]+/g, '\\.?\\s?')}\\b`, 'i')
-        const news = stories.filter((s) => numRe.test(`${s.title} ${s.dek ?? ''}`) || (name ? `${s.title} ${s.dek ?? ''}`.toLowerCase().includes(name.toLowerCase()) : false)).slice(0, 3)
-        return { b, stage: b.detail?.law ? 5 : billStage(b.latest), votes: votes.get(billKey(b.number)) ?? [], news }
+        const hits = stories.filter((s) => numRe.test(`${s.title} ${s.dek ?? ''}`) || (name ? `${s.title} ${s.dek ?? ''}`.toLowerCase().includes(name.toLowerCase()) : false))
+        return { b, stage: b.detail?.law ? 5 : billStage(b.latest), votes: votes.get(billKey(b.number)) ?? [], news: hits.slice(0, 3), newsCount: hits.length }
       })
       .sort((x, y) => y.stage - x.stage || y.b.date.localeCompare(x.b.date))
   }, [reg.bills, reg.votes, stories])
   const moving = rows.filter((r) => r.stage >= 1 || r.votes.length > 0)
-  const list = scope === 'moving' && moving.length ? moving : rows
+  const list = useMemo(() => {
+    const base = [...(scope === 'moving' && moving.length ? moving : rows)]
+    const recent = (x: (typeof rows)[number], y: (typeof rows)[number]) => y.b.date.localeCompare(x.b.date)
+    if (sort === 'recent') base.sort(recent)
+    if (sort === 'cosponsors') base.sort((x, y) => (y.b.detail?.cosponsors ?? -1) - (x.b.detail?.cosponsors ?? -1) || y.stage - x.stage)
+    if (sort === 'news') base.sort((x, y) => y.newsCount - x.newsCount || y.votes.length - x.votes.length || y.stage - x.stage)
+    if (sort === 'subject') base.sort((x, y) => (x.b.detail?.area ?? '~').localeCompare(y.b.detail?.area ?? '~') || y.stage - x.stage)
+    if (sort === 'chamber') base.sort((x, y) => Number(/^S/.test(x.b.number)) - Number(/^S/.test(y.b.number)) || y.stage - x.stage || recent(x, y))
+    return base
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, scope, sort])
   if (!rows.length) return <p className="empty sm">The bill tracker fills in after the next build. It reads Congress.gov's free API.</p>
   return (
     <>
-      <Chips value={scope} onChange={setScope} options={[{ id: 'moving', label: `Moving (${moving.length})` }, { id: 'all', label: `All recent (${rows.length})` }]} />
-      <p className="reg-sub">Furthest along first. Tap a bill for its summary, sponsors and path. {updated(reg.updatedAt)}.</p>
+      <div className="reg-bill-bar">
+        <Chips value={scope} onChange={setScope} options={[{ id: 'moving', label: `Moving (${moving.length})` }, { id: 'all', label: `All recent (${rows.length})` }]} />
+        <label className="reg-sort">
+          <span>Sort</span>
+          <select value={sort} onChange={(e) => setSort(e.target.value as BillSort)} aria-label="Sort bills by">
+            {SORTS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </select>
+        </label>
+      </div>
+      <p className="reg-sub">Tap a bill for its summary, sponsors and path. {updated(reg.updatedAt)}.</p>
       <ul className="reg-bills">
         {list.slice(0, 80).map(({ b, stage, votes, news }) => {
           const d = b.detail

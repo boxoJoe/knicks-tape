@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cachedResult, dedupe, fetchMore, refreshFeeds, snapshotResult, type FeedResult } from './data/feeds'
 import { useSportsState } from './data/sports'
 import { usePersistent } from './lib/storage'
@@ -139,8 +139,15 @@ function useVault(stamp: string | null, cfg: BrandConfig) {
   const [pass, setPass] = usePersistent<string>('readerKey', '')
   const [fullText, setFullText] = useState<FullText>({})
   const [vaultState, setVaultState] = useState<'off' | 'locked' | 'open' | 'wrong' | 'none'>('off')
+  // The file is large, so an unlocked reader re-reads it at most every 20 minutes,
+  // or sooner when a story is opened that it has no text for (refreshVault).
+  const last = useRef({ at: 0, key: '' })
+  const [nudge, setNudge] = useState(0)
   useEffect(() => {
     if (Capacitor.isNativePlatform() || import.meta.env.DEV || import.meta.env.MODE === 'preview') return
+    const key = `${pass}|${cfg.vaultFile}|${nudge}`
+    if (last.current.key === key && Date.now() - last.current.at < 20 * 60e3) return
+    last.current = { at: Date.now(), key }
     let alive = true
     ;(async () => {
       try {
@@ -159,8 +166,11 @@ function useVault(stamp: string | null, cfg: BrandConfig) {
     return () => {
       alive = false
     }
-  }, [pass, stamp, cfg.vaultFile])
-  return { fullText, vaultState, readerKey: pass, setReaderKey: setPass }
+  }, [pass, stamp, cfg.vaultFile, nudge])
+  const refreshVault = useCallback(() => {
+    if (Date.now() - last.current.at > 3 * 60e3) setNudge((n) => n + 1)
+  }, [])
+  return { fullText, vaultState, readerKey: pass, setReaderKey: setPass, refreshVault }
 }
 
 type AppState = ReturnType<typeof useAppState>
