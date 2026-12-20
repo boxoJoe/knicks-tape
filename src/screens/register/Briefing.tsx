@@ -96,31 +96,56 @@ function Ticker({ items }: { items: Story[] }) {
   )
 }
 
-/** The stories every newsroom is on right now: one row per story, outlets counted. */
+/** The stories every newsroom is on right now: one row per story, outlets counted.
+ *  Tap a row to drop down every outlet covering it; tap an outlet to read its version. */
 export function MostCovered({ stories, open, limit = 5 }: { stories: Story[]; open: (s: Story) => void; limit?: number }) {
   const clusters = useMemo(() => clusterStories(stories, 12, outletOf).slice(0, limit), [stories, limit])
+  const [expanded, setExpanded] = useState<string | null>(null)
   if (!clusters.length) return null
   const max = clusters[0].outlets.length
   return (
     <Mod title="Most covered now" note="Outlets on the same story, last 12 hours">
       <ol className="reg-clusters">
-        {clusters.map((c, i) => (
-          <li key={c.lead.id}>
-            <button onClick={() => open(c.lead)}>
-              <span className="rank">{i + 1}</span>
-              <span className="body">
-                <strong>{c.lead.title}</strong>
-                <span className="reg-meter">
-                  <i style={{ width: `${(c.outlets.length / max) * 100}%` }} />
+        {clusters.map((c, i) => {
+          const on = expanded === c.lead.id
+          // One row per outlet: its newest take on the story.
+          const byOutlet = new Map<string, Story>()
+          for (const s of [...c.stories].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))) if (!byOutlet.has(outletOf(s))) byOutlet.set(outletOf(s), s)
+          return (
+            <li key={c.lead.id} className={on ? 'on' : undefined}>
+              <button aria-expanded={on} onClick={() => setExpanded(on ? null : c.lead.id)}>
+                <span className="rank">{i + 1}</span>
+                <span className="body">
+                  <strong>{c.lead.title}</strong>
+                  <span className="reg-meter">
+                    <i style={{ width: `${(c.outlets.length / max) * 100}%` }} />
+                  </span>
+                  <small>
+                    {c.outlets.length} outlets · {on ? 'tap to close' : `${c.outlets.slice(0, 3).join(', ')}${c.outlets.length > 3 ? '…' : ''}`}
+                  </small>
                 </span>
-                <small>
-                  {c.outlets.length} outlets · {c.outlets.slice(0, 4).join(', ')}
-                  {c.outlets.length > 4 ? '…' : ''}
-                </small>
-              </span>
-            </button>
-          </li>
-        ))}
+                <span className="chev" aria-hidden="true">{on ? '▴' : '▾'}</span>
+              </button>
+              {on && (
+                <ul className="reg-outlets">
+                  {[...byOutlet.entries()].map(([outlet, s]) => (
+                    <li key={s.id}>
+                      <button onClick={() => open(s)}>
+                        <Monogram sourceId={s.sourceId} size={22} />
+                        <span>
+                          <small>
+                            <b>{outlet}</b> · {ago(s.publishedAt)}
+                          </small>
+                          {s.title}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          )
+        })}
       </ol>
     </Mod>
   )
