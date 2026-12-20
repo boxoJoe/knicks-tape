@@ -1,12 +1,12 @@
 // The World desk: a live map (coverage heat, travel advisories, quakes and
 // disasters), conflict trackers with a 7-day coverage pulse, regions, and
 // the international news.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Chips } from '../../components/ui'
 import { COUNTRY_WORDS, CONFLICTS, REGIONS } from '../../data/register'
 import type { Story } from '../../data/types'
 import { useApp } from '../../state'
-import { ExtLink, fmtDate, Mod, Spark, StoryList, useRegisterStories } from './parts'
+import { ExtLink, fmtDate, Mod, Spark, StoryList, takeConflict, useRegisterStories } from './parts'
 import { WorldMap, type MapDot } from './WorldMap'
 
 type Layer = 'news' | 'advisory' | 'hazards'
@@ -19,6 +19,12 @@ export function World({ open, activeId }: { open: (s: Story) => void; activeId?:
   const [layer, setLayer] = useState<Layer>('news')
   const [picked, setPicked] = useState<string | null>(null)
   const [region, setRegion] = useState('all')
+  // One conflict opened as its own page of stories.
+  const [focus, setFocus] = useState<string | null>(() => takeConflict())
+  const top = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (focus) top.current?.scrollIntoView({ block: 'start' })
+  }, [focus])
   const day = useMemo(() => stories.filter((s) => Date.now() - new Date(s.publishedAt).getTime() < 864e5), [stories])
 
   const heat = useMemo(() => {
@@ -50,6 +56,51 @@ export function World({ open, activeId }: { open: (s: Story) => void; activeId?:
     return w.filter((s) => re.test(`${s.title} ${s.dek ?? ''}`))
   }, [stories, region])
   const conflicts = CONFLICTS.map((c) => ({ c, today: day.filter((s) => c.re.test(s.title)), pulse: reg.pulse[c.id] ?? [] })).sort((a, b) => Number(watchlist.has(b.c.id)) - Number(watchlist.has(a.c.id)) || b.today.length - a.today.length)
+
+  const fc = focus ? conflicts.find((x) => x.c.id === focus) : undefined
+  if (fc) {
+    const { c, today, pulse } = fc
+    const all = stories.filter((s) => c.re.test(s.title))
+    const also = stories.filter((s) => !c.re.test(s.title) && !!s.dek && c.re.test(s.dek))
+    return (
+      <div className="screen reg-world" ref={top}>
+        <Mod
+          title={c.name}
+          note={`${today.length} stories today · ${all.length} in the last two days · newest first`}
+          action={
+            <button className="reg-more reg-back" onClick={() => setFocus(null)}>
+              ‹ World desk
+            </button>
+          }
+        >
+          <Spark values={pulse} w={320} h={44} color="#c8102e" />
+          <div className="hearing-docs">
+            {c.links.map((l) => (
+              <ExtLink key={l.url} href={l.url}>
+                {l.label}
+              </ExtLink>
+            ))}
+          </div>
+        </Mod>
+        <div className="reg-switch">
+          {conflicts
+            .filter((x) => x.c.id !== c.id)
+            .map((x) => (
+              <button key={x.c.id} className="subchip" onClick={() => setFocus(x.c.id)}>
+                {x.c.short}
+              </button>
+            ))}
+        </div>
+        <StoryList stories={all} open={open} activeId={activeId} limit={120} empty={`No stories about ${c.name} in the last two days.`} />
+        {also.length > 0 && (
+          <>
+            <h2 className="h2">Also mentions it</h2>
+            <StoryList stories={also} open={open} activeId={activeId} limit={30} />
+          </>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="screen reg-world">
@@ -87,19 +138,21 @@ export function World({ open, activeId }: { open: (s: Story) => void; activeId?:
             return (
               <article key={c.id} className="reg-conflict card">
                 <header>
-                  <span>
-                    <strong>{c.name}</strong>
+                  <button className="reg-conflict-open" onClick={() => setFocus(c.id)} aria-label={`All stories on ${c.name}`}>
+                    <strong>{c.name} ›</strong>
                     <small>
                       {today.length} stories today
                       {trend !== null && <> · coverage {trend >= 0 ? '▲' : '▼'} {Math.abs(trend)}% vs yesterday</>}
                       {last ? ` · ${last.toFixed(2)}% of world news` : ''}
                     </small>
-                  </span>
+                  </button>
                   <button className={watchlist.has(c.id) ? 'pin on' : 'pin'} aria-pressed={watchlist.has(c.id)} aria-label={`Pin ${c.name}`} onClick={() => toggleWatch(c.id)}>
                     ★
                   </button>
                 </header>
-                <Spark values={pulse} w={320} h={44} color="#c8102e" />
+                <button className="reg-spark-btn" onClick={() => setFocus(c.id)} aria-label={`All stories on ${c.name}`}>
+                  <Spark values={pulse} w={320} h={44} color="#c8102e" />
+                </button>
                 <ul>
                   {today.slice(0, 3).map((s) => (
                     <li key={s.id}>
@@ -107,6 +160,9 @@ export function World({ open, activeId }: { open: (s: Story) => void; activeId?:
                     </li>
                   ))}
                 </ul>
+                <button className="reg-more" onClick={() => setFocus(c.id)}>
+                  All stories on this conflict
+                </button>
                 <div className="hearing-docs">
                   {c.links.map((l) => (
                     <ExtLink key={l.url} href={l.url}>

@@ -248,3 +248,14 @@ export function ExtLink({ href, children, className }: { href: string; children:
 export const fmtDate = (iso: string, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) => (iso ? new Date(iso).toLocaleDateString([], opts) : '')
 export const fmtTime = (iso: string) => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '')
 export const pct = (p: number) => `${Math.round(p * 100)}%`
+
+// A conflict tapped on the front page opens the World desk on that conflict's stories.
+let conflictAsk: string | null = null
+export function askConflict(id: string) {
+  conflictAsk = id
+}
+export function takeConflict(): string | null {
+  const id = conflictAsk
+  conflictAsk = null
+  return id
+}
