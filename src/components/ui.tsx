@@ -50,7 +50,7 @@ export function AccessBadge({ story, subscribed }: { story: Story; subscribed: S
 
 const KIND_VERB: Record<string, string> = { video: 'watch', podcast: 'listen' }
 
-export function StoryRow({ story, subscribed, saved, active, onOpen, onSave, big }: {
+export function StoryRow({ story, subscribed, saved, active, onOpen, onSave, big, noDek }: {
   story: Story
   subscribed: Set<string>
   saved: boolean
@@ -58,6 +58,7 @@ export function StoryRow({ story, subscribed, saved, active, onOpen, onSave, big
   onOpen: () => void
   onSave: () => void
   big?: boolean
+  noDek?: boolean // headline only
 }) {
   const s = sourceById(story.sourceId)
   return (
@@ -78,7 +79,7 @@ export function StoryRow({ story, subscribed, saved, active, onOpen, onSave, big
           ) : null}
         </div>
         <h3>{story.title}</h3>
-        {story.dek && <p className="dek">{story.dek}</p>}
+        {story.dek && !noDek && <p className="dek">{story.dek}</p>}
         <div className="story-tags">
           <AccessBadge story={story} subscribed={subscribed} />
           {story.full && <span className="badge full">Read in app</span>}

@@ -101,7 +101,7 @@ function PreGame({ g, s }: { g: SchedGame; s: Sports }) {
 
       {lu && lt && (
         <Section title="Tale of the tape">
-          <table className="tape">
+          <table className="tot">
             <thead>
               <tr>
                 <th>NYK</th>

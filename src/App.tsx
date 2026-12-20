@@ -4,6 +4,7 @@ import type { Story } from './data/types'
 import { tap, thump } from './lib/haptics'
 import { usePosture } from './lib/posture'
 import { usePullToRefresh } from './lib/pullToRefresh'
+import { useBackToClose } from './lib/backSwipe'
 import { GameDay } from './screens/GameDay'
 import { ParadeMark } from './components/Skyline'
 import { Beat } from './screens/Beat'
@@ -108,6 +109,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   const [more, setMore] = useState(false)
   const [bb, setBb] = useState(0)
   const { refresh, feed } = useApp()
+  useBackToClose(story !== null, () => setStory(null))
   const contentEl = useCallback(() => document.querySelector<HTMLElement>('.content'), [])
   const ptr = usePullToRefresh(contentEl, refresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks'].includes(route), tap)
   // The logo: bing bong, then the app switcher.

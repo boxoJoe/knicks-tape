@@ -146,3 +146,14 @@ like `web:knicks-tape:v0.1 (by /u/yourname)`.
 ## Private reader (full text on the website, owner only)
 
 Set an Actions secret `READER_KEY` (a passphrase). The scheduled build then collects full article text as before but writes it only to `full.enc.json`, encrypted with that passphrase (AES-256-GCM, PBKDF2-SHA256, `src/data/vault.ts`). The public site serves ciphertext only. In the app, Sources → Private reader → enter the passphrase once per device; the reader then shows full text. Without the secret, nothing changes.
+
+## Runs on its own (no Claude needed)
+
+Nothing in the live app depends on Claude or on this project staying active.
+
+- **Hosting and refresh:** GitHub Pages plus `.github/workflows/deploy.yml`, which rebuilds every 20 minutes on GitHub's servers. Scores and stats are read by the app straight from ESPN's public API.
+- **Staying switched on:** GitHub disables scheduled workflows after 60 days without repository activity. `.github/workflows/keepalive.yml` re-enables every workflow weekly, so the schedule keeps running untouched.
+- **Settings that live in the repo:** Pages source = GitHub Actions; optional secrets `READER_KEY`, `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`; optional variable `REDDIT_USER_AGENT`.
+- **If something stops:** open the repo's Actions tab. A red run shows which step failed; "Run workflow" on *Build & deploy web app* forces a rebuild. If a workflow shows as disabled, press Enable.
+- **What can age:** feed addresses and ESPN's API can change, and GitHub retires old action versions (`actions/checkout@v4` etc.) every couple of years. Each failure is soft: the site keeps serving its last good data until the workflow is fixed.
+- **To change the app without Claude:** `npm ci`, `npm run dev`, edit, push to `main`. The push deploys.
