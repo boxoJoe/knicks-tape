@@ -370,7 +370,7 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
 
 /** Right-hand column on the wide layout, until a story is opened. */
 export function RegisterRail({ go, open }: { go: (r: string) => void; open: (s: Story) => void }) {
-  const items = useWire('all', 40)
+  const { items } = useWire('all', 40)
   return (
     <div className="rail reg-rail">
       <Mod title="Live wire" note="Newest first" action={<button className="reg-more" onClick={() => go('reg-wire')}>Full wire</button>}>
