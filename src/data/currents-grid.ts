@@ -190,6 +190,127 @@ export function parseGsFuelMix(json: string): MixRow[] {
   return mixRows(m)
 }
 
+// ---------- Grid Status catalog: binding constraints for the operators with no open feed of their own ----------
+export interface GsDataset { id: string; name?: string; cols: string[]; freq?: string }
+/** The catalog's active datasets, trimmed to what choosing one needs. */
+export function parseGsCatalog(json: string): GsDataset[] {
+  const d = (JSON.parse(json) as { data?: { id?: string; name?: string; status?: string; data_frequency?: string; all_columns?: { name: string }[] }[] }).data ?? []
+  return d.filter((x) => x.id && (x.status ?? 'active') === 'active').map((x) => ({ id: x.id!, name: x.name, cols: (x.all_columns ?? []).map((c) => c.name), freq: x.data_frequency }))
+}
+const GS_PREFIX: Record<IsoId, string> = { PJM: 'pjm_', ERCOT: 'ercot_', MISO: 'miso_', SPP: 'spp_', CAISO: 'caiso_', NYISO: 'nyiso_', ISONE: 'isone_' }
+/** The dataset of binding constraints to read for an operator: real-time before day-ahead, never a corrections or archive table. */
+export function pickGsConstraints(catalog: GsDataset[], iso: IsoId): { id: string; market: 'RT' | 'DA' } | undefined {
+  const mine = catalog.filter((d) => d.id.startsWith(GS_PREFIX[iso]) && /constraint|shadow_price/.test(d.id) && !/correction|supplemental|forecast|yearly|monthly|weekly|daily|historical|transfer|limit(s)?$/.test(d.id) && d.cols.some((c) => /shadow|marginal_value/.test(c)))
+  const rt = mine.filter((d) => /real_time|sced|5_min|15_min|intraday|_rt(_|$)/.test(d.id)).sort((a, b) => Number(/prelim/.test(a.id)) - Number(/prelim/.test(b.id)) || a.id.length - b.id.length)[0]
+  if (rt) return { id: rt.id, market: 'RT' }
+  const da = mine.filter((d) => /day_ahead|dam/.test(d.id)).sort((a, b) => a.id.length - b.id.length)[0]
+  return da ? { id: da.id, market: 'DA' } : undefined
+}
+const tidy = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim()
+const firstKey = (r: Record<string, unknown>, tests: RegExp[], want: 'string' | 'number') => {
+  for (const re of tests) for (const [k, v] of Object.entries(r)) if (re.test(k) && typeof v === want && !/_utc$|^interval|^publish|time/.test(k)) return k
+  return undefined
+}
+/** Binding constraints from whichever columns the dataset uses: the facility, the contingency and the shadow price, newest interval only. */
+export function parseGsConstraints(json: string, market: 'RT' | 'DA'): Constraint[] {
+  const rows = gsRows(json)
+  if (!rows.length) return []
+  const sample = rows.find((r) => Object.values(r).some((v) => typeof v === 'number')) ?? rows[0]
+  const nameK = firstKey(sample, [/^constraint_name$/, /^monitored_(facility|line|element)/, /^(limiting_)?facility(_name)?$/, /^constraint$/, /flowgate_name/, /constraint|facility|flowgate|nomogram|monitored|element|branch/], 'string')
+  const contK = firstKey(sample, [/contingen/], 'string')
+  const shadowK = firstKey(sample, [/^shadow_price$/, /shadow/, /marginal_value/, /constraint_cost|price/], 'number')
+  if (!nameK || !shadowK) return []
+  const stamp = (r: Record<string, unknown>) => gsT(r.interval_start_utc ?? r.sced_timestamp_utc ?? r.time_utc)
+  const newest = rows.map(stamp).sort().at(-1) ?? ''
+  const by = new Map<string, Constraint>()
+  for (const r of rows) {
+    const t = stamp(r)
+    const shadow = num(r[shadowK] as number)
+    const name = tidy(r[nameK])
+    if ((market === 'RT' && t !== newest) || !name || !Number.isFinite(shadow) || Math.abs(shadow) < 0.01) continue
+    const contingency = contK ? tidy(r[contK]) || undefined : undefined
+    const key = `${name}|${contingency ?? ''}`
+    const cur = by.get(key)
+    if (!cur) by.set(key, { name, contingency, shadow: round(shadow, 2), market, at: t || undefined, hours: market === 'DA' ? 1 : undefined })
+    else if (market === 'DA') {
+      cur.hours = (cur.hours ?? 1) + 1
+      if (Math.abs(shadow) > Math.abs(cur.shadow)) cur.shadow = round(shadow, 2)
+    }
+  }
+  return [...by.values()].sort((a, b) => Math.abs(b.shadow) - Math.abs(a.shadow))
+}
+
+// ---------- placing a constraint or an outage on the map by the stations in its name ----------
+const PLACE_NOISE = /\b(KV|LINE|LN|XFMR|XFORMER|TRANSFORMER|TR|TX|BANK|BK|CKT|CIRCUIT|BUS|BRKR|BREAKER|CB|SUBSTATION|SUB|SWITCHING|SWITCHYARD|STATION|STA|SS|TAP|TP|PLANT|UNIT|FLO|LOSS|OF|THE|AND|TO|FOR|NO)\b/g
+export const placeKey = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]+/g, ' ').replace(/\b\d+(\.\d+)?\b/g, ' ').replace(PLACE_NOISE, ' ').replace(/\s+/g, ' ').trim()
+/**
+ * The stations a facility name mentions. A line is named for its two ends ("Bedington - Black Oak 500 kV"),
+ * so up to two named substations are returned, the longest names first. Names shorter than four letters
+ * are skipped: they match by accident.
+ */
+export function matchPlaces<T extends { name: string }>(facility: string, stations: T[]): T[] {
+  const hay = ` ${placeKey(facility)} `
+  const hits: { s: T; key: string; at: number }[] = []
+  for (const s of stations) {
+    const key = placeKey(s.name)
+    if (key.length < 4) continue
+    const at = hay.indexOf(` ${key} `)
+    if (at >= 0) hits.push({ s, key, at })
+  }
+  hits.sort((a, b) => b.key.length - a.key.length)
+  const out: typeof hits = []
+  for (const h of hits) {
+    // one station per stretch of the name, and not the same station twice
+    if (out.some((o) => o.key === h.key || (h.at < o.at + o.key.length && o.at < h.at + h.key.length))) continue
+    out.push(h)
+    if (out.length === 2) break
+  }
+  return out.sort((a, b) => a.at - b.at).map((h) => h.s)
+}
+
+export interface Station { name: string; at: [number, number] }
+export interface StationIndex { key: string; name: string; at: [number, number][] }
+/** Substations grouped by the name a facility would use for them. */
+export function stationIndex(stations: Station[]): StationIndex[] {
+  const by = new Map<string, StationIndex>()
+  for (const s of stations) {
+    const key = placeKey(s.name)
+    if (key.length < 4) continue
+    const cur = by.get(key)
+    if (!cur) by.set(key, { key, name: s.name, at: [s.at] })
+    else if (!cur.at.some((p) => Math.abs(p[0] - s.at[0]) < 0.02 && Math.abs(p[1] - s.at[1]) < 0.02)) cur.at.push(s.at)
+  }
+  return [...by.values()]
+}
+const km = (a: [number, number], b: [number, number]) => Math.hypot((a[0] - b[0]) * 111 * Math.cos(((a[1] + b[1]) / 2) * (Math.PI / 180)), (a[1] - b[1]) * 111)
+/**
+ * Where a named facility is: both ends of a line when two substations are named, one point when one is.
+ * A name shared by several substations is placed only when the other end settles which one is meant
+ * (the closest pair, and never more than 400 km apart); otherwise the facility is left off the map.
+ */
+export function placeFacility(facility: string, index: StationIndex[]): { pts: [number, number][]; names: string[] } | null {
+  const hay = ` ${placeKey(facility)} `
+  const hits = index.map((s) => ({ s, at: hay.indexOf(` ${s.key} `) })).filter((h) => h.at >= 0).sort((a, b) => b.s.key.length - a.s.key.length)
+  const got: typeof hits = []
+  for (const h of hits) {
+    if (got.some((o) => h.at < o.at + o.s.key.length && o.at < h.at + h.s.key.length)) continue
+    got.push(h)
+    if (got.length === 2) break
+  }
+  got.sort((a, b) => a.at - b.at)
+  if (got.length === 2) {
+    let best: { d: number; pts: [number, number][] } | null = null
+    for (const a of got[0].s.at) for (const b of got[1].s.at) {
+      const d = km(a, b)
+      if (!best || d < best.d) best = { d, pts: [a, b] }
+    }
+    if (best && best.d <= 400) return { pts: best.pts, names: got.map((g) => g.s.name) }
+    return null
+  }
+  if (got.length === 1 && got[0].s.at.length === 1) return { pts: [got[0].s.at[0]], names: [got[0].s.name] }
+  return null
+}
+
 /** EIA's hourly grid monitor names for the seven operators. */
 export const EIA_ISO: Record<string, IsoId> = { PJM: 'PJM', MISO: 'MISO', ERCO: 'ERCOT', SWPP: 'SPP', CISO: 'CAISO', NYIS: 'NYISO', ISNE: 'ISONE' }
 type EiaRow = { period: string; respondent: string; fueltype?: string; type?: string; value: string | number | null }
@@ -319,6 +440,8 @@ export const PRICE_POINTS: Record<string, [number, number]> = {
   'CAISO:NP15': [-121.5, 38.6], 'CAISO:SP15': [-117.8, 34.0], 'CAISO:ZP26': [-120.0, 35.6],
   'NYISO:WEST': [-78.8, 42.9], 'NYISO:GENESE': [-77.6, 43.1], 'NYISO:CENTRL': [-76.1, 43.0], 'NYISO:NORTH': [-74.5, 44.6], 'NYISO:MHK VL': [-75.0, 43.2], 'NYISO:CAPITL': [-73.8, 42.8], 'NYISO:HUD VL': [-74.1, 41.7], 'NYISO:MILLWD': [-73.8, 41.28], 'NYISO:DUNWOD': [-73.85, 40.97], 'NYISO:N.Y.C.': [-73.95, 40.72], 'NYISO:LONGIL': [-73.1, 40.82],
   'ISONE:4000': [-71.9, 42.25], 'ISONE:4001': [-69.3, 45.0], 'ISONE:4002': [-71.5, 43.6], 'ISONE:4003': [-72.7, 44.0], 'ISONE:4004': [-72.7, 41.6], 'ISONE:4005': [-71.5, 41.7], 'ISONE:4006': [-70.9, 41.9], 'ISONE:4007': [-72.6, 42.4], 'ISONE:4008': [-71.06, 42.36],
+  'PJM:AECO': [-74.7, 39.45], 'PJM:AEP': [-82.3, 39.3], 'PJM:APS': [-79.6, 39.45], 'PJM:ATSI': [-81.6, 41.2], 'PJM:BGE': [-76.6, 39.3], 'PJM:COMED': [-88.6, 41.2], 'PJM:DAY': [-84.2, 39.76], 'PJM:DEOK': [-84.5, 39.1], 'PJM:DOM': [-77.5, 37.3], 'PJM:DPL': [-75.5, 38.7], 'PJM:DUQ': [-80.0, 40.44], 'PJM:EKPC': [-84.3, 37.6], 'PJM:JCPL': [-74.3, 40.5], 'PJM:METED': [-76.2, 40.3], 'PJM:OVEC': [-82.6, 38.75], 'PJM:PECO': [-75.3, 40.05], 'PJM:PENELEC': [-78.4, 41.0], 'PJM:PEPCO': [-77.0, 38.9], 'PJM:PPL': [-76.0, 41.0], 'PJM:PSEG': [-74.2, 40.75], 'PJM:RECO': [-74.05, 41.05],
+  'PJM:AEP GEN HUB': [-81.6, 38.9], 'PJM:ATSI GEN HUB': [-80.8, 41.5], 'PJM:CHICAGO GEN HUB': [-87.9, 41.4], 'PJM:CHICAGO HUB': [-87.75, 41.85],
   'PJM:WESTERN HUB': [-79.0, 39.9], 'PJM:EASTERN HUB': [-75.4, 39.7], 'PJM:AEP-DAYTON HUB': [-83.5, 39.9], 'PJM:N ILLINOIS HUB': [-88.4, 41.7], 'PJM:DOMINION HUB': [-77.8, 37.7], 'PJM:NEW JERSEY HUB': [-74.5, 40.2], 'PJM:OHIO HUB': [-82.0, 40.9], 'PJM:WEST INT HUB': [-81.3, 38.4],
 }
 export const pricePoint = (iso: string, p: PriceRow): [number, number] | undefined => PRICE_POINTS[`${iso}:${p.node}`] ?? PRICE_POINTS[`${iso}:${p.node.toUpperCase()}`] ?? PRICE_POINTS[`${iso}:${p.label}`]

@@ -8,11 +8,11 @@ import type { GeoJSONSource, Map as MlMap, Marker, StyleSpecification } from 'ma
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { ISOS, isoById, PLANNING_REGIONS, type IsoId } from '../../data/currents'
 import geo from '../../data/currents-geo.json'
-import { priceColor, pricePoint, reactorSite, STATE_CENTER, STRESS_COLOR, STRESS_WORD } from '../../data/currents-grid'
+import { placeFacility, priceColor, pricePoint, reactorSite, STATE_CENTER, stationIndex, STRESS_COLOR, STRESS_WORD, type Station } from '../../data/currents-grid'
 import { useApp } from '../../state'
 import { ExtLink } from '../register/parts'
 import { Diagnosis, StressBadge, useDiagnosis } from './Diagnosis'
-import { fmtClock, fmtGW, fmtPrice, nowValue, valueAt } from './parts'
+import { fmtClock, fmtDay, fmtGW, fmtPrice, fmtShadow, nowValue, valueAt } from './parts'
 
 type Mode = 'stress' | 'price' | 'load'
 const MODES: { id: Mode; label: string }[] = [
@@ -50,6 +50,41 @@ const VOLT: [number, string][] = [[0, '#7A7A85'], [10, '#6E97B8'], [25, '#55B555
 const voltColor = ['step', ['to-number', ['coalesce', ['get', 'voltage'], 0]], VOLT[0][1], ...VOLT.slice(1).flatMap(([v, c]) => [v, c])] as unknown as string
 const PLANT_COLOR = ['match', ['coalesce', ['get', 'source'], ''], 'nuclear', '#a78bfa', 'coal', '#78716c', 'gas', '#f97316', 'oil', '#f97316', 'hydro', '#3b82f6', 'wind', '#22d3ee', 'solar', '#facc15', 'battery', '#ec4899', '#84cc16'] as unknown as string
 
+/** What a tap on the map found: a title, the facts on file for it, and where they come from. */
+interface Hit {
+  title: string
+  sub?: string
+  rows?: [string, string][]
+  link?: { href: string; label: string }
+}
+type Props = Record<string, string | number | boolean | null | undefined>
+const kv = (v: unknown) => {
+  // OpenStreetMap gives volts, the tiles may already give kilovolts
+  const n = Number(v)
+  return Number.isFinite(n) && n > 0 ? `${(n >= 1000 ? n / 1000 : n).toLocaleString(undefined, { maximumFractionDigits: 1 })} kV` : String(v)
+}
+const PROP_LABEL: Record<string, string> = { operator: 'Operator', owner: 'Owner', voltage: 'Voltage', voltage_2: 'Second voltage', voltage_3: 'Third voltage', circuits: 'Circuits', cables: 'Conductors', wires: 'Bundle', frequency: 'Frequency', location: 'Runs', line: 'Line type', construction: 'Under construction', ref: 'Reference', name_en: 'English name', start_date: 'In service since', output: 'Capacity', source: 'Fuel', method: 'Technology', substation: 'Substation type', dc: 'Direct current', length: 'Length', wikidata: 'Wikidata', wikipedia: 'Wikipedia', repd_id: 'REPD id', gem_id: 'Global Energy Monitor id' }
+const PROP_SKIP = /^(name|osm_id|id|gid|tunnel|layer|url|area|label_|is_node|class|type$|z_order|way_area)/
+/** Every fact the map tiles carry for a line, substation or plant, in plain words. */
+function describe(kind: 'line' | 'sub' | 'plant', p: Props): Hit {
+  const rows: [string, string][] = []
+  for (const [k, raw] of Object.entries(p)) {
+    if (raw === null || raw === undefined || raw === '' || raw === false || PROP_SKIP.test(k)) continue
+    const v = /^voltage/.test(k) ? kv(raw) : k === 'output' ? `${Math.round(Number(raw)).toLocaleString()} MW` : k === 'frequency' ? `${raw} Hz` : k === 'location' ? (String(raw) === 'underground' || String(raw) === 'underwater' ? String(raw) : 'overhead') : k === 'length' && Number(raw) > 0 ? `${(Number(raw) / 1000).toFixed(1)} km` : raw === true ? 'yes' : String(raw)
+    rows.push([PROP_LABEL[k] ?? k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), v])
+  }
+  const order = Object.keys(PROP_LABEL)
+  const rank = (label: string) => {
+    const i = order.findIndex((k) => PROP_LABEL[k] === label)
+    return i < 0 ? 99 : i
+  }
+  rows.sort((a, b) => rank(a[0]) - rank(b[0]))
+  const id = Number(p.osm_id ?? p.id)
+  const link = Number.isFinite(id) && id !== 0 ? { href: `https://www.openstreetmap.org/${id < 0 ? 'relation' : kind === 'line' ? 'way' : 'node'}/${Math.abs(id)}`, label: 'Open in OpenStreetMap' } : undefined
+  const fallback = kind === 'line' ? (p.location === 'underground' ? 'Underground cable' : 'Transmission line') : kind === 'sub' ? 'Substation' : 'Power plant'
+  return { title: String(p.name ?? p.ref ?? fallback), sub: kind === 'line' ? `Transmission line${p.voltage ? `, ${kv(p.voltage)}` : ''}` : kind === 'sub' ? 'Substation' : `Power plant${p.source ? `, ${p.source}` : ''}`, rows: rows.length ? rows : [['On file', 'Only its route is mapped: no voltage, owner or name has been recorded.']], link: kind === 'line' ? link : undefined }
+}
+
 /** Our own layers, added over whichever base style loaded. */
 function addGridLayers(map: MlMap, dark: boolean, lines: boolean) {
   if (!map.getSource('regions')) map.addSource('regions', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
@@ -64,6 +99,10 @@ function addGridLayers(map: MlMap, dark: boolean, lines: boolean) {
   add({ id: 'region-line', type: 'line', source: 'regions', paint: { 'line-color': ['case', ['get', 'on'], dark ? '#ffffff' : '#0b1220', ['get', 'stroke']], 'line-width': ['case', ['get', 'on'], 2.6, 1.1], 'line-opacity': 0.9 } })
   add({ id: 'oim-line', type: 'line', source: 'oim', 'source-layer': 'power_line', minzoom: 4, layout: { visibility: vis, 'line-cap': 'round' }, paint: { 'line-color': voltColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.5, 7, ['case', ['>', ['to-number', ['coalesce', ['get', 'voltage'], 0]], 300], 1.8, 1], 11, ['case', ['>', ['to-number', ['coalesce', ['get', 'voltage'], 0]], 300], 3.5, 2]], 'line-opacity': 0.85 } })
   add({ id: 'oim-sub', type: 'circle', source: 'oim', 'source-layer': 'power_substation_point', minzoom: 6, layout: { visibility: vis }, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 1.5, 11, 5], 'circle-color': dark ? '#e2e8f0' : '#1e293b', 'circle-stroke-color': dark ? '#0b1220' : '#ffffff', 'circle-stroke-width': 1 } })
+  if (!map.getSource('limits')) map.addSource('limits', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+  add({ id: 'limits-halo', type: 'line', source: 'limits', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round' }, paint: { 'line-color': ['match', ['get', 'kind'], 'c', '#ef4444', '#f59e0b'], 'line-width': 11, 'line-opacity': 0.28 } })
+  add({ id: 'limits-line', type: 'line', source: 'limits', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round' }, paint: { 'line-color': ['match', ['get', 'kind'], 'c', '#ef4444', '#f59e0b'], 'line-width': 3.2, 'line-dasharray': ['match', ['get', 'kind'], 'c', ['literal', [1, 0]], ['literal', [1.2, 1.6]]] } })
+  add({ id: 'limits-pt', type: 'circle', source: 'limits', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 6, 'circle-color': ['match', ['get', 'kind'], 'c', '#ef4444', '#f59e0b'], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.6 } })
   add({ id: 'oim-plant', type: 'circle', source: 'oim', 'source-layer': 'power_plant_point', minzoom: 5, layout: { visibility: vis }, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, ['interpolate', ['linear'], ['to-number', ['coalesce', ['get', 'output'], 0]], 0, 1, 500, 2.5, 3000, 5], 10, ['interpolate', ['linear'], ['to-number', ['coalesce', ['get', 'output'], 0]], 0, 3, 500, 7, 3000, 13]], 'circle-color': PLANT_COLOR, 'circle-opacity': 0.85, 'circle-stroke-color': dark ? '#0b1220' : '#ffffff', 'circle-stroke-width': 0.8 } })
 }
 
@@ -82,7 +121,10 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
   const [lines, setLines] = useState(true)
   const [focus, setFocus] = useState<string | null>(null)
   const [base, setBase] = useState<'loading' | 'map' | 'bare'>('loading')
-  const [hit, setHit] = useState<string | null>(null)
+  const [hit, setHit] = useState<Hit | null>(null)
+  const say = (title: string) => setHit({ title })
+  const [stations, setStations] = useState<Station[]>([])
+  const [limitsOn, setLimitsOn] = useState(true)
   const focusRef = useRef(focus)
   focusRef.current = focus
 
@@ -131,13 +173,33 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
         const id = e.features?.[0]?.properties?.id as string | undefined
         if (id) pick(id, true)
       })
-      map.on('click', 'oim-plant', (e) => {
-        const p = e.features?.[0]?.properties as { name?: string; source?: string; output?: number } | undefined
-        if (p) setHit(`${p.name ?? 'Power plant'}${p.source ? ` · ${p.source}` : ''}${p.output ? ` · ${Math.round(Number(p.output)).toLocaleString()} MW` : ''}`)
+      // one tap handler with a finger-sized target: limits first, then plants, substations and lines
+      map.on('click', (e) => {
+        const layers = ['limits-pt', 'limits-line', 'oim-plant', 'oim-sub', 'oim-line'].filter((id) => map!.getLayer(id))
+        if (!layers.length) return
+        const box: [[number, number], [number, number]] = [[e.point.x - 9, e.point.y - 9], [e.point.x + 9, e.point.y + 9]]
+        const found = map!.queryRenderedFeatures(box, { layers })
+        const f = layers.map((id) => found.find((x) => x.layer.id === id)).find(Boolean)
+        if (!f) return
+        const p = (f.properties ?? {}) as Props
+        if (f.layer.id.startsWith('limits')) setHit(JSON.parse(String(p.hit)) as Hit)
+        else setHit(describe(f.layer.id === 'oim-line' ? 'line' : f.layer.id === 'oim-sub' ? 'sub' : 'plant', p))
       })
-      map.on('click', 'oim-line', (e) => {
-        const p = e.features?.[0]?.properties as { name?: string; voltage?: number; circuits?: number } | undefined
-        if (p) setHit(`${p.name ?? 'Transmission line'}${p.voltage ? ` · ${p.voltage} kV` : ''}${p.circuits ? ` · ${p.circuits} circuits` : ''}`)
+      // the named substations in view, for placing constraints and outages
+      map.on('idle', () => {
+        if (!map || map.getZoom() < 5 || !map.getSource('oim')) return
+        const seen = new Set<string>()
+        const list: Station[] = []
+        for (const f of map.querySourceFeatures('oim', { sourceLayer: 'power_substation_point' })) {
+          const name = f.properties?.name as string | undefined
+          if (!name || f.geometry.type !== 'Point') continue
+          const at = f.geometry.coordinates as [number, number]
+          const k = `${name}|${at[0].toFixed(2)}|${at[1].toFixed(2)}`
+          if (seen.has(k)) continue
+          seen.add(k)
+          list.push({ name, at })
+        }
+        setStations((old) => (old.length === list.length && old[0]?.name === list[0]?.name ? old : list))
       })
       const z = () => {
         const el = box.current?.parentElement
@@ -242,23 +304,68 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
         const at = pricePoint(i.id, p)
         if (!at || !Number.isFinite(p.rt)) continue
         const d = ref !== undefined ? p.rt! - ref : 0
-        put(at, 'near price', `<i style="background:${priceColor(p.rt)}"></i><b>${fmtPrice(p.rt)}</b><small>${esc(p.label.replace(/ (hub|zone)$/i, ''))}</small>`, () => setHit(`${i.short} ${p.label}: ${fmtPrice(p.rt)} real-time${p.da !== undefined ? `, ${fmtPrice(p.da)} day-ahead` : ''}${Math.abs(d) >= 1 ? `, ${d > 0 ? '+' : '−'}${fmtPrice(Math.abs(d)).replace('−', '')} vs ${s.prices[0].label}` : ''}${p.congestion ? `, congestion ${fmtPrice(p.congestion)}` : ''}`))
+const daTxt = p.da !== undefined && Number.isFinite(p.da) ? `<em>DA ${fmtPrice(p.da).replace(/\.\d\d$/, '')}</em>` : ''
+        put(at, `near price${daTxt ? ' da' : ''}`, `<i style="background:${priceColor(p.rt)}"></i><b>${fmtPrice(p.rt)}</b>${daTxt}<small>${esc(p.label.replace(/ (hub|zone)$/i, ''))}</small>`, () =>
+          setHit({
+            title: `${i.short} ${p.label}`,
+            sub: p.at ? `Prices as of ${fmtClock(p.at)}` : undefined,
+            rows: [
+              ['Real-time', `${fmtPrice(p.rt)} per MWh`],
+              ...(p.da !== undefined && Number.isFinite(p.da) ? ([['Day-ahead, this hour', `${fmtPrice(p.da)} per MWh`], ['Real time against day-ahead', `${p.rt! - p.da >= 0 ? '+' : '−'}$${Math.abs(p.rt! - p.da).toFixed(2)}`]] as [string, string][]) : []),
+              ...(Math.abs(d) >= 0.5 ? ([[`Against ${s.prices[0].label}`, `${d > 0 ? '+' : '−'}$${Math.abs(d).toFixed(2)}`]] as [string, string][]) : []),
+              ...(p.congestion !== undefined && Number.isFinite(p.congestion) ? ([['Congestion part', fmtPrice(p.congestion)]] as [string, string][]) : []),
+            ],
+          }),
+        )
       }
     }
     for (const r of cur.reactors) {
       if (r.power >= 90) continue
       const at = reactorSite(r.unit)
-      if (at) put(at, `near nuke ${r.power === 0 ? 'off' : ''}`, `☢<b>${r.power}%</b>`, () => setHit(`${r.unit}: ${r.power}% power${r.prior !== undefined && r.prior !== r.power ? ` (was ${r.prior}%)` : ''}, NRC ${cur.reactorDate ?? ''}`))
+      if (at) put(at, `near nuke ${r.power === 0 ? 'off' : ''}`, `☢<b>${r.power}%</b>`, () => say(`${r.unit}: ${r.power}% power${r.prior !== undefined && r.prior !== r.power ? ` (was ${r.prior}%)` : ''}, NRC ${cur.reactorDate ?? ''}`))
     }
     const wx = new Map<string, string[]>()
     for (const a of cur.alerts) for (const st of a.states) wx.set(st, [...(wx.get(st) ?? []), a.event])
     for (const [st, events] of wx) {
       const at = STATE_CENTER[st]
       const uniq = [...new Set(events)]
-      if (at) put([at[0], at[1] + 0.5], `near wx ${uniq.some((e) => /warning/i.test(e)) ? 'warn' : ''}`, `⚠<small>${esc(uniq[0])}${uniq.length > 1 ? ` +${uniq.length - 1}` : ''}</small>`, () => setHit(`${st}: ${uniq.join(', ')} (National Weather Service)`))
+      if (at) put([at[0], at[1] + 0.5], `near wx ${uniq.some((e) => /warning/i.test(e)) ? 'warn' : ''}`, `⚠<small>${esc(uniq[0])}${uniq.length > 1 ? ` +${uniq.length - 1}` : ''}</small>`, () => say(`${st}: ${uniq.join(', ')} (National Weather Service)`))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cur, facts, ready])
+
+  // ----- constraints and transmission outages, placed by the substations their names mention -----
+  const placed = useMemo(() => {
+    const out: { kind: 'c' | 'o'; pts: [number, number][]; hit: Hit; label: string }[] = []
+    if (!stations.length) return out
+    const nowIso = new Date().toISOString()
+    for (const i of ISOS) {
+      const s = cur.isos[i.id]
+      if (!s || (!s.constraints.length && !s.outages.length)) continue
+      const f = REGIONS.find((x) => x.properties.id === i.id)
+      const b = f?.properties.bbox
+      const index = stationIndex(b ? stations.filter((x) => x.at[0] >= b[0] - 0.5 && x.at[0] <= b[2] + 0.5 && x.at[1] >= b[1] - 0.5 && x.at[1] <= b[3] + 0.5) : stations)
+      if (!index.length) continue
+      for (const c of [...s.constraints].sort((a, z) => Math.abs(z.shadow) - Math.abs(a.shadow)).slice(0, 40)) {
+        const at = placeFacility(c.name, index)
+        if (at) out.push({ kind: 'c', pts: at.pts, label: fmtShadow(Math.abs(c.shadow)), hit: { title: c.name, sub: `${i.short} binding constraint, ${c.market === 'RT' ? 'real-time' : 'day-ahead'}`, rows: [['Shadow price', `${fmtShadow(c.shadow)} per MWh`], ...(c.contingency ? ([['For loss of', c.contingency]] as [string, string][]) : []), ...(c.at ? ([['As of', fmtClock(c.at)]] as [string, string][]) : []), ...(c.hours ? ([['Hours binding today', String(c.hours)]] as [string, string][]) : []), ['Placed at', at.names.join(' and ')], ['Source', s.constraintSource ?? i.short]] } })
+      }
+      for (const o of s.outages.filter((x) => (!x.start || x.start <= nowIso) && (!x.end || x.end >= nowIso)).slice(0, 250)) {
+        const at = placeFacility(o.name, index)
+        if (at) out.push({ kind: 'o', pts: at.pts, label: 'out', hit: { title: o.name, sub: `${i.short} transmission outage`, rows: [['Equipment', o.kind || '—'], ...(o.start ? ([['Out since', fmtDay(o.start, { month: 'short', day: 'numeric', hour: 'numeric' })]] as [string, string][]) : []), ...(o.end ? ([['Due back', fmtDay(o.end, { month: 'short', day: 'numeric', hour: 'numeric' })]] as [string, string][]) : []), ...(o.owner ? ([['Owner', o.owner]] as [string, string][]) : []), ['Placed at', at.names.join(' and ')]] } })
+      }
+    }
+    return out
+  }, [cur, stations])
+  useEffect(() => {
+    const map = mapRef.current
+    const src = map?.getSource('limits') as GeoJSONSource | undefined
+    if (!src) return
+    src.setData({
+      type: 'FeatureCollection',
+      features: (limitsOn ? placed : []).map((x) => ({ type: 'Feature', properties: { kind: x.kind, hit: JSON.stringify(x.hit) }, geometry: x.pts.length === 2 ? { type: 'LineString', coordinates: x.pts } : { type: 'Point', coordinates: x.pts[0] } })),
+    } as unknown as Parameters<GeoJSONSource['setData']>[0])
+  }, [placed, limitsOn, ready])
 
   const iso = focus && isIso(focus) ? focus : null
   const region = focus && !iso ? PLANNING_REGIONS.find((r) => r.id === focus) : undefined
@@ -287,6 +394,9 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
             <button className={lines ? 'chip on' : 'chip'} aria-pressed={lines} onClick={() => setLines(!lines)}>
               Lines &amp; plants
             </button>
+            <button className={limitsOn ? 'chip on' : 'chip'} aria-pressed={limitsOn} onClick={() => setLimitsOn(!limitsOn)}>
+              Constraints &amp; outages
+            </button>
             {focus && (
               <button className="chip" onClick={home}>
                 ← Whole country
@@ -305,14 +415,27 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
             ))}
           </div>
           {hit && (
-            <button className="cur-maphit" onClick={() => setHit(null)}>
-              {hit} <span aria-hidden="true">×</span>
-            </button>
+            <div className="cur-maphit" role="dialog" aria-label={hit.title}>
+              <button className="cur-maphit-x" onClick={() => setHit(null)} aria-label="Close">×</button>
+              <strong>{hit.title}</strong>
+              {hit.sub && <small>{hit.sub}</small>}
+              {hit.rows && (
+                <dl>
+                  {hit.rows.map(([k, v]) => (
+                    <div key={k}>
+                      <dt>{k}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {hit.link && <ExtLink href={hit.link.href}>{hit.link.label}</ExtLink>}
+            </div>
           )}
         </div>
         <p className="cur-note">
           {base === 'bare' ? 'The street map did not load here, so only the grid layers are drawn. ' : ''}
-          Zoom in for hubs, zones, lines (colored by voltage), substations and plants. Footprints are approximate (county-level, from NREL’s ReEDS zones). Base map: OpenFreeMap and OpenStreetMap. Network: Open Infrastructure Map. Updated {cur.updatedAt ? fmtClock(cur.updatedAt) : '—'}.
+          Zoom in for prices (real-time and day-ahead), lines, substations and plants, and tap any of them for what is on file. Constraints (red) and transmission outages (amber) are drawn where the substations in their names are on the map{limitsOn && stations.length ? `: ${placed.filter((x) => x.kind === 'c').length} constraints, ${placed.filter((x) => x.kind === 'o').length} outages in view` : ''}. Footprints are approximate. Base map: OpenFreeMap and OpenStreetMap. Network: Open Infrastructure Map. Updated {cur.updatedAt ? fmtClock(cur.updatedAt) : '—'}.
         </p>
       </div>
 

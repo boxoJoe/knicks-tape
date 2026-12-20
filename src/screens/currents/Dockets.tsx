@@ -11,6 +11,7 @@ import { ExtLink, Mod, outletOf, StoryList } from '../register/parts'
 import { fmtClock, fmtDay, isoColor, untilLabel, useCurrentsStories } from './parts'
 
 type Scope = 'rto' | 'rules' | 'all'
+type DocketSort = 'active' | 'news' | 'due' | 'list'
 const inScope = (f: Filing, scope: Scope) => (scope === 'all' ? true : scope === 'rto' ? !!f.iso : /^(RM|AD|EL|PL)/.test(f.docket))
 
 function Deadlines({ followed }: { followed: Set<string> }) {
@@ -103,6 +104,30 @@ function DocketCards({ stories, open }: { stories: Story[]; open: (s: Story) => 
   const [add, setAdd] = useState('')
   const extra = followedDockets.filter((d) => !DOCKETS.some((x) => x.docket === d)).map((d) => ({ docket: d, title: 'Followed docket', note: '', tags: [] as string[] }))
   const cards = [...extra, ...DOCKETS]
+  const [sort, setSort] = useState<DocketSort>('active')
+  const ranked = useMemo(() => {
+    const nowIso = new Date().toISOString()
+    const rows = cards.map((d, i) => {
+      const filings = cur.filings.filter((f) => baseDocket(f.docket) === d.docket).sort((a, b) => (b.filed ?? '').localeCompare(a.filed ?? ''))
+      const docs = cur.ferc.filter((x) => x.dockets.some((k) => baseDocket(k) === d.docket))
+      const re = new RegExp(d.docket.replace('-', '\\W?'), 'i')
+      const allNews = stories.filter((s) => re.test(`${s.title} ${s.dek ?? ''}`))
+      const agenda = cur.openMeeting?.items.filter((x) => x.dockets.some((k) => baseDocket(k) === d.docket)) ?? []
+      const next = filings.filter((f) => f.comment && f.comment > nowIso).sort((a, b) => a.comment!.localeCompare(b.comment!))[0]
+      // popularity: how much is being written and filed. Coverage counts most, then filings, notices and a place on the agenda.
+      const outlets = new Set(allNews.map((s) => outletOf(s))).size
+      const heat = allNews.length * 3 + outlets * 2 + filings.length * 2 + docs.length * 2 + agenda.length * 4
+      return { d, i, filings, docs, news: allNews.slice(0, 3), newsN: allNews.length, agenda, next, heat }
+    })
+    const by: Record<DocketSort, (a: (typeof rows)[number], b: (typeof rows)[number]) => number> = {
+      active: (a, b) => b.heat - a.heat || a.i - b.i,
+      news: (a, b) => b.newsN - a.newsN || b.heat - a.heat || a.i - b.i,
+      due: (a, b) => (a.next?.comment ?? '9').localeCompare(b.next?.comment ?? '9') || b.heat - a.heat || a.i - b.i,
+      list: (a, b) => a.i - b.i,
+    }
+    return [...rows].sort(by[sort])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cur, stories, followedDockets.join(','), sort])
   return (
     <Mod title="Dockets to watch" note="The newest filings, notices and coverage in each">
       <form
@@ -118,18 +143,25 @@ function DocketCards({ stories, open }: { stories: Story[]; open: (s: Story) => 
           Follow
         </button>
       </form>
+      <div className="cur-row cur-sortrow">
+        <label className="cur-pick">
+          Sort
+          <select value={sort} onChange={(e) => setSort(e.target.value as DocketSort)} aria-label="Sort dockets by">
+            <option value="active">Most active</option>
+            <option value="news">Most covered</option>
+            <option value="due">Next deadline</option>
+            <option value="list">Editor’s order</option>
+          </select>
+        </label>
+        <small className="cur-note">{sort === 'active' ? 'Coverage, filings, notices and open-meeting items in the last six weeks.' : sort === 'news' ? 'Stories that name the docket.' : sort === 'due' ? 'Soonest comment date first.' : ''}</small>
+      </div>
       <div className="cur-dockets">
-        {cards.map((d) => {
-          const filings = cur.filings.filter((f) => baseDocket(f.docket) === d.docket).sort((a, b) => (b.filed ?? '').localeCompare(a.filed ?? ''))
-          const docs = cur.ferc.filter((x) => x.dockets.some((k) => baseDocket(k) === d.docket))
-          const re = new RegExp(d.docket.replace('-', '\\W?'), 'i')
-          const news = stories.filter((s) => re.test(`${s.title} ${s.dek ?? ''}`)).slice(0, 3)
-          const agenda = cur.openMeeting?.items.filter((i) => i.dockets.some((k) => baseDocket(k) === d.docket)) ?? []
-          const next = filings.filter((f) => f.comment && f.comment > new Date().toISOString()).sort((a, b) => a.comment!.localeCompare(b.comment!))[0]
+        {ranked.map(({ d, filings, docs, news, agenda, next, heat }) => {
           const mine = followedDockets.includes(d.docket)
           return (
             <article key={d.docket} className={mine ? 'cur-docket mine' : 'cur-docket'}>
               <header>
+                {heat > 0 && sort !== 'list' && <i className="cur-heat" title="Activity in the last six weeks">{heat}</i>}
                 <ExtLink href={docketUrl(d.docket)} className="cur-dk-n">
                   {d.docket}
                 </ExtLink>

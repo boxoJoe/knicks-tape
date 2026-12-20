@@ -3,10 +3,10 @@
 // across the footprint, reserves. Every panel is built from fields all the
 // operators share, and hides unless at least two operators can fill it.
 import { useMemo, useState } from 'react'
-import { ISOS, isoById, type IsoId, type IsoSnapshot, type MixRow, type Point } from '../../data/currents'
-import { diagnose, FUELS, mixNowAndBefore, priceColor, sharedBy, stress, STRESS_COLOR, STRESS_WORD, topConstraint, type Driver } from '../../data/currents-grid'
+import { ISOS, isoById, trackPoints, type Fuel, type IsoId, type IsoSnapshot, type MixRow, type Point } from '../../data/currents'
+import { diagnose, fuelInfo, FUELS, mixNowAndBefore, priceColor, sharedBy, stress, STRESS_COLOR, STRESS_WORD, topConstraint, type Driver } from '../../data/currents-grid'
 import { useApp } from '../../state'
-import { fmtClock, fmtGW, fmtMW, fmtPrice, fmtShadow, TimeChart, useWidth, type ChartSeries } from './parts'
+import { fmtClock, fmtGW, fmtMW, fmtPrice, fmtShadow, TimeChart, useWidth, valueAt, type ChartSeries } from './parts'
 
 const DRIVER_ICON: Record<Driver['id'], string> = { congestion: '⇄', demand: '▲', supply: '◧', reserves: '◔', scarcity: '$', renewables: '≋', thermal: '☢', imports: '⇥', weather: '❄' }
 
@@ -32,29 +32,135 @@ export function StressBadge({ score }: { score: 0 | 1 | 2 | 3 }) {
   )
 }
 
-/** The drivers as a scored list: four pips each, worst first. */
-export function DriverList({ drivers }: { drivers: Driver[] }) {
+interface Trend {
+  series: ChartSeries[]
+  unit: string
+  fmt: (v: number) => string
+  zero?: boolean
+  note: string
+}
+const gw = (v: number) => (v / 1000).toFixed(1)
+const usd0 = (v: number) => `$${Math.round(v)}`
+const fuelLine = (s: IsoSnapshot, f: Fuel): Point[] => (s.mix?.rows ?? []).filter((r) => r[f] !== undefined).map((r) => ({ t: r.t, v: r[f]! }))
+/** Highest minus lowest price across the footprint, slot by slot. */
+function spreadOf(sets: Point[][]): Point[] {
+  const by = new Map<string, { lo: number; hi: number; n: number }>()
+  for (const pts of sets)
+    for (const p of pts) {
+      const k = p.t.slice(0, 16)
+      const c = by.get(k)
+      if (!c) by.set(k, { lo: p.v, hi: p.v, n: 1 })
+      else {
+        c.lo = Math.min(c.lo, p.v)
+        c.hi = Math.max(c.hi, p.v)
+        c.n++
+      }
+    }
+  return [...by].filter(([, c]) => c.n >= 2).map(([k, c]) => ({ t: new Date(`${k}:00Z`).toISOString(), v: c.hi - c.lo })).sort((a, b) => a.t.localeCompare(b.t))
+}
+/** The day behind a reading and, where a day-ahead market or forecast gives one, the day ahead of it. */
+export function driverTrend(id: Driver['id'], s: IsoSnapshot): Trend | null {
+  const L = s.load
+  const lead = s.prices.find((p) => Number.isFinite(p.rt))
+  const daSets = s.daTable?.length ? s.daTable : s.series.filter((x) => x.market === 'DA')
+  switch (id) {
+    case 'congestion': {
+      const rt = spreadOf((s.rtTable ?? []).map(trackPoints))
+      const da = spreadOf(daSets.map((x) => x.points))
+      return { series: [{ label: 'Real-time spread', color: '#f97316', points: rt, fill: true }, { label: 'Day-ahead spread', color: '#f59e0b', points: da, dash: true, step: true }], unit: '$/MWh', fmt: usd0, zero: true, note: 'Highest price minus lowest across the footprint. Real time in 15-minute steps; the dashed line is what the day-ahead market cleared, through tomorrow where it has run.' }
+    }
+    case 'demand':
+      if (!L) return null
+      return { series: [{ label: 'Actual', color: '#22d3ee', points: L.actual, fill: true, width: 2.4 }, { label: 'Day-ahead forecast', color: '#f59e0b', points: L.dayAhead, dash: true, step: true }, { label: 'Latest forecast', color: '#a78bfa', points: L.latest, dash: true }], unit: 'GW', fmt: gw, note: 'Load against the forecast made the day before and the newest forecast, through tomorrow.' }
+    case 'scarcity': {
+      if (!lead) return null
+      const rt5 = s.series.find((x) => x.market === 'RT' && x.label === lead.label)?.points ?? []
+      const rt = rt5.length > 1 ? rt5 : trackPoints(s.rtTable?.find((x) => x.label === lead.label))
+      const da = daSets.find((x) => x.label === lead.label)?.points ?? []
+      return { series: [{ label: `${lead.label} real-time`, color: '#22d3ee', points: rt, width: 2.2 }, { label: 'Day-ahead', color: '#f59e0b', points: da, dash: true, step: true }], unit: '$/MWh', fmt: usd0, note: 'Real time running above the dashed day-ahead line means the system is shorter than the market planned for.' }
+    }
+    case 'renewables':
+      return { series: [{ label: 'Wind', color: '#22d3ee', points: fuelLine(s, 'wind') }, { label: 'Wind forecast', color: '#22d3ee', points: s.windForecast ?? [], dash: true, step: true }, { label: 'Solar', color: '#facc15', points: fuelLine(s, 'solar') }, { label: 'Solar forecast', color: '#facc15', points: s.solarForecast ?? [], dash: true, step: true }], unit: 'GW', fmt: gw, zero: true, note: 'Wind and solar output over the last day; dashed lines are the operator’s own forecast where it publishes one.' }
+    case 'thermal':
+      return { series: [{ label: 'Nuclear output', color: '#a78bfa', points: fuelLine(s, 'nuclear'), fill: true }], unit: 'GW', fmt: gw, note: 'Nuclear generation over the last day. The unit list above is the NRC’s once-a-day report.' }
+    case 'supply':
+      return { series: (['gas', 'coal', 'nuclear', 'wind', 'solar', 'hydro'] as Fuel[]).map((f) => ({ label: fuelInfo(f).label, color: fuelInfo(f).color, points: fuelLine(s, f) })), unit: 'GW', fmt: gw, zero: true, note: 'What has carried the load over the last day, fuel by fuel.' }
+    case 'imports': {
+      const pts = s.interchange?.length ? s.interchange : fuelLine(s, 'imports')
+      return { series: [{ label: 'Net imports', color: '#34d399', points: pts, fill: true }], unit: 'GW', fmt: gw, zero: true, note: 'Above zero the grid is leaning on its neighbors; below zero it is sending power out.' }
+    }
+    case 'reserves': {
+      if (!L?.capacity?.length) return null
+      const loadLine = [...L.actual, ...L.latest.filter((p) => p.t > (L.actual.at(-1)?.t ?? ''))]
+      const margin = L.capacity.map((c) => ({ t: c.t, v: c.v - (valueAt(loadLine, c.t) ?? NaN) })).filter((p) => Number.isFinite(p.v))
+      return { series: [{ label: 'Capacity minus load', color: '#22c55e', points: margin, fill: true }], unit: 'GW', fmt: gw, zero: true, note: 'Available capacity less load (forecast load for the hours ahead).' }
+    }
+    default:
+      return null
+  }
+}
+
+/** The drivers as a scored list: three pips each, worst first. Tap one for its trend. */
+export function DriverList({ drivers, s }: { drivers: Driver[]; s?: IsoSnapshot }) {
+  const { cur } = useApp()
+  const [open, setOpen] = useState<Driver['id'] | null>(null)
   const sorted = [...drivers].sort((a, b) => b.score - a.score)
   if (!sorted.length) return <p className="empty sm">No readings from this operator yet.</p>
+  const from = new Date(Date.now() - 24 * 3600e3).toISOString()
+  const to = new Date(Date.now() + 24 * 3600e3).toISOString()
   return (
     <ul className="cur-drivers">
-      {sorted.map((d) => (
-        <li key={d.id} className={`s${d.score}`}>
-          <span className="cur-d-ico" aria-hidden="true">{DRIVER_ICON[d.id]}</span>
-          <span className="cur-d-body">
-            <span className="cur-d-h">
-              <strong>{d.label}</strong>
-              <b>{d.value}</b>
-            </span>
-            <small>{d.why}</small>
-          </span>
-          <span className="cur-pips" role="img" aria-label={STRESS_WORD[d.score]}>
-            {[1, 2, 3].map((n) => (
-              <i key={n} className={d.score >= n ? 'on' : undefined} style={d.score >= n ? { background: STRESS_COLOR[d.score] } : undefined} />
-            ))}
-          </span>
-        </li>
-      ))}
+      {sorted.map((d) => {
+        const on = open === d.id
+        const trend = on && s ? driverTrend(d.id, s) : null
+        const live = trend?.series.filter((x) => x.points.length > 1) ?? []
+        const wx = on && s && d.id === 'weather' ? cur.alerts.filter((a) => a.isos.includes(s.id)) : []
+        return (
+          <li key={d.id} className={`s${d.score}${on ? ' open' : ''}`}>
+            <button className="cur-d-row" onClick={() => setOpen(on ? null : d.id)} aria-expanded={on} disabled={!s}>
+              <span className="cur-d-ico" aria-hidden="true">{DRIVER_ICON[d.id]}</span>
+              <span className="cur-d-body">
+                <span className="cur-d-h">
+                  <strong>{d.label}</strong>
+                  <b>{d.value}</b>
+                </span>
+                <small>{d.why}</small>
+              </span>
+              <span className="cur-pips" role="img" aria-label={STRESS_WORD[d.score]}>
+                {[1, 2, 3].map((n) => (
+                  <i key={n} className={d.score >= n ? 'on' : undefined} style={d.score >= n ? { background: STRESS_COLOR[d.score] } : undefined} />
+                ))}
+              </span>
+              {s && <span className="cur-d-caret" aria-hidden="true">{on ? '▴' : '▾'}</span>}
+            </button>
+            {on && (
+              <div className="cur-d-trend">
+                {d.id === 'weather' ? (
+                  wx.length ? (
+                    <ul className="cur-d-wx">
+                      {wx.slice(0, 8).map((a) => (
+                        <li key={a.id}>
+                          <b>{a.event}</b> {a.area}
+                          {a.ends ? <small> · until {new Date(a.ends).toLocaleString([], { weekday: 'short', hour: 'numeric' })}</small> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="cur-note">No warnings in the footprint now, and the National Weather Service feed carries no history.</p>
+                  )
+                ) : trend && live.length ? (
+                  <>
+                    <TimeChart series={trend.series} unit={trend.unit} fmt={trend.fmt} from={from} to={to} zero={trend.zero} height={160} label={`${d.label}, last day and next`} />
+                    <p className="cur-note">{trend.note}</p>
+                  </>
+                ) : (
+                  <p className="cur-note">No history is on file for this reading yet{d.id === 'reserves' ? ': the operator posts only the current figure' : ''}.</p>
+                )}
+              </div>
+            )}
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -221,9 +327,12 @@ export function Diagnosis({ id, drivers }: { id: IsoId; drivers: Driver[] }) {
   const showReserves = !!s.reserves && sharedBy(cur, (x) => !!x.reserves)
   const showSpread = s.prices.filter((p) => Number.isFinite(p.rt)).length >= 2
   const showConstraints = s.constraints.length > 0 && sharedBy(cur, (x) => x.constraints.length > 0)
+  const nowIso = new Date().toISOString()
+  const outNow = s.outages.filter((o) => (!o.start || o.start <= nowIso) && (!o.end || o.end >= nowIso))
+  const showOutages = outNow.length > 0 && sharedBy(cur, (x) => x.outages.length > 0)
   return (
     <div className="cur-diag">
-      <DriverList drivers={drivers} />
+      <DriverList drivers={drivers} s={s} />
       {showMix && (
         <section>
           <h3 className="reg-h3">What is running</h3>
@@ -247,7 +356,7 @@ export function Diagnosis({ id, drivers }: { id: IsoId; drivers: Driver[] }) {
       )}
       {showConstraints && (
         <section>
-          <h3 className="reg-h3">Binding limits</h3>
+          <h3 className="reg-h3">Binding limits{s.constraintSource ? ` · ${s.constraintSource}` : ''}</h3>
           <ol className="cur-constraints">
             {[...s.constraints].sort((a, b) => Math.abs(b.shadow) - Math.abs(a.shadow)).slice(0, 5).map((c, i) => (
               <li key={`${c.name}${i}`}>
@@ -262,6 +371,18 @@ export function Diagnosis({ id, drivers }: { id: IsoId; drivers: Driver[] }) {
               </li>
             ))}
           </ol>
+        </section>
+      )}
+      {showOutages && (
+        <section>
+          <h3 className="reg-h3">Transmission out now ({outNow.length})</h3>
+          <ul className="cur-mini">
+            {outNow.slice(0, 6).map((o, i) => (
+              <li key={`${o.name}${i}`}>
+                <small>{o.kind}{o.end ? ` · back ${new Date(o.end).toLocaleDateString([], { month: 'short', day: 'numeric' })}` : ''}</small> {o.name}
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       {showReserves && (
