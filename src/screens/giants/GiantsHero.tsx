@@ -32,7 +32,7 @@ export function GiantsHero() {
               {next.state === 'in' ? `${next.us ?? 0}-${next.them ?? 0} ` : next.home ? 'vs ' : '@ '}
               {next.opp.abbr}
             </b>
-            <small>{next.state === 'in' ? next.detail : `${gameDay(next.date)} ${gameTime(next.date)}${next.tv ? ' · ' + next.tv : ''}`}</small>
+            <small>{next.state === 'in' ? next.detail : `${gameDay(next.date)} ${gameTime(next.date)}`}{` · ${next.tv || 'TV TBA'}`}</small>
           </div>
         )}
         {last && (

@@ -3,6 +3,7 @@
 // so the same code runs in the browser (website), in the iOS app and in Node
 // (the GitHub Action that prebuilds sports.json). Pure functions, no DOM.
 import type { Fetcher } from './adapters'
+import { pickTv } from './tv.ts'
 
 export const TEAM = { id: '18', abbr: 'NY', slug: 'ny' }
 const ESPN = 'https://www.espn.com'
@@ -202,11 +203,8 @@ const slug = (name: string) =>
     .toLowerCase()
     .replace(/[^a-z]/g, '')
 const gameLink = (id: string) => `${ESPN}/nba/game/_/gameId/${id}`
-const tvOf = (b: any[] | undefined) => {
-  const list = (b ?? []).map((x) => ({ name: x.media?.shortName ?? x.names?.[0] ?? x.name, national: /national/i.test(x.market?.type ?? x.market ?? ''), tv: !x.type || /tv/i.test(x.type?.shortName ?? '') }))
-  const pick = list.filter((x) => x.national && x.name)
-  return [...new Set((pick.length ? pick : list.filter((x) => x.tv && x.name && !/league pass/i.test(x.name))).map((x) => x.name))].slice(0, 2).join(' · ')
-}
+/** Channel for a game; the Knicks' local games are on MSG, which ESPN often leaves out. */
+const tvOf = (b: any[] | undefined, side?: 'home' | 'away') => pickTv(b, { side, local: side ? 'MSG' : undefined, ours: /\bMSG\b/i }).join(' · ')
 
 /** YYYYMMDD in US Eastern time (the NBA's calendar day), offset by `plus` days. */
 export function etDate(plus = 0, now = Date.now()) {
@@ -232,7 +230,7 @@ export function parseSchedule(j: any): SchedGame[] {
         tipoff: e.date,
         opp: ref(them.team),
         home: us.homeAway === 'home',
-        tv: tvOf(c.broadcasts),
+        tv: tvOf(c.broadcasts, us.homeAway === 'home' ? 'home' : 'away'),
         state,
         detail: state === 'in' ? (st.shortDetail ?? st.detail ?? '') : (st.detail ?? ''),
         us: scored ? num(us.score?.value ?? us.score) : undefined,
@@ -390,6 +388,11 @@ export function parseLeaders(j: any): Sports['leaders'] {
   return out
 }
 
+const knicksSide = (comp: any): 'home' | 'away' | undefined => {
+  const k = (comp.competitors ?? []).find((x: any) => String(x.team?.id) === TEAM.id)
+  return k ? (k.homeAway === 'home' ? 'home' : 'away') : undefined
+}
+
 /** ESPN scoreboard JSON -> games. */
 export function parseScoreApi(j: any): ScoreGame[] {
   return ((j.events ?? []) as any[]).map((e) => {
@@ -412,7 +415,7 @@ export function parseScoreApi(j: any): ScoreGame[] {
       tipoff: e.date,
       state: st.state ?? 'pre',
       detail: st.shortDetail ?? st.detail ?? '',
-      tv: tvOf(comp.broadcasts),
+      tv: tvOf(comp.broadcasts, knicksSide(comp)),
       away: side('away'),
       home: side('home'),
       link: gameLink(String(e.id)),

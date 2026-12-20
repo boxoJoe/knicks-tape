@@ -103,7 +103,7 @@ function ScoreCard({ g }: { g: ScoreGame }) {
         ) : (
           <span className="sb-inn">{g.state === 'pre' ? gameTime(g.date) : g.detail}</span>
         )}
-        {g.state === 'pre' && g.tv[0] && <small>{g.tv.slice(0, 2).join(', ')}</small>}
+        {g.tv[0] && <small>{g.tv.slice(0, 2).join(', ')}</small>}
       </div>
       {(g.note || (g.state === 'post' && g.wp) || (g.state === 'in' && g.pitcher)) && (
         <p className="sb-foot">

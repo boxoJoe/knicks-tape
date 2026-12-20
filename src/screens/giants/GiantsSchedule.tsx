@@ -45,7 +45,7 @@ export function GiantsSchedule() {
           </h2>
           <p>
             {gameDay(next.date)} · {gameTime(next.date)}
-            {next.tv && ` · ${next.tv}`}
+            {` · ${next.tv || 'TV TBA'}`}
           </p>
           <div className="cd">{next.state === 'in' ? `Live · ${next.us ?? 0}-${next.them ?? 0}` : countdown(next.date).s > 0 ? countdown(next.date).label : 'Kickoff'}</div>
         </div>
@@ -106,7 +106,7 @@ function Row({ g, isNext, bye }: { g: NflGame; isNext: boolean; bye?: number }) 
             <NflCrest abbr={g.opp.abbr} id={g.opp.id} size="xs" />
             <div className="g-name">
               <span className="oname">{g.opp.short}</span>
-              <small className="g-lead">{done ? g.detail : g.state === 'in' ? 'Live' : `${gameTime(g.date)}${g.tv ? ' · ' + g.tv : ''}`}</small>
+              <small className="g-lead">{done ? g.detail : g.state === 'in' ? 'Live' : gameTime(g.date)}{g.tv ? ` · ${g.tv}` : ''}</small>
             </div>
           </div>
           <div className="g-res">

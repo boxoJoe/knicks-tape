@@ -164,7 +164,7 @@ function PreGame({ g, s }: { g: SchedGame; s: Sports }) {
                     <WL us={x.us} them={x.them} /> {x.us}-{x.them}
                   </span>
                 ) : (
-                  <small>{x.id === g.id ? 'Next' : gameTime(x.tipoff)}</small>
+                  <small>{x.id === g.id ? 'Next' : gameTime(x.tipoff)}{x.tv ? ` · ${x.tv}` : ''}</small>
                 )}
               </li>
             ))}

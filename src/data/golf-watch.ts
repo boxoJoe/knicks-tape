@@ -204,3 +204,10 @@ export function parseChannelVideos(html: string, sourceId: string, now = Date.no
 export const watchUrl = (id: string) => `https://www.youtube.com/watch?v=${id}`
 export const thumb = (id: string) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`
 export const runtime = (secs: number) => (secs >= 3600 ? `${Math.floor(secs / 3600)}h ${Math.round((secs % 3600) / 60)}m` : `${Math.round(secs / 60)} min`)
+
+/** One line for a schedule row: ESPN's listed channels, or "usually ..." from the tour's usual US coverage. */
+export function tvLine(tv: string | undefined, tour: TourId): string {
+  const p = watchPlan(tv, tour)
+  if (!p.networks.length) return ''
+  return (p.usual ? 'usually ' : '') + p.networks.join(', ')
+}

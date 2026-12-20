@@ -4,6 +4,7 @@
 import { useMemo, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { BOARD_TOURS, featured, tourById, tourEvents, type GolfEvent, type TourId } from '../../data/golf'
+import { tvLine } from '../../data/golf-watch'
 import { gameTime } from '../../lib/time'
 import { tap } from '../../lib/haptics'
 import { useApp } from '../../state'
@@ -154,6 +155,7 @@ function AlsoToday({ tour, onPick }: { tour: TourId; onPick: (e: GolfEvent) => v
         <a key={m.id} className="also-ev" href="#golf-tgl">
           <i className="tour-dot" style={{ background: tourById(m.tour).color }} />
           {tourById(m.tour).short} · {m.away.abbr} vs {m.home.abbr} {m.state === 'in' ? <b className="live-dot">Live</b> : gameTime(m.date)}
+          {tvLine(m.tv, m.tour) ? ` · ${tvLine(m.tv, m.tour)}` : ''}
         </a>
       ))}
     </div>

@@ -57,10 +57,14 @@ function Card({ g }: { g: ScoreGame }) {
         {g.state === 'in' ? (
           <>
             <span className="live-dot">{g.detail}</span>
+            {g.tv && <span>{g.tv}</span>}
             {s?.shortDownDistance && <span className={s.redZone ? 'rz' : ''}>{s.shortDownDistance}</span>}
           </>
         ) : g.state === 'post' ? (
-          <span>{g.detail}</span>
+          <>
+            <span>{g.detail}</span>
+            {g.tv && <span>{g.tv}</span>}
+          </>
         ) : (
           <>
             <span>{gameTime(g.date)}</span>
