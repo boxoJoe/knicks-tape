@@ -938,3 +938,14 @@ button.lb-row:hover { background: var(--surface2); }
 .replay-row > .video { scroll-snap-align: start; display: grid; grid-template-columns: 1fr; }
 .replay-row > .video .thumb { width: 100%; aspect-ratio: 16 / 9; height: auto; }
 .empty.sm { padding: 12px 0; }
+
+/* App switch: the chosen app's tile opens to full screen, then fades into the app */
+.app-swap { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 14px; color: #fff; pointer-events: none; animation: swapin 0.95s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+.app-swap.knicks { background: radial-gradient(circle at 50% 45%, #1d428a, #0a1630 70%); }
+.app-swap.ufc { background: radial-gradient(circle at 50% 45%, #3a0a0a, #050505 70%); }
+.app-swap.golf { background: radial-gradient(circle at 50% 45%, #148a57, #073d27 70%); }
+.app-swap > :first-child { animation: swaptile 0.95s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; border-radius: 22px; }
+.app-swap strong { font: 800 34px/1 var(--display); letter-spacing: 0.01em; animation: swapname 0.95s ease forwards; }
+@keyframes swapin { 0% { clip-path: circle(0% at calc(100% - 40px) 40px); } 35% { clip-path: circle(150% at calc(100% - 40px) 40px); opacity: 1; } 75% { opacity: 1; } 100% { clip-path: circle(150% at calc(100% - 40px) 40px); opacity: 0; } }
+@keyframes swaptile { 0% { transform: scale(0.4); } 40% { transform: scale(1.06); } 55%, 100% { transform: scale(1); } }
+@keyframes swapname { 0%, 20% { opacity: 0; transform: translateY(8px); } 45%, 100% { opacity: 1; transform: none; } }

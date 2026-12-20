@@ -344,7 +344,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
                 <BrandMark brand={b} size={44} />
                 <span>
                   <strong>{BRANDS[b].name}</strong>
-                  <small>{b === 'ufc' ? 'Fight cards, results, rankings, MMA news' : b === 'golf' ? 'Leaderboards, every tour, gear, golf Q&A' : 'Knicks news, scores, Game Day'}</small>
+                  <small>{b === 'ufc' ? 'Fight cards, results, rankings, MMA news' : b === 'golf' ? 'Leaderboards, every tour, gear, full rounds' : 'Knicks news, scores, Game Day'}</small>
                 </span>
                 {b === brand && <Icon name="check" size={20} />}
               </button>
@@ -365,14 +365,30 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
 
 export default function App() {
   const [brand, setBrand] = useState<Brand>(initialBrand)
+  const [swap, setSwap] = useState<Brand | null>(null)
   useEffect(() => rememberBrand(brand), [brand])
+  // Switching apps: the new app's tile grows to fill the screen, the app changes underneath, then it fades away.
   const switchTo = (b: Brand) => {
-    history.replaceState(null, '', `#${LAYOUT[b].home}`)
-    setBrand(b)
+    const go = () => {
+      history.replaceState(null, '', `#${LAYOUT[b].home}`)
+      setBrand(b)
+    }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return go()
+    setSwap(b)
+    setTimeout(go, 280)
+    setTimeout(() => setSwap(null), 950)
   }
   return (
-    <AppProvider key={brand} brand={brand}>
-      <Shell brand={brand} switchTo={switchTo} />
-    </AppProvider>
+    <>
+      <AppProvider key={brand} brand={brand}>
+        <Shell brand={brand} switchTo={switchTo} />
+      </AppProvider>
+      {swap && (
+        <div key={swap} className={`app-swap ${swap}`} aria-live="polite">
+          <BrandMark brand={swap} size={96} />
+          <strong>{BRANDS[swap].name}</strong>
+        </div>
+      )}
+    </>
   )
 }
