@@ -49,7 +49,7 @@ try {
     report.push(`ok   cap space    ${(cap.space / 1e6).toFixed(1)}M this season${cap.next !== undefined ? `, ${(cap.next / 1e6).toFixed(1)}M next` : ''}`)
   } else {
     const html = await get('https://overthecap.com/salary-cap-space')
-    const i = html.search(/new-york-giants/i)
+    const i = html.search(/<tr[^>]*>(?:(?!<\/tr>)[\s\S])*?new-york-giants/i)
     report.push(`FAIL cap space    table not recognised (kept last copy); page ${html.length} bytes, near the Giants row: ${i < 0 ? 'no Giants link' : JSON.stringify(html.slice(Math.max(0, i - 120), i + 420))}`)
   }
 } catch (e) {
@@ -58,7 +58,7 @@ try {
 
 // Podcasts: find each show's feed once through Apple's podcast directory, then read its newest episodes.
 const SHOWS: { id: string; term: string; name: RegExp; link: string }[] = [
-  { id: 'huddle', term: 'Giants Huddle', name: /huddle/i, link: 'https://www.giants.com/podcasts/' },
+  { id: 'huddle', term: 'Giants Huddle', name: /^giants huddle/i, link: 'https://www.giants.com/podcasts/' },
   { id: 'bbv', term: 'Big Blue View New York Giants', name: /big blue view/i, link: 'https://www.bigblueview.com/pages/podcasts' },
   { id: 'talkin', term: "Talkin' Giants", name: /talkin.? giants/i, link: 'https://www.youtube.com/@TalkinGiants' },
   { id: 'lockedon', term: 'Locked On Giants', name: /locked on giants/i, link: 'https://www.youtube.com/@LockedOnGiantsNFL' },
@@ -68,10 +68,11 @@ const pods: Podcast[] = []
 for (const sh of SHOWS) {
   const old = prev.podcasts?.find((p) => p.id === sh.id)
   try {
-    let feed = old?.feed
-    let show = old?.show
+    // A remembered feed is only reused while its name still fits the show.
+    let feed = old?.feed && sh.name.test(old.show) ? old.feed : undefined
+    let show = feed ? old?.show : undefined
     if (!feed) {
-      const r = JSON.parse(await get(`https://itunes.apple.com/search?media=podcast&entity=podcast&limit=8&term=${encodeURIComponent(sh.term)}`))
+      const r = JSON.parse(await get(`https://itunes.apple.com/search?media=podcast&entity=podcast&limit=25&term=${encodeURIComponent(sh.term)}`))
       const hit = (r.results ?? []).find((x: { collectionName?: string; feedUrl?: string }) => sh.name.test(x.collectionName ?? '') && x.feedUrl)
       feed = hit?.feedUrl
       show = hit?.collectionName
@@ -82,7 +83,7 @@ for (const sh of SHOWS) {
     pods.push({ id: sh.id, show: show ?? sh.term, link: sh.link, feed, episodes })
     report.push(`ok   podcast ${sh.id.padEnd(9)} ${episodes.length} episodes (${show})`)
   } catch (e) {
-    if (old) pods.push(old)
+    if (old && sh.name.test(old.show)) pods.push(old)
     report.push(`FAIL podcast ${sh.id.padEnd(9)} ${(e as Error).message}${old ? ' (kept last copy)' : ''}`)
   }
 }
