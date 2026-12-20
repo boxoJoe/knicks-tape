@@ -6,7 +6,7 @@ import { VideoRow } from '../../components/Social'
 import { Chips, Monogram } from '../../components/ui'
 import { SourceBar } from '../../components/SourceBar'
 import { useApp } from '../../state'
-import { FullRounds, WatchGuide, useFullRounds } from './WatchNow'
+import { FullRounds, WatchGuide } from './WatchNow'
 
 type Group = 'all' | 'full' | 'tours' | 'creators' | 'events' | 'gear'
 const TOURS = /^yt-(pgatour|dpwt|kft|lpga|liv|tgl|wtgl|golfchannel|ryder|masters|pgachamp|usga|olympicgolf|nly|friedegg|golfdigest)$/
@@ -16,12 +16,10 @@ const EVENT = /break \d+|scramble|creator|classic|invitational|championship|tour
 
 export function GolfWatch() {
   const { feed, sources } = useApp()
-  const [group, setGroup] = useState<Group>('all')
-  const full = useFullRounds()
+  const [group, setGroup] = useState<Group>('full')
   const [ch, setCh] = useState('all')
   const inGroup = (id: string, title: string) =>
     group === 'all' ||
-    (group === 'full' && full.some((v) => v.sourceId === id && v.title === title)) ||
     (group === 'tours' && TOURS.test(id)) ||
     (group === 'creators' && CREATORS.test(id)) ||
     (group === 'events' && CREATORS.test(id) && EVENT.test(title)) ||
@@ -39,7 +37,7 @@ export function GolfWatch() {
         value={group}
         options={[
           { id: 'all', label: 'All' },
-          { id: 'full', label: 'Full rounds' },
+          { id: 'full', label: 'Full events' },
           { id: 'tours', label: 'Tours & TV' },
           { id: 'creators', label: 'Creators' },
           { id: 'events', label: 'Creator events' },

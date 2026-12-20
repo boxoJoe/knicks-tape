@@ -1,6 +1,6 @@
 // Where to watch golf: the TV networks and apps for each event, full-round
-// replays from the tours' YouTube playlists, and full-round videos in the feed.
-import type { GolfEvent, Replay, TourId } from './golf'
+// the newest full events from the tours' and creators' YouTube channels.
+import type { FullEvent, GolfEvent, TourId } from './golf'
 
 /** "Golf Chnl, CBS" from ESPN's scoreboard, by event id. The calendar leaves it out. */
 export function scoreboardTv(raw: string): Record<string, string> {
@@ -95,45 +95,71 @@ export const eventTv = (e: Pick<GolfEvent, 'tv' | 'tour'>) => watchPlan(e.tv, e.
 const FULL = /full (round|broadcast|match|replay|coverage|stream|event|episode)|live coverage|round \d broadcast|final round broadcast|\bbroadcast\b|every (single )?shot|condensed|\b18 holes\b|\bvs\.?\b|\b[12]v[12]\b|\bmatch\b|livestream/i
 export const isFullRound = (title: string) => FULL.test(title) && !/highlights?\b|#shorts|\bshorts?\b|top \d+|best shots|recap/i.test(title)
 
-// ---------- build time: playlists from the channels' YouTube pages ----------
-/** Channels whose playlists hold full rounds, broadcasts and matches. */
-export const REPLAY_CHANNELS: { handle: string; sourceId: string }[] = [
+// ---------- build time: the newest full-length uploads and streams ----------
+/** Channels whose uploads and past live streams hold full rounds, matches and events. */
+export const FULL_CHANNELS: { handle: string; sourceId: string }[] = [
   { handle: 'PGATOUR', sourceId: 'yt-pgatour' },
+  { handle: 'GolfChannel', sourceId: 'yt-golfchannel' },
+  { handle: 'TGL', sourceId: 'yt-tgl' },
+  { handle: 'WTGL', sourceId: 'yt-wtgl' },
+  { handle: 'LIVGolf', sourceId: 'yt-liv' },
+  { handle: 'LPGA', sourceId: 'yt-lpga' },
+  { handle: 'dpworldtour', sourceId: 'yt-dpwt' },
+  { handle: 'KornFerryTour', sourceId: 'yt-kft' },
   { handle: 'PGAChampionship', sourceId: 'yt-pgachamp' },
   { handle: 'TheMasters', sourceId: 'yt-masters' },
   { handle: 'USGA', sourceId: 'yt-usga' },
   { handle: 'RyderCup', sourceId: 'yt-ryder' },
-  { handle: 'LPGA', sourceId: 'yt-lpga' },
-  { handle: 'dpworldtour', sourceId: 'yt-dpwt' },
-  { handle: 'LIVGolf', sourceId: 'yt-liv' },
-  { handle: 'KornFerryTour', sourceId: 'yt-kft' },
-  { handle: 'TGL', sourceId: 'yt-tgl' },
-  { handle: 'WTGL', sourceId: 'yt-wtgl' },
-  { handle: 'GolfChannel', sourceId: 'yt-golfchannel' },
   { handle: 'GoodGood', sourceId: 'yt-goodgood' },
   { handle: 'BobDoesSports', sourceId: 'yt-bob' },
+  { handle: 'brysondechambeau', sourceId: 'yt-bryson' },
+  { handle: 'GrantHorvatGolf', sourceId: 'yt-grant' },
+  { handle: 'TAYLORMADEGOLF', sourceId: 'yt-taylormade' },
 ]
-/** Playlist titles worth showing: full rounds, broadcasts, condensed rounds, matches. */
-export const REPLAY_LIST = /full (round|broadcast|match)|broadcasts|condensed|live coverage|every shot|greatest rounds|matches|match no\.|match series|final rounds?\b/i
 
-/** Old seasons' playlists ("2023 Condensed Rounds") give way to this year's and last year's. */
-export const recentList = (title: string, year: number) => !(title.match(/\b(19|20)\d\d\b/g) ?? []).length || (title.match(/\b(19|20)\d\d\b/g) ?? []).some((y) => +y >= year - 1)
-/** Within a playlist: the rounds and matches, not press conferences, shorts or highlight cuts. */
-export const replayVideo = (title: string) => !/press conference|presser|interview|post-?match|#|\bshorts?\b|highlights?\b|trailer|preview/i.test(title)
+/** Event coverage: rounds, matches, broadcasts, extended highlights, made-for-TV games. */
+const EVENTISH = /\bround\b|\bmatch\b|\bvs\.?\b|broadcast|coverage|extended|condensed|every shot|final day|\bday \d\b|replay|full\b|games\b|challenge|showdown|skins|shootout|shoot-out|scramble|cup\b|championship|classic|invitational|open\b|major\b|playoff/i
+/** Talk, studio and feature content, even when it is long. */
+const NOT_EVENT = /press conference|presser|preview|podcast|interview|takeaways|reaction|superlatives|\bshow\b|special|documentary|episode|\bep\.|on the bag|the turn\b|explained|recap|moments|best (golf )?shots of|state of|hanging out|q&a|\bshorts?\b|selection|tee sheet|on the range|locker room|wrap[- ]up|official film|\bmost \w+ .*shots|what's next/i
+/** A full event worth replaying: long enough to be more than a highlight cut, and about the golf itself. */
+export const isFullEvent = (title: string, secs: number) =>
+  !NOT_EVENT.test(title) && EVENTISH.test(title) && (/highlights?\b/i.test(title) && !/extended/i.test(title) ? secs >= 40 * 60 : secs >= 12 * 60)
 
+/** Archive uploads ("1992 PGA Championship", "2025 Ryder Cup", April's Masters) give way to events that just happened. */
+export function isRecentEvent(title: string, events: Pick<GolfEvent, 'name' | 'start' | 'end'>[], now = Date.now()): boolean {
+  const years = (title.match(/\b(19|20)\d\d\b/g) ?? []).map(Number)
+  const y = new Date(now).getUTCFullYear()
+  if (years.length && Math.max(...years) < y) return false
+  const t = title.toLowerCase()
+  const core = (n: string) => n.toLowerCase().replace(/ (presented|pres\.|driven|in honou?r) .*$/, '').replace(/^(the|\d{4}) /, '').trim()
+  const named = events.filter((e) => new Date(e.start).getTime() <= now && core(e.name).length > 6 && t.includes(core(e.name)))
+  if (!named.length) return true
+  return named.some((e) => now - new Date(e.end).getTime() < 45 * 864e5)
+}
+
+const toSecs = (t: string) => t.split(':').reduce((n, x) => n * 60 + Number(x), 0)
+const UNIT: Record<string, number> = { s: 1, sec: 1, second: 1, m: 60, min: 60, minute: 60, h: 3600, hour: 3600, d: 86400, day: 86400, w: 604800, wk: 604800, week: 604800, mo: 2592000, month: 2592000, y: 31536000, yr: 31536000, year: 31536000 }
+/** "3d ago", "Streamed 2 weeks ago" → an ISO time, counted back from now. */
+export function agoToIso(text: string, now = Date.now()): string | null {
+  const m = text.match(/(\d+)\s*([a-z]+?)s?\s+ago/i)
+  const unit = m && UNIT[m[2].toLowerCase()]
+  return m && unit ? new Date(now - Number(m[1]) * unit * 1000).toISOString() : null
+}
 const unesc = (t: string) => t.replace(/\\u0026/g, '&').replace(/\\"/g, '"').replace(/\\u0027/g, "'")
-/** Each lockup on a YouTube page: its content id (playlist or video) and title. */
-export function parseLockups(html: string): { id: string; title: string }[] {
-  const out: { id: string; title: string }[] = []
-  const seen = new Set<string>()
-  for (const b of html.split('"lockupViewModel":').slice(1)) {
-    const id = b.match(/"contentId":"([\w-]+)"/)?.[1]
+/** Videos on a channel's /videos or /streams page: id, title, running time and age. */
+export function parseChannelVideos(html: string, sourceId: string, now = Date.now()): FullEvent[] {
+  const out: FullEvent[] = []
+  for (const raw of html.split('"lockupViewModel":').slice(1)) {
+    const b = raw.slice(0, 12000)
+    const id = b.match(/"contentId":"([\w-]{11})"/)?.[1]
     const title = b.match(/"lockupMetadataViewModel":\{"title":\{"content":"((?:[^"\\]|\\.)*)"/)?.[1]
-    if (!id || !title || seen.has(id)) continue
-    seen.add(id)
-    out.push({ id, title: unesc(title) })
+    const len = b.match(/"text":"(\d+(?::\d\d){1,2})"/)?.[1]
+    const age = b.match(/"content":"((?:Streamed )?\d+\s*[a-z]+ ago)"/i)?.[1]
+    const publishedAt = age && agoToIso(age, now)
+    if (id && title && len && publishedAt) out.push({ id, title: unesc(title), sourceId, secs: toSecs(len), publishedAt })
   }
   return out
 }
-export const replayUrl = (r: Replay, videoId?: string) => (videoId ? `https://www.youtube.com/watch?v=${videoId}&list=${r.list}` : `https://www.youtube.com/playlist?list=${r.list}`)
-export const thumb = (videoId: string) => `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`
+export const watchUrl = (id: string) => `https://www.youtube.com/watch?v=${id}`
+export const thumb = (id: string) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`
+export const runtime = (secs: number) => (secs >= 3600 ? `${Math.floor(secs / 3600)}h ${Math.round((secs % 3600) / 60)}m` : `${Math.round(secs / 60)} min`)
