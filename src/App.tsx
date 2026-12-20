@@ -41,6 +41,7 @@ import { GiantsStandings } from './screens/giants/GiantsStandings'
 import { GiantsScores } from './screens/giants/GiantsScores'
 import { GiantsRoster } from './screens/giants/GiantsRoster'
 import { GiantsStats } from './screens/giants/GiantsStats'
+import { GiantsOffice } from './screens/giants/GiantsOffice'
 import { PinstripeMark } from './components/Pinstripe'
 import { Ballpark } from './screens/nyy/Ballpark'
 import { NyySchedule } from './screens/nyy/NyySchedule'
@@ -62,7 +63,7 @@ type Route =
   | 'today' | 'scores' | 'watch' | 'beat' | 'schedule' | 'league' | 'game' | 'team' | 'rumors' | 'saved' | 'sources'
   | 'ufc' | 'ufc-fight' | 'ufc-events' | 'ufc-beat' | 'ufc-watch' | 'ufc-rankings' | 'ufc-fighters' | 'ufc-picks' | 'ufc-rumors' | 'ufc-saved' | 'ufc-sources'
   | 'golf' | 'golf-board' | 'golf-schedule' | 'golf-standings' | 'golf-tgl' | 'golf-gear' | 'golf-watch' | 'golf-beat' | 'golf-mine' | 'golf-saved' | 'golf-sources'
-  | 'nyg' | 'nyg-game' | 'nyg-scores' | 'nyg-standings' | 'nyg-schedule' | 'nyg-watch' | 'nyg-roster' | 'nyg-stats' | 'nyg-rumors' | 'nyg-saved' | 'nyg-sources'
+  | 'nyg' | 'nyg-game' | 'nyg-scores' | 'nyg-standings' | 'nyg-schedule' | 'nyg-watch' | 'nyg-roster' | 'nyg-stats' | 'nyg-office' | 'nyg-rumors' | 'nyg-saved' | 'nyg-sources'
   | 'reg' | 'reg-wire' | 'reg-congress' | 'reg-hearings' | 'reg-elections' | 'reg-world' | 'reg-signals' | 'reg-beat' | 'reg-saved' | 'reg-sources'
   | 'nyy' | 'nyy-game' | 'nyy-scores' | 'nyy-schedule' | 'nyy-standings' | 'nyy-stats' | 'nyy-stove' | 'nyy-beat' | 'nyy-watch' | 'nyy-saved' | 'nyy-sources'
 type NavItem = { id: Route; label: string; icon: string; title: string }
@@ -115,6 +116,7 @@ const GIANTS_NAV: NavItem[] = [
   { id: 'nyg-watch', label: 'Watch', icon: 'media', title: 'Watch' },
   { id: 'nyg-roster', label: 'Depth chart', icon: 'team', title: 'Depth chart & injuries' },
   { id: 'nyg-stats', label: 'Stats', icon: 'spark', title: 'Giants stats' },
+  { id: 'nyg-office', label: 'Front office', icon: 'star', title: 'Cap, free agents & draft' },
   { id: 'nyg-rumors', label: 'Rumors', icon: 'rumor', title: 'Moves & rumors' },
   { id: 'nyg-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
   { id: 'nyg-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
@@ -353,6 +355,8 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         return <GiantsRoster />
       case 'nyg-stats':
         return <GiantsStats />
+      case 'nyg-office':
+        return <GiantsOffice />
       case 'nyg-rumors':
         return <Rumors open={open} activeId={story?.id} />
       case 'nyg-saved':

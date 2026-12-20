@@ -88,6 +88,37 @@ export interface RosterPlayer {
   exp?: number
   headshot?: string
   status?: string // injury status, if any
+  salary?: number // this season's salary (ESPN), not the cap hit
+  through?: number // last season under contract
+}
+export interface Move {
+  date: string
+  text: string
+}
+export interface DraftPick {
+  round: number
+  pick: number // within the round
+  overall: number
+  note?: string // "from DAL" …
+}
+export interface CapSpace {
+  space: number // this season, dollars (negative = over)
+  next?: number // next season
+  at: string
+}
+export interface Episode {
+  title: string
+  date: string
+  audio: string
+  mins?: number
+  link?: string
+}
+export interface Podcast {
+  id: string
+  show: string
+  link?: string
+  feed?: string
+  episodes: Episode[]
 }
 export interface Leader {
   id: string
@@ -209,6 +240,11 @@ export interface Giants {
   league: LeagueTeam[]
   leagueAt?: string
   games: Record<string, GameDetail>
+  moves?: Move[]
+  picks?: DraftPick[] // the Giants' picks in the next draft, once ESPN lists the order
+  draftYear?: number
+  cap?: CapSpace
+  podcasts?: Podcast[]
 }
 
 export const EMPTY_GIANTS: Giants = { updatedAt: '', season: 0, schedule: [], standings: [], week: null, depth: [], roster: [], injuries: [], leaders: [], league: [], games: {} }
@@ -396,6 +432,8 @@ export function parseRoster(j: any): { roster: RosterPlayer[]; coach?: string } 
         exp: a.experience?.years,
         headshot: a.headshot?.href,
         status: a.injuries?.[0]?.status,
+        salary: a.contract?.salary || undefined,
+        through: a.contract?.signedThrough || undefined,
       })
     }
   }
@@ -572,6 +610,54 @@ export function parseGame(j: any): GameDetail {
   }
 }
 
+export function parseMoves(j: any): Move[] {
+  return (j?.transactions ?? []).map((t: any) => ({ date: t.date, text: t.description ?? '' })).filter((m: Move) => m.text)
+}
+
+export function parseDraft(j: any): { year: number; picks: DraftPick[] } {
+  const picks: DraftPick[] = (j?.picks ?? [])
+    .filter((p: any) => String(p.teamId ?? p.team?.id ?? '') === NYG.id)
+    .map((p: any) => ({ round: num(p.round), pick: num(p.pick), overall: num(p.overall), note: p.tradeNote || (p.traded ? 'via trade' : undefined) }))
+    .filter((p: DraftPick) => p.overall > 0)
+  return { year: num(j?.year), picks }
+}
+
+/** Over The Cap's cap-space table: the Giants' row in this season's table and next season's. */
+export function parseCapSpace(html: string): CapSpace | null {
+  const money = (m: string) => {
+    const n = Number(m.replace(/[^0-9.]/g, ''))
+    return m.includes('-') || m.includes('(') ? -n : n
+  }
+  const hits = [...html.matchAll(/new-york-giants"[^>]*>[^<]*<\/a>\s*<\/td>\s*<td[^>]*>\s*(?:<[^>]+>\s*)*([-(]?\$[\d,]+\)?)/g)].map((m) => money(m[1]))
+  const ok = hits.filter((n) => Number.isFinite(n) && Math.abs(n) < 200e6)
+  return ok.length ? { space: ok[0], next: ok[1], at: new Date().toISOString() } : null
+}
+
+const xmlText = (s: string) =>
+  s
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&')
+    .replace(/&#39;|&apos;|&#8217;/g, "'")
+    .replace(/&quot;/g, '"')
+    .trim()
+/** A podcast RSS feed -> its newest episodes with a playable audio address. */
+export function parsePodcast(xml: string, max = 5): Episode[] {
+  const tagOf = (it: string, n: string) => xmlText(it.match(new RegExp('<' + n + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + n + '>', 'i'))?.[1] ?? '')
+  const out: Episode[] = []
+  for (const it of xml.match(/<item[\s>][\s\S]*?<\/item>/gi) ?? []) {
+    const audio = it.match(/<enclosure[^>]*\surl="([^"]+)"/i)?.[1]?.replace(/&amp;/g, '&')
+    const title = tagOf(it, 'title')
+    if (!audio || !title) continue
+    const dur = tagOf(it, 'itunes:duration')
+    const parts = dur.split(':').map(Number)
+    const secs = parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts.length === 2 ? parts[0] * 60 + parts[1] : Number(dur) || 0
+    const d = new Date(tagOf(it, 'pubDate'))
+    out.push({ title, date: Number.isNaN(d.getTime()) ? '' : d.toISOString(), audio, mins: secs ? Math.round(secs / 60) : undefined, link: tagOf(it, 'link') || undefined })
+    if (out.length >= max) break
+  }
+  return out
+}
+
 // ---------- fetching ----------
 const json = async (get: Fetcher, url: string) => JSON.parse(await get(url))
 export const fetchGame = async (get: Fetcher, id: string) => parseGame(await json(get, `${API}/summary?event=${id}`))
@@ -637,6 +723,13 @@ export async function fetchGiants(get: Fetcher, prev: Giants, log: (s: string) =
     ])
     out.roster = roster.roster
     out.coach = roster.coach
+    const [moves, draft] = await Promise.all([
+      soft('transactions', json(get, `${API}/transactions?team=${NYG.id}&limit=60`).then(parseMoves), prev.moves ?? []),
+      soft('draft', json(get, `${API}/draft`).then(parseDraft), { year: prev.draftYear ?? 0, picks: prev.picks ?? [] }),
+    ])
+    out.moves = moves.length ? moves.slice(0, 60) : prev.moves
+    out.draftYear = draft.year || prev.draftYear
+    out.picks = draft.picks
     out.depth = depth
     out.leaders = stats
     // All 32 teams' season stats, for league ranks on the tale of the tape. Every 6 hours is plenty.

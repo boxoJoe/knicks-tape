@@ -239,6 +239,13 @@ export function parseEspnNews(src: Source, raw: string): Story[] {
 export async function fetchSource(src: Source, get: Fetcher): Promise<Story[]> {
   if (!src.feed || src.feed.type === 'youtube') return []
   const raw = await get(src.feed.url)
-  if (src.feed.type === 'espn') return parseEspnNews(src, raw)
-  return src.feed.type === 'reddit' ? parseReddit(src, raw) : parseRss(src, raw)
+  const list = src.feed.type === 'espn' ? parseEspnNews(src, raw) : src.feed.type === 'reddit' ? parseReddit(src, raw) : parseRss(src, raw)
+  // Royal Blue: no sportsbook promos, betting guides, "watch for free" or shopping posts.
+  if (src.topic !== 'giants') return list
+  return list
+    .map((s) => ({ ...s, title: s.title.replace(/ - (The Athletic|The New York Times)$/, '') }))
+    .filter((s) => !PROMO.test(s.title) && !JUNK.test(s.title) && !/online store|fanatics|pro shop/i.test(s.outlet ?? ''))
 }
+// Index pages, player bio pages and store listings that Google News files as "articles".
+const JUNK = /Bio, News, Stats|\bArchives\b|^Audio\b|^New York Giants$|^Giants$|Game Discussion|Playoff Simulator/i
+const PROMO = /bonus (code|bets?)|promo(tion)? code|\bpromos?\b|bet365|draftkings|fanduel|betmgm|caesars|sportsbook|fanatics sportsbook|kalshi|underdog|prizepicks|\bodds\b|betting|bettors?|best bets|prop bets?|player props|parlay|\bats\b picks|against the spread|point spread|moneyline|over\/under|\bdfs\b|fantasy (football|tips|rankings|start|sit)|start 'em|sit 'em|where to watch|how to watch|live ?stream|watch .* (for )?free|free live|tv channel|what channel|tickets?\b|how to buy|buy now|\bshop\b|gift guide|on sale|\bdeals?\b/i
