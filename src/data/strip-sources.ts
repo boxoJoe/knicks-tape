@@ -4,11 +4,12 @@ import type { Account, Source } from './types'
 // retirements, anniversaries, cartoonists in the news). Same shape as the
 // other apps' registries. The strips themselves live in ./strip-catalog.ts.
 const S = 'strip' as const
+// The Daily Cartoonist's own feed answers 404 to GitHub's servers (2026-12-20), so it's read through Bing.
 const gnews = (q: string) => `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`
 const bing = (q: string) => `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&qft=sortbydate%3d%221%22&format=rss`
 
 export const STRIP_SOURCES: Source[] = [
-  { id: 's-dailycartoonist', name: 'The Daily Cartoonist', short: 'DC', kind: 'blog', access: 'free', url: 'https://www.dailycartoonist.com', feed: { type: 'rss', url: 'https://www.dailycartoonist.com/feed/' }, topic: S, color: '#e2231a' },
+  { id: 's-dailycartoonist', name: 'The Daily Cartoonist', short: 'DC', kind: 'blog', access: 'free', url: 'https://www.dailycartoonist.com', agg: 'bing', feed: { type: 'rss', url: bing('site:dailycartoonist.com') }, topic: S, color: '#e2231a' },
   { id: 's-tcj', name: 'The Comics Journal', short: 'TCJ', kind: 'news', access: 'free', url: 'https://www.tcj.com', feed: { type: 'rss', url: 'https://www.tcj.com/feed/' }, topic: S, color: '#222222' },
   { id: 's-gocomics-blog', name: 'Bing News: GoComics', short: 'GC', kind: 'news', access: 'free', agg: 'bing', url: 'https://www.gocomics.com/news', feed: { type: 'rss', url: bing('GoComics comic strip') }, topic: S, color: '#f6c500' },
   { id: 's-bing', name: 'Bing News: comic strips', short: 'B', kind: 'news', access: 'free', agg: 'bing', url: 'https://www.bing.com/news', feed: { type: 'rss', url: bing('"comic strip" OR cartoonist OR "Calvin and Hobbes" OR Peanuts Snoopy') }, topic: S, color: '#1f5fbf' },
