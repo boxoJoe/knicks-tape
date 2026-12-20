@@ -1,0 +1,24 @@
+# GitHub switches off scheduled workflows after 60 days without repository
+# activity. This re-enables every workflow in the repo once a week (itself
+# included), so the sites keep refreshing with nobody touching the project.
+name: Keep schedules alive
+
+on:
+  schedule:
+    - cron: '17 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Re-enable all workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in $(gh api "repos/${{ github.repository }}/actions/workflows" --jq '.workflows[].id'); do
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$id/enable" && echo "enabled $id"
+          done
