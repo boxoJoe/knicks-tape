@@ -165,6 +165,9 @@ export function useRegisterPosts() {
   return useMemo(() => feed.posts.filter((p) => !offbeat(p.text)), [feed.posts])
 }
 
+/** Congress.gov's feed of bill numbers belongs on the Congress tab, not among the headlines. */
+export const notCongressGov = (s: Story) => s.sourceId !== 'r-congress-floor' && !/\/\/(www\.)?congress\.gov\//.test(s.url) && !/congress\.gov/i.test(outletOf(s))
+
 /** When a story reached the app: the build's first sighting, or its own timestamp. */
 export const arrivedAt = (s: Story) => s.seenAt ?? s.publishedAt
 

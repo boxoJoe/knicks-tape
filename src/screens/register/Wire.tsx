@@ -5,35 +5,35 @@ import { Chips, Monogram } from '../../components/ui'
 import { PostRow } from '../../components/Social'
 import { sourceById } from '../../data/sources'
 import type { Post, Story } from '../../data/types'
-import { fmtTime, outletOf, useRegisterFeed, useRegisterPosts } from './parts'
+import { fmtTime, notCongressGov, outletOf, useRegisterFeed, useRegisterPosts } from './parts'
 
 type Item = { t: string; story?: Story; post?: Post }
 type F = 'all' | 'breaking' | 'stories' | 'posts' | 'official'
 
-export function Wire({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
+/** Everything as it lands: stories and newsroom posts, newest first. */
+export function useWire(f: F = 'all', limit = 250) {
   const stories = useRegisterFeed()
   const posts = useRegisterPosts()
-  const [f, setF] = useState<F>('all')
-  const items = useMemo(() => {
+  return useMemo(() => {
     const cutoff = Date.now() - 36 * 3600e3
     const breaking = /\bbreaking\b|just in|developing|live updates/i
     let list: Item[] = [
       // Congress.gov's feed is on the Congress tab; it crowds the wire.
-      ...stories.filter((s) => s.sourceId !== 'r-congress-floor' && !/\/\/(www\.)?congress\.gov\//.test(s.url) && !/congress\.gov/i.test(outletOf(s))).map((s) => ({ t: s.publishedAt, story: s })),
+      ...stories.filter(notCongressGov).map((s) => ({ t: s.publishedAt, story: s })),
       ...posts.map((p) => ({ t: p.createdAt, post: p })),
     ].filter((i) => new Date(i.t).getTime() > cutoff && new Date(i.t).getTime() < Date.now() + 5 * 60e3)
     if (f === 'breaking') list = list.filter((i) => (i.story ? i.story.tags.includes('breaking') : breaking.test(i.post!.text)))
     if (f === 'stories') list = list.filter((i) => i.story && sourceById(i.story.sourceId).kind !== 'gov')
     if (f === 'posts') list = list.filter((i) => i.post)
     if (f === 'official') list = list.filter((i) => i.story && sourceById(i.story.sourceId).kind === 'gov')
-    return list.sort((a, b) => b.t.localeCompare(a.t)).slice(0, 250)
-  }, [stories, posts, f])
+    return list.sort((a, b) => b.t.localeCompare(a.t)).slice(0, limit)
+  }, [stories, posts, f, limit])
+}
 
+/** The wire's rows: an hour heading, then time, outlet and headline (or the post). */
+export function WireList({ items, open, activeId }: { items: Item[]; open: (s: Story) => void; activeId?: string }) {
   let lastHour = ''
   return (
-    <div className="screen reg-wire">
-      <p className="reg-sub">Everything as it lands, newest first. Refreshes every 5 minutes; pull down to check now.</p>
-      <Chips value={f} onChange={setF} options={[{ id: 'all', label: 'Everything' }, { id: 'breaking', label: 'Breaking' }, { id: 'stories', label: 'Stories' }, { id: 'posts', label: 'Bluesky' }, { id: 'official', label: 'Official' }]} />
       <ol className="wire">
         {items.map((i) => {
           const d = new Date(i.t)
@@ -64,6 +64,17 @@ export function Wire({ open, activeId }: { open: (s: Story) => void; activeId?: 
           )
         })}
       </ol>
+  )
+}
+
+export function Wire({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
+  const [f, setF] = useState<F>('all')
+  const items = useWire(f)
+  return (
+    <div className="screen reg-wire">
+      <p className="reg-sub">Everything as it lands, newest first. Refreshes every 5 minutes; pull down to check now.</p>
+      <Chips value={f} onChange={setF} options={[{ id: 'all', label: 'Everything' }, { id: 'breaking', label: 'Breaking' }, { id: 'stories', label: 'Stories' }, { id: 'posts', label: 'Bluesky' }, { id: 'official', label: 'Official' }]} />
+      <WireList items={items} open={open} activeId={activeId} />
       {!items.length && <p className="empty">Nothing on the wire yet.</p>}
     </div>
   )
