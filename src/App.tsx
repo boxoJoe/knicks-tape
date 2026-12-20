@@ -62,7 +62,7 @@ type Route =
   | 'today' | 'scores' | 'watch' | 'beat' | 'schedule' | 'league' | 'game' | 'team' | 'rumors' | 'saved' | 'sources'
   | 'ufc' | 'ufc-fight' | 'ufc-events' | 'ufc-beat' | 'ufc-watch' | 'ufc-rankings' | 'ufc-fighters' | 'ufc-picks' | 'ufc-rumors' | 'ufc-saved' | 'ufc-sources'
   | 'golf' | 'golf-board' | 'golf-schedule' | 'golf-standings' | 'golf-tgl' | 'golf-gear' | 'golf-watch' | 'golf-beat' | 'golf-mine' | 'golf-saved' | 'golf-sources'
-  | 'nyg' | 'nyg-game' | 'nyg-scores' | 'nyg-beat' | 'nyg-standings' | 'nyg-schedule' | 'nyg-watch' | 'nyg-roster' | 'nyg-stats' | 'nyg-rumors' | 'nyg-saved' | 'nyg-sources'
+  | 'nyg' | 'nyg-game' | 'nyg-scores' | 'nyg-standings' | 'nyg-schedule' | 'nyg-watch' | 'nyg-roster' | 'nyg-stats' | 'nyg-rumors' | 'nyg-saved' | 'nyg-sources'
   | 'reg' | 'reg-wire' | 'reg-congress' | 'reg-hearings' | 'reg-elections' | 'reg-world' | 'reg-signals' | 'reg-beat' | 'reg-saved' | 'reg-sources'
   | 'nyy' | 'nyy-game' | 'nyy-scores' | 'nyy-schedule' | 'nyy-standings' | 'nyy-stats' | 'nyy-stove' | 'nyy-beat' | 'nyy-watch' | 'nyy-saved' | 'nyy-sources'
 type NavItem = { id: Route; label: string; icon: string; title: string }
@@ -110,7 +110,6 @@ const GIANTS_NAV: NavItem[] = [
   { id: 'nyg', label: 'Today', icon: 'today', title: 'Today' },
   { id: 'nyg-game', label: 'Game Day', icon: 'football', title: 'Game Day' },
   { id: 'nyg-scores', label: 'Scores', icon: 'grid', title: 'NFL scores' },
-  { id: 'nyg-beat', label: 'The beat', icon: 'chat', title: 'The beat' },
   { id: 'nyg-standings', label: 'Standings', icon: 'trophy', title: 'Standings & playoff picture' },
   { id: 'nyg-schedule', label: 'Schedule', icon: 'schedule', title: 'Schedule' },
   { id: 'nyg-watch', label: 'Watch', icon: 'media', title: 'Watch' },
@@ -152,7 +151,7 @@ const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; ho
   nyy: { nav: NYY_NAV, tabs: ['nyy', 'nyy-game', 'nyy-schedule', 'nyy-stats', 'nyy-stove'], reader: ['nyy', 'nyy-beat', 'nyy-saved', 'nyy-stove'], home: 'nyy' },
   register: { nav: REGISTER_NAV, tabs: ['reg', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals'], reader: ['reg', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections', 'reg-beat', 'reg-saved'], home: 'reg' },
   golf: { nav: GOLF_NAV, tabs: ['golf', 'golf-board', 'golf-gear', 'golf-watch', 'golf-standings'], reader: ['golf', 'golf-beat', 'golf-saved', 'golf-gear'], home: 'golf' },
-  giants: { nav: GIANTS_NAV, tabs: ['nyg', 'nyg-game', 'nyg-scores', 'nyg-beat', 'nyg-standings'], reader: ['nyg', 'nyg-beat', 'nyg-saved', 'nyg-rumors'], home: 'nyg' },
+  giants: { nav: GIANTS_NAV, tabs: ['nyg', 'nyg-game', 'nyg-scores', 'nyg-standings', 'nyg-schedule'], reader: ['nyg', 'nyg-saved', 'nyg-rumors'], home: 'nyg' },
 }
 
 // Order of the apps in the logo switcher (Joe, 2026-12-20).
@@ -344,8 +343,6 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         return <GiantsGameDay tabletop={tabletop} setTabletop={setTabletop} />
       case 'nyg-scores':
         return <GiantsScores />
-      case 'nyg-beat':
-        return <Beat open={open} activeId={story?.id} />
       case 'nyg-standings':
         return <GiantsStandings />
       case 'nyg-schedule':

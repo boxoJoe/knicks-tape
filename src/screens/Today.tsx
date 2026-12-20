@@ -12,6 +12,7 @@ import { useApp } from '../state'
 import { UfcHero } from './ufc/UfcHero'
 import { GolfHero } from './golf/GolfHero'
 import { GiantsHero } from './giants/GiantsHero'
+import { GiantsRail } from './giants/GiantsRail'
 import { NyyHero } from './nyy/NyyHero'
 import { FullRounds, WatchGuide } from './golf/WatchNow'
 
@@ -176,10 +177,14 @@ export function Rail() {
   const hl = useHighlights()
   return (
     <div className="rail">
+      {app.brand === 'giants' ? (
+        <GiantsRail />
+      ) : (
       <section className="module">
-        <h2 className="h2">The beat</h2>
-        {app.feed.posts.length ? <div className="posts">{app.feed.posts.slice(0, 12).map((p) => <PostRow key={p.id} p={p} />)}</div> : <p className="empty sm">Bluesky posts load in the app.</p>}
-      </section>
+          <h2 className="h2">The beat</h2>
+          {app.feed.posts.length ? <div className="posts">{app.feed.posts.slice(0, 12).map((p) => <PostRow key={p.id} p={p} />)}</div> : <p className="empty sm">Bluesky posts load in the app.</p>}
+        </section>
+      )}
       {app.brand === 'golf' && (
         <section className="module">
           <h2 className="h2">Watch</h2>
