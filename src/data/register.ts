@@ -790,17 +790,33 @@ export function parseIcs(ics: string, want: RegExp, now = Date.now()): EconEvent
 }
 /** Federal Reserve calendar JSON: FOMC meetings and the chair's press conferences. */
 export function parseFedCalendar(raw: string, now = Date.now()): EconEvent[] {
-  const j = JSON.parse(raw.replace(/^\uFEFF/, '')) as { events?: { title?: string; month?: string; days?: string; time?: string; type?: string }[] }
+  const j = JSON.parse(raw.replace(/^\uFEFF/, '')) as { events?: Record<string, unknown>[] }
   const out: EconEvent[] = []
   for (const e of j.events ?? []) {
-    if (!e.title || !e.month || !/FOMC/i.test(`${e.title} ${e.type ?? ''}`) || /minutes/i.test(e.title)) continue
-    const day = (e.days ?? '').match(/\d{1,2}/g)?.at(-1)
-    if (!day) continue
-    const date = new Date(`${e.month}-${day.padStart(2, '0')}T14:00:00-05:00`)
-    if (!Number.isNaN(date.getTime()) && date.getTime() > now - 6 * 3600e3) out.push({ date: date.toISOString(), label: /press/i.test(e.title) ? 'Fed rate decision and press conference' : 'Fed rate decision (FOMC)' })
+    const str = (k: string) => (typeof e[k] === 'string' || typeof e[k] === 'number' ? String(e[k]) : '')
+    const all = Object.values(e).filter((v) => typeof v === 'string').join(' ')
+    if (!/FOMC|Federal Open Market Committee/i.test(all) || /minutes|discount rate/i.test(str('title'))) continue
+    // month as "2027-01", or a full date in any field
+    const full = all.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/)
+    const month = str('month').match(/^(20\d{2})-(\d{1,2})$/) ?? all.match(/\b(20\d{2})-(\d{2})\b/)
+    const day = str('days').match(/\d{1,2}/g)?.at(-1) ?? full?.[3]
+    if (!month || !day) continue
+    const date = new Date(`${month[1]}-${month[2].padStart(2, '0')}-${day.padStart(2, '0')}T14:00:00-05:00`)
+    if (!Number.isNaN(date.getTime()) && date.getTime() > now - 6 * 3600e3) out.push({ date: date.toISOString(), label: 'Fed rate decision (FOMC)' })
   }
   const seen = new Set<string>()
   return out.sort((a, b) => a.date.localeCompare(b.date)).filter((e) => !seen.has(e.date.slice(0, 10)) && seen.add(e.date.slice(0, 10)))
+}
+/** What the Fed calendar holds, for the build log when no meeting is found. */
+export function fedCalendarShape(raw: string) {
+  try {
+    const ev = (JSON.parse(raw.replace(/^\uFEFF/, '')) as { events?: Record<string, unknown>[] }).events ?? []
+    const fomc = ev.filter((e) => /FOMC|Open Market/i.test(JSON.stringify(e)))
+    const months = [...new Set(ev.map((e) => String(e.month ?? '')))].sort()
+    return `${ev.length} events, months ${months[0]} to ${months.at(-1)}, keys ${Object.keys(ev[0] ?? {}).join('/')}, ${fomc.length} mention FOMC, latest: ${JSON.stringify(fomc.sort((a, b) => String(b.month ?? '').localeCompare(String(a.month ?? '')))[0] ?? {}).slice(0, 260)}`
+  } catch (e) {
+    return `unreadable (${(e as Error).message})`
+  }
 }
 
 // ---------- U.S. election calendar ----------
