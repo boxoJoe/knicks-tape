@@ -10,9 +10,9 @@
 // witnesses and testimony, and the bill tracker. Without it a shared demo key is tried.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import {
-  ADVISORY_URL, congressFor, EMPTY_REGISTER, fedCalendarShape, FR_PRESIDENTIAL, FR_RULES, FRED, FRED_API, FRED_RELEASE_API, FRED_RELEASES, FRED_URL, GDACS_URL, mergeMarkets, NWS_URL, parseAdvisories, parseBea, parseCongressBills, parseCurrentEvents,
+  ADVISORY_URL, billStage, congressFor, EMPTY_REGISTER, fedCalendarShape, FR_PRESIDENTIAL, FR_RULES, FRED, FRED_API, FRED_RELEASE_API, FRED_RELEASES, FRED_URL, GDACS_URL, mergeMarkets, NWS_URL, parseAdvisories, parseBea, parseBillDetail, parseCongressBills, parseCurrentEvents,
   parseElectionCalendar, parseFederalRegister, parseFedCalendar, parseFloor, parseFred, parseFredJson, parseFredReleases, parseGdacs, parseGovInfo, parseHouseRoll, parseIcs, parseMeeting, parseNws, parsePolymarket, parseQuakes, parseSenateHearings,
-  parseSenateVotes, parseTreasury, parseUsElectionDates, POLYMARKET, TREASURY_URL, USGS_URL, usElectionDays, type EconEvent, type Election, type Hearing, type Quote, type RegisterData, type Vote,
+  parseSenateVotes, parseTreasury, parseUsElectionDates, POLYMARKET, TREASURY_URL, USGS_URL, usElectionDays, type EconEvent, type Election, type Bill, type BillDetail, type Hearing, type Quote, type RegisterData, type Vote,
 } from '../src/data/register.ts'
 
 const OUT = new URL('../src/data/register.json', import.meta.url).pathname
@@ -268,6 +268,40 @@ const econCalendar = await step('economic calendar', async () => {
   if (!out.length) throw new Error('no dates')
   return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 14)
 }, (prev.econCalendar ?? []).filter((e) => e.date > new Date(now.getTime() - 6 * 3600e3).toISOString()))
+
+// Bill details (summary, sponsors, steps) for the bills that are moving, furthest along first.
+// Each is read once and again only when Congress.gov says the bill changed; the shared demo
+// key allows few calls, so without CONGRESS_API_KEY only a handful are added per run.
+const billCache = cache<Record<string, { updated: string; detail: BillDetail }>>('register-bills.json', {})
+{
+  const budget = KEY === 'DEMO_KEY' ? 3 : 25
+  const want = bills
+    .map((b: Bill) => ({ b, stage: billStage(b.latest) }))
+    .filter((x) => x.stage >= 1 && x.b.api)
+    .sort((x, y) => y.stage - x.stage || y.b.date.localeCompare(x.b.date))
+  let read = 0
+  let failed = ''
+  for (const { b } of want) {
+    const hit = billCache[b.id]
+    if (hit && hit.updated === (b.updated ?? '')) continue
+    if (read >= budget || failed) break
+    const q = (path = '', extra = '') => get(`${b.api}${path}?format=json${extra}&api_key=${KEY}`)
+    try {
+      const main = await q()
+      // the rest are extras: a bill with no summary yet is normal
+      const [sum, act, cos, com] = await Promise.all([q('/summaries').catch(() => ''), q('/actions', '&limit=40').catch(() => ''), q('/cosponsors', '&limit=100').catch(() => ''), q('/committees').catch(() => '')])
+      billCache[b.id] = { updated: b.updated ?? '', detail: parseBillDetail(main, sum, act, cos, com) }
+      read++
+    } catch (e) {
+      failed = (e as Error).message
+    }
+  }
+  for (const b of bills) if (billCache[b.id]) b.detail = billCache[b.id].detail
+  // keep the cache to bills still on the list, plus a margin
+  const live = new Set(bills.map((b) => b.id))
+  keep('register-bills.json', Object.fromEntries(Object.entries(billCache).filter(([id]) => live.has(id)).concat(Object.entries(billCache).filter(([id]) => !live.has(id)).slice(-150))))
+  notes.push(`note bill details: ${bills.filter((b) => b.detail).length} of ${want.length} moving bills have details, ${read} read this run (${KEY === 'DEMO_KEY' ? 'shared demo key' : 'own key'})${failed ? `, stopped on ${failed}` : ''}`)
+}
 
 const hearings = [...meetings, ...senateSched.filter((s) => !meetings.some((m) => m.chamber === 'Senate' && m.date === s.date && m.committee.includes(s.committee.split(':')[0].replace(/^Committee on (the )?/, ''))))].sort((a, b) => (a.date || '9').localeCompare(b.date || '9'))
 const data: RegisterData = {

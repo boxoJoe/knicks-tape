@@ -53,10 +53,13 @@ export function VoteCard({ v }: { v: Vote }) {
 
 type Tab = 'votes' | 'bills' | 'exec' | 'laws'
 
-/** Bills furthest along first, each with its progress, its roll calls and the news about it. */
+const short = (full?: string) => (full ?? '').replace(/^(Rep\.|Sen\.|Del\.|Resident Commissioner)\s+([^,]+),\s*([^[]+?)\s*\[(\w+)-(\w+)(?:-[^\]]*)?\]$/, '$1 $3 $2 ($4-$5)')
+
+/** Bills furthest along first. Each row carries the key facts; tap it to unfold the summary, the people behind it and its path so far. */
 function Bills({ stories, open }: { stories: Story[]; open: (s: Story) => void }) {
   const { reg } = useApp()
   const [scope, setScope] = useState<'moving' | 'all'>('moving')
+  const [openId, setOpenId] = useState<string | null>(null)
   const rows = useMemo(() => {
     const votes = new Map<string, Vote[]>()
     for (const v of reg.votes) if (v.bill) votes.set(billKey(v.bill), [...(votes.get(billKey(v.bill)) ?? []), v])
@@ -65,7 +68,7 @@ function Bills({ stories, open }: { stories: Story[]; open: (s: Story) => void }
         const name = billName(b.title)
         const numRe = new RegExp(`\\b${b.number.replace(/[.\s]+/g, '\\.?\\s?')}\\b`, 'i')
         const news = stories.filter((s) => numRe.test(`${s.title} ${s.dek ?? ''}`) || (name ? `${s.title} ${s.dek ?? ''}`.toLowerCase().includes(name.toLowerCase()) : false)).slice(0, 3)
-        return { b, stage: billStage(b.latest), votes: votes.get(billKey(b.number)) ?? [], news }
+        return { b, stage: b.detail?.law ? 5 : billStage(b.latest), votes: votes.get(billKey(b.number)) ?? [], news }
       })
       .sort((x, y) => y.stage - x.stage || y.b.date.localeCompare(x.b.date))
   }, [reg.bills, reg.votes, stories])
@@ -75,35 +78,118 @@ function Bills({ stories, open }: { stories: Story[]; open: (s: Story) => void }
   return (
     <>
       <Chips value={scope} onChange={setScope} options={[{ id: 'moving', label: `Moving (${moving.length})` }, { id: 'all', label: `All recent (${rows.length})` }]} />
-      <ul className="docs reg-bills">
-        {list.slice(0, 80).map(({ b, stage, votes, news }) => (
-          <li key={b.id}>
-            <a href={b.url} target="_blank" rel="noopener noreferrer">
-              <small>
-                <b>{b.number}</b> · {fmtDate(b.date)} · <em className={`stage s${stage}`}>{BILL_STAGES[stage]}</em>
-              </small>
-              <strong>{b.title}</strong>
-              <span className="reg-stage" role="img" aria-label={`Stage ${stage + 1} of ${BILL_STAGES.length}: ${BILL_STAGES[stage]}`}>
-                {BILL_STAGES.map((_, i) => <i key={i} className={i <= stage ? 'on' : undefined} />)}
-              </span>
-              {b.latest && <span>{b.latest}</span>}
-            </a>
-            {(votes.length > 0 || news.length > 0) && (
-              <div className="reg-bill-links">
-                {votes.slice(0, 3).map((v) => (
-                  <a key={v.id} href={v.url} target="_blank" rel="noopener noreferrer">
-                    {v.chamber} roll {v.num}: {v.yea}–{v.nay}{v.result ? `, ${v.result.toLowerCase()}` : ''}
-                  </a>
-                ))}
-                {news.map((s) => (
-                  <button key={s.id} onClick={() => open(s)}>
-                    {s.title} <small>{outletOf(s)}</small>
-                  </button>
-                ))}
-              </div>
-            )}
-          </li>
-        ))}
+      <p className="reg-sub">Furthest along first. Tap a bill for its summary, sponsors and path. {updated(reg.updatedAt)}.</p>
+      <ul className="reg-bills">
+        {list.slice(0, 80).map(({ b, stage, votes, news }) => {
+          const d = b.detail
+          const on = openId === b.id
+          const facts = [d?.sponsor && short(d.sponsor), d?.cosponsors ? `${d.cosponsors} cosponsor${d.cosponsors > 1 ? 's' : ''}` : null, d?.area].filter(Boolean)
+          return (
+            <li key={b.id} className={on ? 'on' : undefined}>
+              <button className="reg-bill" aria-expanded={on} onClick={() => setOpenId(on ? null : b.id)}>
+                <small>
+                  <b>{b.number}</b> · <em className={`stage s${stage}`}>{BILL_STAGES[stage]}</em> · {fmtDate(b.date)}
+                  <span className="chev" aria-hidden="true">{on ? '▴' : '▾'}</span>
+                </small>
+                <strong>{b.title}</strong>
+                <span className="reg-stage" role="img" aria-label={`Stage ${stage + 1} of ${BILL_STAGES.length}: ${BILL_STAGES[stage]}`}>
+                  {BILL_STAGES.map((_, i) => <i key={i} className={i <= stage ? 'on' : undefined} />)}
+                </span>
+                {facts.length > 0 && <span className="reg-bill-facts">{facts.join(' · ')}</span>}
+                {!on && b.latest && <span className="reg-bill-latest">{b.latest}</span>}
+              </button>
+              {on && (
+                <div className="reg-bill-open">
+                  <h4>Where it stands</h4>
+                  <ol className="reg-bill-path">
+                    {BILL_STAGES.map((label, i) => (
+                      <li key={label} className={i < stage ? 'done' : i === stage ? 'now' : undefined}>{label}</li>
+                    ))}
+                  </ol>
+                  {d?.law && <p className="reg-bill-law">Signed into law: {d.law}</p>}
+                  {d?.steps?.length ? (
+                    <ul className="reg-bill-steps">
+                      {d.steps.map((st, i) => (
+                        <li key={i}>
+                          <time>{fmtDate(`${st.date}T12:00:00`)}</time>
+                          <span>{st.text}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    b.latest && <p className="reg-bill-p">{b.latest}</p>
+                  )}
+                  {votes.length > 0 && (
+                    <div className="reg-bill-links">
+                      {votes.slice(0, 3).map((v) => (
+                        <a key={v.id} href={v.url} target="_blank" rel="noopener noreferrer">
+                          {v.chamber} roll call {v.num}: {v.yea}–{v.nay}{v.result ? `, ${v.result.toLowerCase()}` : ''}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                  {d?.summary && (
+                    <>
+                      <h4>What it does{d.summaryAs ? <small> · summary as {d.summaryAs.toLowerCase()}</small> : null}</h4>
+                      <p className="reg-bill-p">{d.summary}</p>
+                    </>
+                  )}
+                  {(d?.sponsor || d?.committees?.length) && (
+                    <>
+                      <h4>Who is behind it</h4>
+                      <dl className="reg-bill-who">
+                        {d?.sponsor && (
+                          <>
+                            <dt>Sponsor</dt>
+                            <dd>{short(d.sponsor)}{d.introduced ? `, introduced ${fmtDate(`${d.introduced}T12:00:00`, { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</dd>
+                          </>
+                        )}
+                        {d?.cosponsors ? (
+                          <>
+                            <dt>Cosponsors</dt>
+                            <dd>
+                              {d.cosponsors}{d.parties ? ` (${d.parties})` : ''}
+                              {d.cosponsorNames?.length ? `: ${d.cosponsorNames.map(short).join('; ')}${d.cosponsors > d.cosponsorNames.length ? '; and others' : ''}` : ''}
+                            </dd>
+                          </>
+                        ) : null}
+                        {d?.committees?.length ? (
+                          <>
+                            <dt>Committees</dt>
+                            <dd>{d.committees.join('; ')}</dd>
+                          </>
+                        ) : null}
+                        {d?.area && (
+                          <>
+                            <dt>Subject</dt>
+                            <dd>{d.area}</dd>
+                          </>
+                        )}
+                      </dl>
+                    </>
+                  )}
+                  {!d && <p className="reg-sub">Summary and sponsors are read from Congress.gov a few bills at a time and appear here once this one is reached.</p>}
+                  {news.length > 0 && (
+                    <>
+                      <h4>In the news</h4>
+                      <div className="reg-bill-links">
+                        {news.map((s) => (
+                          <button key={s.id} onClick={() => open(s)}>
+                            {s.title} <small>{outletOf(s)}</small>
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                  <div className="reg-bill-links row">
+                    <a href={b.url} target="_blank" rel="noopener noreferrer">Full bill on Congress.gov</a>
+                    {d?.cbo && <a href={d.cbo.url} target="_blank" rel="noopener noreferrer">CBO cost estimate</a>}
+                  </div>
+                </div>
+              )}
+            </li>
+          )
+        })}
       </ul>
     </>
   )
@@ -111,7 +197,7 @@ function Bills({ stories, open }: { stories: Story[]; open: (s: Story) => void }
 
 export function Congress({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
   const { reg } = useApp()
-  const [tab, setTab] = useState<Tab>('votes')
+  const [tab, setTab] = useState<Tab>('bills')
   const [chamber, setChamber] = useState<'all' | 'House' | 'Senate'>('all')
   const stories = useRegisterStories()
   const news = useMemo(() => stories.filter((s) => s.tags.includes('congress') || s.tags.includes('whitehouse')), [stories])
@@ -120,28 +206,7 @@ export function Congress({ open, activeId }: { open: (s: Story) => void; activeI
   const rules = reg.docs.filter((d) => /rule/i.test(d.kind))
   return (
     <div className="screen reg-congress">
-      {reg.floor.length > 0 && (
-        <Mod title="On the floor" note="Congress.gov, today">
-          <ul className="reg-floor">
-            {reg.floor.slice(0, 10).map((f, i) => (
-              <li key={i}>
-                <span className={`chamber ${f.chamber.toLowerCase()}`}>{f.chamber}</span>
-                <ExtLink href={f.url}>{f.text}</ExtLink>
-              </li>
-            ))}
-          </ul>
-        </Mod>
-      )}
-      <Mod title="Watch live" note="Floor and hearing video">
-        <div className="reg-live">
-          <ExtLink href="https://www.c-span.org/networks/?channel=c-span">C-SPAN · House</ExtLink>
-          <ExtLink href="https://www.c-span.org/networks/?channel=c-span-2">C-SPAN2 · Senate</ExtLink>
-          <ExtLink href="https://www.c-span.org/networks/?channel=c-span-3">C-SPAN3 · Hearings</ExtLink>
-          <ExtLink href="https://live.house.gov">House floor</ExtLink>
-          <ExtLink href="https://www.senate.gov/floor/">Senate floor</ExtLink>
-        </div>
-      </Mod>
-      <Chips value={tab} onChange={setTab} options={[{ id: 'votes', label: 'Roll calls' }, { id: 'bills', label: 'Bills moving' }, { id: 'exec', label: 'White House & rules' }, { id: 'laws', label: 'New laws' }]} />
+      <Chips value={tab} onChange={setTab} options={[{ id: 'bills', label: 'Bills moving' }, { id: 'votes', label: 'Roll calls' }, { id: 'exec', label: 'White House & rules' }, { id: 'laws', label: 'New laws' }]} />
       {tab === 'votes' && (
         <>
           <Chips value={chamber} onChange={setChamber} options={[{ id: 'all', label: 'Both' }, { id: 'House', label: 'House' }, { id: 'Senate', label: 'Senate' }]} />
@@ -199,6 +264,27 @@ export function Congress({ open, activeId }: { open: (s: Story) => void; activeI
           )}
         </ul>
       )}
+      {reg.floor.length > 0 && (
+        <Mod title="On the floor" note="Congress.gov, today">
+          <ul className="reg-floor">
+            {reg.floor.slice(0, 10).map((f, i) => (
+              <li key={i}>
+                <span className={`chamber ${f.chamber.toLowerCase()}`}>{f.chamber}</span>
+                <ExtLink href={f.url}>{f.text}</ExtLink>
+              </li>
+            ))}
+          </ul>
+        </Mod>
+      )}
+      <Mod title="Watch live" note="Floor and hearing video">
+        <div className="reg-live">
+          <ExtLink href="https://www.c-span.org/networks/?channel=c-span">C-SPAN · House</ExtLink>
+          <ExtLink href="https://www.c-span.org/networks/?channel=c-span-2">C-SPAN2 · Senate</ExtLink>
+          <ExtLink href="https://www.c-span.org/networks/?channel=c-span-3">C-SPAN3 · Hearings</ExtLink>
+          <ExtLink href="https://live.house.gov">House floor</ExtLink>
+          <ExtLink href="https://www.senate.gov/floor/">Senate floor</ExtLink>
+        </div>
+      </Mod>
       <h2 className="h2">Congress & White House news</h2>
       <StoryList stories={news} open={open} activeId={activeId} limit={60} />
     </div>

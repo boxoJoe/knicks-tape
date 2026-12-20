@@ -33,6 +33,24 @@ export interface Bill {
   latest: string
   date: string
   url: string
+  api?: string // api.congress.gov address of the bill, for the detail calls
+  updated?: string // Congress.gov's own "last changed" stamp
+  detail?: BillDetail
+}
+/** What the unfolded bill shows: who is behind it, what it does, where it stands. */
+export interface BillDetail {
+  sponsor?: string // "Rep. Smith, Jason [R-MO-8]"
+  cosponsors?: number
+  cosponsorNames?: string[] // the first few
+  parties?: string // "12 R, 3 D" among cosponsors listed
+  introduced?: string // YYYY-MM-DD
+  area?: string // policy area
+  committees?: string[]
+  summary?: string // Congressional Research Service summary, plain text
+  summaryAs?: string // "Introduced in House", "Passed Senate"...
+  steps?: { date: string; text: string }[] // newest first
+  cbo?: { title: string; url: string }
+  law?: string // "Public Law 119-12"
 }
 /** How far a bill has travelled, read from its latest action. */
 export const BILL_STAGES = ['Introduced', 'Out of committee', 'Passed one chamber', 'Passed both', 'To the President', 'Law'] as const
@@ -345,7 +363,59 @@ export function parseCongressBills(raw: string): Bill[] {
     latest: b.latestAction?.text ?? '',
     date: iso(b.latestAction?.actionDate ? `${b.latestAction.actionDate}T12:00:00-05:00` : b.updateDate),
     url: `https://www.congress.gov/bill/${b.congress}${ordinalSuffix(b.congress)}-congress/${BILL_PATH[b.type] ?? 'house-bill'}/${b.number}`,
+    api: `https://api.congress.gov/v3/bill/${b.congress}/${b.type.toLowerCase()}/${b.number}`,
+    updated: b.updateDate,
   }))
+}
+
+const plain = (html: string) => html.replace(/<\/(p|li|div|h\d)>/gi, ' ').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;|&rsquo;/g, "'").replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim()
+const clip = (t: string, n: number) => {
+  if (t.length <= n) return t
+  const cut = t.slice(0, n)
+  const stop = cut.lastIndexOf('. ')
+  return stop > n * 0.5 ? cut.slice(0, stop + 1) : cut.replace(/\s+\S*$/, '') + '…'
+}
+/** One bill's detail from api.congress.gov: the bill itself, then (when read) its summaries, actions and cosponsors. */
+export function parseBillDetail(billRaw: string, summariesRaw = '', actionsRaw = '', cosponsorsRaw = '', committeesRaw = ''): BillDetail {
+  const safe = <T,>(raw: string): T | Record<string, never> => {
+    try {
+      return raw ? (JSON.parse(raw) as T) : {}
+    } catch {
+      return {}
+    }
+  }
+  const { bill: b } = safe<{ bill?: { introducedDate?: string; policyArea?: { name?: string }; sponsors?: { fullName?: string }[]; cosponsors?: { count?: number }; laws?: { type?: string; number?: string }[]; cboCostEstimates?: { title?: string; url?: string }[] } }>(billRaw) as { bill?: { introducedDate?: string; policyArea?: { name?: string }; sponsors?: { fullName?: string }[]; cosponsors?: { count?: number }; laws?: { type?: string; number?: string }[]; cboCostEstimates?: { title?: string; url?: string }[] } }
+  const { summaries = [] } = safe<{ summaries?: { text?: string; actionDesc?: string; actionDate?: string; updateDate?: string }[] }>(summariesRaw) as { summaries?: { text?: string; actionDesc?: string; actionDate?: string; updateDate?: string }[] }
+  const { actions = [] } = safe<{ actions?: { actionDate?: string; text?: string }[] }>(actionsRaw) as { actions?: { actionDate?: string; text?: string }[] }
+  const { cosponsors = [] } = safe<{ cosponsors?: { fullName?: string; party?: string }[] }>(cosponsorsRaw) as { cosponsors?: { fullName?: string; party?: string }[] }
+  const { committees = [] } = safe<{ committees?: { name?: string }[] }>(committeesRaw) as { committees?: { name?: string }[] }
+  const latest = [...summaries].sort((x, y) => (y.actionDate ?? '').localeCompare(x.actionDate ?? ''))[0]
+  const count = new Map<string, number>()
+  for (const c of cosponsors) if (c.party) count.set(c.party, (count.get(c.party) ?? 0) + 1)
+  // one line per day and step, without the procedural echoes
+  const seen = new Set<string>()
+  const steps = actions
+    .filter((a) => a.actionDate && a.text)
+    .sort((x, y) => y.actionDate!.localeCompare(x.actionDate!))
+    .map((a) => ({ date: a.actionDate!, text: a.text!.replace(/\s+/g, ' ').trim() }))
+    .filter((a) => !seen.has(a.date + a.text.slice(0, 40)) && seen.add(a.date + a.text.slice(0, 40)))
+    .slice(0, 6)
+  const cbo = b?.cboCostEstimates?.[0]
+  const law = b?.laws?.[0]
+  return {
+    sponsor: b?.sponsors?.[0]?.fullName,
+    cosponsors: b?.cosponsors?.count ?? (cosponsors.length || undefined),
+    cosponsorNames: cosponsors.slice(0, 5).map((c) => c.fullName ?? '').filter(Boolean),
+    parties: [...count.entries()].sort((x, y) => y[1] - x[1]).map(([k, v]) => `${v} ${k}`).join(', ') || undefined,
+    introduced: b?.introducedDate,
+    area: b?.policyArea?.name,
+    committees: committees.map((c) => (c.name ?? '').replace(/ Committee$/, '')).filter(Boolean).slice(0, 4),
+    summary: latest?.text ? clip(plain(latest.text), 700) : undefined,
+    summaryAs: latest?.actionDesc,
+    steps,
+    cbo: cbo?.url && cbo.title ? { title: plain(cbo.title), url: cbo.url } : undefined,
+    law: law?.number ? `${law.type ?? 'Public Law'} ${law.number}` : undefined,
+  }
 }
 
 /** One committee meeting from api.congress.gov (/committee-meeting/{congress}/{chamber}/{eventId}). */
