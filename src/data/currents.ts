@@ -140,6 +140,8 @@ export interface IsoSnapshot {
   events: GridEvent[]
   updatedAt?: string
   /** Pieces that need an optional key, or that failed this run. */
+  /** Day-ahead prices for every priced point, for the price table; `series` holds only what is charted. */
+  daTable?: PriceSeries[]
   missing?: string[]
 }
 
