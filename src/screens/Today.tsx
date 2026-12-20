@@ -11,14 +11,14 @@ import { gameDay, gameTime } from '../lib/time'
 import { useApp } from '../state'
 import { UfcHero } from './ufc/UfcHero'
 
-type Filter = 'all' | 'news' | 'blog' | 'rumor' | 'injury' | 'social' | 'result'
+type Filter = 'all' | 'news' | 'blog' | 'rumor' | 'injury' | 'highlight' | 'result'
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'Top' },
   { id: 'news', label: 'News' },
   { id: 'blog', label: 'Blogs' },
   { id: 'rumor', label: 'Rumors' },
   { id: 'injury', label: 'Injuries' },
-  { id: 'social', label: 'Reddit' },
+  { id: 'highlight', label: 'Highlights' },
 ]
 const UFC_FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'Top' },
@@ -27,13 +27,14 @@ const UFC_FILTERS: { id: Filter; label: string }[] = [
   { id: 'injury', label: 'Pull-outs' },
   { id: 'news', label: 'News' },
   { id: 'blog', label: 'Blogs' },
-  { id: 'social', label: 'Reddit' },
+  { id: 'highlight', label: 'Highlights' },
 ]
 
 export function useFeed(filter: Filter | 'watch' = 'all') {
   const app = useApp()
   return useMemo(() => {
-    let list = rankStories(app.feed.stories, app.enabled)
+    // Reddit threads are no longer shown anywhere in the apps.
+    let list = rankStories(app.feed.stories, app.enabled).filter((s) => sourceById(s.sourceId).feed?.type !== 'reddit')
     if (app.hidePaywalled) list = list.filter((s) => sourceById(s.sourceId).access === 'free' || app.subscribed.has(s.sourceId))
     const kind = (s: Story) => sourceById(s.sourceId).kind
     switch (filter) {
@@ -47,14 +48,25 @@ export function useFeed(filter: Filter | 'watch' = 'all') {
         return list.filter((s) => s.tags.includes('injury'))
       case 'result':
         return list.filter((s) => s.tags.includes('game'))
-      case 'social':
-        return list.filter((s) => kind(s) === 'social')
+      case 'highlight':
+        return [] // the Highlights chip shows videos, not stories (see useHighlights)
       case 'watch':
         return list.filter((s) => kind(s) === 'video' || kind(s) === 'podcast')
       default:
         return list
     }
   }, [app.feed, app.enabled, app.hidePaywalled, app.subscribed, filter])
+}
+
+// Highlight reels from the video channels: game highlights, top plays, finishes.
+const HIGHLIGHT = /highlight|recap|top \d+|top plays|best (plays|of)|play of|dunk|buzzer|game[- ]winner|clutch|career[- ]high|\d+ (pts|points)|drops \d+|goes off|full game|knockout|\bkos?\b|finish(es)?\b|submission|free fight|full fight|hole[- ]in[- ]one|eagle|ace\b|shot of/i
+export function useHighlights() {
+  const { feed } = useApp()
+  return useMemo(() => {
+    const hits = feed.videos.filter((v) => HIGHLIGHT.test(v.title))
+    // Quiet day: fall back to the newest videos so the section is never empty.
+    return hits.length >= 3 ? hits : feed.videos
+  }, [feed.videos])
 }
 
 function Hero() {
@@ -132,6 +144,7 @@ function Ticker({ items }: { items: Story[] }) {
 /** Right-hand column on the unfolded landscape layout, until a story is opened. */
 export function Rail() {
   const app = useApp()
+  const hl = useHighlights()
   return (
     <div className="rail">
       <section className="module">
@@ -139,8 +152,8 @@ export function Rail() {
         {app.feed.posts.length ? <div className="posts">{app.feed.posts.slice(0, 12).map((p) => <PostRow key={p.id} p={p} />)}</div> : <p className="empty sm">Bluesky posts load in the app.</p>}
       </section>
       <section className="module">
-        <h2 className="h2">Watch</h2>
-        {app.feed.videos.length ? <div className="videos">{app.feed.videos.slice(0, 6).map((v) => <VideoRow key={v.id} v={v} compact />)}</div> : <p className="empty sm">Videos load in the app.</p>}
+        <h2 className="h2">Highlights</h2>
+        {hl.length ? <div className="videos">{hl.slice(0, 6).map((v) => <VideoRow key={v.id} v={v} compact />)}</div> : <p className="empty sm">Videos load in the app.</p>}
       </section>
     </div>
   )
@@ -164,7 +177,8 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
   }, [byType])
   const top = useFeed('all')
   const posts = app.feed.posts.slice(0, 6)
-  const videos = app.feed.videos.slice(0, 4)
+  const highlights = useHighlights()
+  const videos = highlights.slice(0, 4)
 
   const row = (s: Story, i: number) => (
     <StoryRow key={s.id} noDek big={i === 0 && filter === 'all'} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />
@@ -177,7 +191,7 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
   )
   const watch = videos.length > 0 && (
     <section className="module">
-      <h2 className="h2">Watch</h2>
+      <h2 className="h2">Highlights</h2>
       <div className="videos">{videos.map((v) => <VideoRow key={v.id} v={v} compact />)}</div>
     </section>
   )
@@ -188,10 +202,11 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
       <Ticker items={top.slice(0, 10)} />
       <div className="filters">
         <Chips value={filter} options={app.brand === 'ufc' ? UFC_FILTERS : FILTERS} onChange={(f) => { setFilter(f); setSrc('all') }} />
-        <SourceBar value={src} options={sourceOpts} total={byType.length} onChange={setSrc} />
+        {filter !== 'highlight' && <SourceBar value={src} options={sourceOpts} total={byType.length} onChange={setSrc} />}
       </div>
+      {filter === 'highlight' && (highlights.length ? <div className="videos">{highlights.map((v) => <VideoRow key={v.id} v={v} />)}</div> : <Empty>No highlight videos right now.</Empty>)}
       <div className="feed">
-          {feed.length === 0 && <Empty>Nothing here yet. Turn on more sources in Sources.</Empty>}
+          {filter !== 'highlight' && feed.length === 0 && <Empty>Nothing here yet. Turn on more sources in Sources.</Empty>}
           {feed.map((s, i) => (
             <Fragment key={s.id}>
               {row(s, i)}
