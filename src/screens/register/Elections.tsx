@@ -1,0 +1,79 @@
+// Elections: the worldwide calendar with countdowns, live market odds on
+// races, and the election desk's news.
+import { useMemo, useState } from 'react'
+import { Chips } from '../../components/ui'
+import type { Story } from '../../data/types'
+import { useApp } from '../../state'
+import { Mod, pct, StoryList, useRegisterStories } from './parts'
+
+const ELECTION_RE = /election|primary|governor|senate race|house race|mayor|parliament|president(ial)?|vote|referendum|nominee|party control|win the/i
+
+export function Elections({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
+  const { reg } = useApp()
+  const [range, setRange] = useState<'90' | '365' | 'past'>('90')
+  const stories = useRegisterStories()
+  const news = useMemo(() => stories.filter((s) => s.tags.includes('election')), [stories])
+  const today = new Date().toISOString().slice(0, 10)
+  const cal = reg.elections.filter((e) => {
+    const d = e.date.length === 7 ? `${e.date}-28` : e.date
+    if (range === 'past') return d < today
+    const days = (new Date(d).getTime() - Date.now()) / 864e5
+    return d >= today && days <= Number(range)
+  })
+  const markets = reg.markets.filter((m) => m.tags.includes('elections') || ELECTION_RE.test(m.title)).slice(0, 8)
+  const months = new Map<string, typeof cal>()
+  for (const e of range === 'past' ? [...cal].reverse() : cal) {
+    const k = e.date.slice(0, 7)
+    months.set(k, [...(months.get(k) ?? []), e])
+  }
+  return (
+    <div className="screen reg-elections">
+      <Mod title="Election calendar" note="National elections worldwide, from Wikipedia">
+        <Chips value={range} onChange={setRange} options={[{ id: '90', label: 'Next 90 days' }, { id: '365', label: 'Next year' }, { id: 'past', label: 'Just held' }]} />
+        {cal.length ? (
+          [...months.entries()].map(([m, list]) => (
+            <div key={m} className="cal-month">
+              <h3 className="reg-h3">{new Date(`${m}-15`).toLocaleDateString([], { month: 'long', year: 'numeric' })}</h3>
+              <ul className="cal">
+                {list.map((e, i) => {
+                  const days = e.date.length === 10 ? Math.round((new Date(`${e.date}T12:00:00`).getTime() - Date.now()) / 864e5) : null
+                  return (
+                    <li key={i}>
+                      <span className="cal-day">{e.date.length === 10 ? Number(e.date.slice(8)) : '—'}</span>
+                      <span className="cal-text">{e.text}</span>
+                      {days !== null && days >= 0 && <small className="cal-in">{days === 0 ? 'today' : `in ${days}d`}</small>}
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ))
+        ) : (
+          <p className="empty sm">The calendar fills in after the next build.</p>
+        )}
+      </Mod>
+      {markets.length > 0 && (
+        <Mod title="Race odds" note="Prediction markets (Polymarket), not polls">
+          <div className="reg-markets">
+            {markets.map((m) => (
+              <a key={m.id} className="reg-market" href={m.url} target="_blank" rel="noopener noreferrer">
+                <strong>{m.title}</strong>
+                {m.outcomes.map((o) => (
+                  <span key={o.label} className="odds">
+                    <span className="odds-l">{o.label}</span>
+                    <span className="odds-t">
+                      <i style={{ width: pct(o.p) }} />
+                    </span>
+                    <b>{pct(o.p)}</b>
+                  </span>
+                ))}
+              </a>
+            ))}
+          </div>
+        </Mod>
+      )}
+      <h2 className="h2">Election news</h2>
+      <StoryList stories={news} open={open} activeId={activeId} limit={60} />
+    </div>
+  )
+}

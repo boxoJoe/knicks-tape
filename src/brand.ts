@@ -5,9 +5,10 @@ import { UFC_BLUESKY, UFC_SOURCES } from './data/ufc-sources'
 import { GOLF_BLUESKY, GOLF_SOURCES } from './data/golf-sources'
 import { NYY_BLUESKY, NYY_SOURCES } from './data/nyy-sources'
 import { GIANTS_BLUESKY, GIANTS_SOURCES } from './data/giants-sources'
+import { REGISTER_BLUESKY, REGISTER_SOURCES } from './data/register-sources'
 import type { Account, Source } from './data/types'
 
-export type Brand = 'knicks' | 'ufc' | 'golf' | 'nyy' | 'giants'
+export type Brand = 'knicks' | 'ufc' | 'golf' | 'nyy' | 'giants' | 'register'
 
 export interface BrandConfig {
   id: Brand
@@ -26,6 +27,7 @@ export const BRANDS: Record<Brand, BrandConfig> = {
   ufc: { id: 'ufc', name: 'UFCTape', sources: UFC_SOURCES, accounts: UFC_BLUESKY, keys: 'ufc.', dataFile: 'ufc-data.json', vaultFile: 'ufc-full.enc.json' },
   golf: { id: 'golf', name: 'GolfGrip', sources: GOLF_SOURCES, accounts: GOLF_BLUESKY, keys: 'golf.', dataFile: 'golf-data.json', vaultFile: 'golf-full.enc.json' },
   giants: { id: 'giants', name: 'Royal Blue', sources: GIANTS_SOURCES, accounts: GIANTS_BLUESKY, keys: 'nyg.', dataFile: 'giants-data.json', vaultFile: 'giants-full.enc.json' },
+  register: { id: 'register', name: 'The Register', sources: REGISTER_SOURCES, accounts: REGISTER_BLUESKY, keys: 'register.', dataFile: 'register-data.json', vaultFile: 'register-full.enc.json' },
   nyy: { id: 'nyy', name: 'The Pinstripe', sources: NYY_SOURCES, accounts: NYY_BLUESKY, keys: 'nyy.', dataFile: 'nyy-data.json', vaultFile: 'nyy-full.enc.json' },
 }
 
@@ -33,12 +35,12 @@ export const BRANDS: Record<Brand, BrandConfig> = {
 const LS = 'kt.brand'
 export function initialBrand(): Brand {
   try {
-    for (const b of ['ufc', 'golf', 'nyy', 'giants'] as const) {
+    for (const b of ['ufc', 'golf', 'nyy', 'giants', 'register'] as const) {
       if (location.search.includes(`app=${b}`)) return b
       if (location.hash.startsWith(`#${b}`)) return b
     }
     const saved = localStorage.getItem(LS)
-    return saved === 'ufc' || saved === 'golf' || saved === 'nyy' || saved === 'giants' ? saved : 'knicks'
+    return saved === 'ufc' || saved === 'golf' || saved === 'nyy' || saved === 'giants' || saved === 'register' ? saved : 'knicks'
   } catch {
     return 'knicks'
   }

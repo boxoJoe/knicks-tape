@@ -49,12 +49,21 @@ import { NyyStats } from './screens/nyy/NyyStats'
 import { NyyMoves } from './screens/nyy/NyyMoves'
 import { NyyScores } from './screens/nyy/NyyScores'
 import './screens/nyy/nyy.css'
+import { RegisterMark } from './screens/register/parts'
+import { Briefing, RegisterRail } from './screens/register/Briefing'
+import { Wire } from './screens/register/Wire'
+import { Congress } from './screens/register/Congress'
+import { Hearings } from './screens/register/Hearings'
+import { Elections } from './screens/register/Elections'
+import { World } from './screens/register/World'
+import { Signals } from './screens/register/Signals'
 
 type Route =
   | 'today' | 'scores' | 'watch' | 'beat' | 'schedule' | 'league' | 'game' | 'team' | 'rumors' | 'saved' | 'sources'
   | 'ufc' | 'ufc-fight' | 'ufc-events' | 'ufc-beat' | 'ufc-watch' | 'ufc-rankings' | 'ufc-fighters' | 'ufc-picks' | 'ufc-rumors' | 'ufc-saved' | 'ufc-sources'
   | 'golf' | 'golf-board' | 'golf-schedule' | 'golf-standings' | 'golf-tgl' | 'golf-gear' | 'golf-watch' | 'golf-beat' | 'golf-mine' | 'golf-saved' | 'golf-sources'
   | 'nyg' | 'nyg-game' | 'nyg-scores' | 'nyg-beat' | 'nyg-standings' | 'nyg-schedule' | 'nyg-watch' | 'nyg-roster' | 'nyg-stats' | 'nyg-rumors' | 'nyg-saved' | 'nyg-sources'
+  | 'reg' | 'reg-wire' | 'reg-congress' | 'reg-hearings' | 'reg-elections' | 'reg-world' | 'reg-signals' | 'reg-beat' | 'reg-saved' | 'reg-sources'
   | 'nyy' | 'nyy-game' | 'nyy-scores' | 'nyy-schedule' | 'nyy-standings' | 'nyy-stats' | 'nyy-stove' | 'nyy-beat' | 'nyy-watch' | 'nyy-saved' | 'nyy-sources'
 type NavItem = { id: Route; label: string; icon: string; title: string }
 
@@ -124,10 +133,24 @@ const NYY_NAV: NavItem[] = [
   { id: 'nyy-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
   { id: 'nyy-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
 ]
+// The Register: news, politics and world affairs. Reading first, not video.
+const REGISTER_NAV: NavItem[] = [
+  { id: 'reg', label: 'Briefing', icon: 'today', title: 'Briefing' },
+  { id: 'reg-wire', label: 'Live wire', icon: 'wire', title: 'Live wire' },
+  { id: 'reg-congress', label: 'Congress', icon: 'capitol', title: 'Congress & White House' },
+  { id: 'reg-world', label: 'World', icon: 'globe', title: 'World' },
+  { id: 'reg-signals', label: 'Signals', icon: 'pulse', title: 'Signals' },
+  { id: 'reg-hearings', label: 'Hearings', icon: 'gavel', title: 'Hearings & testimony' },
+  { id: 'reg-elections', label: 'Elections', icon: 'ballot', title: 'Elections' },
+  { id: 'reg-beat', label: 'The beat', icon: 'chat', title: 'The beat' },
+  { id: 'reg-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
+  { id: 'reg-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
+]
 const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; home: Route }> = {
   knicks: { nav: KNICKS_NAV, tabs: ['today', 'scores', 'beat', 'watch', 'league'], reader: ['today', 'beat', 'saved', 'rumors'], home: 'today' },
   ufc: { nav: UFC_NAV, tabs: ['ufc', 'ufc-fight', 'ufc-events', 'ufc-beat', 'ufc-watch'], reader: ['ufc', 'ufc-beat', 'ufc-saved', 'ufc-rumors'], home: 'ufc' },
   nyy: { nav: NYY_NAV, tabs: ['nyy', 'nyy-game', 'nyy-schedule', 'nyy-stats', 'nyy-stove'], reader: ['nyy', 'nyy-beat', 'nyy-saved', 'nyy-stove'], home: 'nyy' },
+  register: { nav: REGISTER_NAV, tabs: ['reg', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals'], reader: ['reg', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections', 'reg-beat', 'reg-saved'], home: 'reg' },
   golf: { nav: GOLF_NAV, tabs: ['golf', 'golf-board', 'golf-gear', 'golf-watch', 'golf-standings'], reader: ['golf', 'golf-beat', 'golf-saved', 'golf-gear'], home: 'golf' },
   giants: { nav: GIANTS_NAV, tabs: ['nyg', 'nyg-game', 'nyg-scores', 'nyg-beat', 'nyg-standings'], reader: ['nyg', 'nyg-beat', 'nyg-saved', 'nyg-rumors'], home: 'nyg' },
 }
@@ -139,7 +162,7 @@ const fromHash = (brand: Brand): Route => {
 }
 
 function BrandMark({ brand, size }: { brand: Brand; size: number }) {
-  return brand === 'ufc' ? <OctagonMark size={size} /> : brand === 'golf' ? <GripMark size={size} /> : brand === 'giants' ? <RoyalMark size={size} /> : brand === 'nyy' ? <PinstripeMark size={size} /> : <ParadeMark size={size} />
+  return brand === 'ufc' ? <OctagonMark size={size} /> : brand === 'golf' ? <GripMark size={size} /> : brand === 'giants' ? <RoyalMark size={size} /> : brand === 'nyy' ? <PinstripeMark size={size} /> : brand === 'register' ? <RegisterMark size={size} /> : <ParadeMark size={size} />
 }
 
 // "Bing bong" – two notes, high then low. Only ever runs from a tap.
@@ -180,7 +203,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   const { refresh, feed } = useApp()
   useBackToClose(story !== null, () => setStory(null))
   const contentEl = useCallback(() => document.querySelector<HTMLElement>('.content'), [])
-  const ptr = usePullToRefresh(contentEl, refresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'nyy-saved', 'nyy-sources', 'nyg-saved', 'nyg-sources'].includes(route), tap)
+  const ptr = usePullToRefresh(contentEl, refresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'nyy-saved', 'nyy-sources', 'nyg-saved', 'nyg-sources', 'reg-saved', 'reg-sources'].includes(route), tap)
   // The logo: bing bong, then the app switcher.
   const onLogo = () => {
     bingBong()
@@ -252,7 +275,26 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'golf-sources':
       case 'nyg-sources':
       case 'nyy-sources':
+      case 'reg-sources':
         return <Sources />
+      case 'reg':
+        return <Briefing open={open} activeId={story?.id} wide={posture === 'wide'} go={(r) => go(r as Route)} />
+      case 'reg-wire':
+        return <Wire open={open} activeId={story?.id} />
+      case 'reg-congress':
+        return <Congress open={open} activeId={story?.id} />
+      case 'reg-hearings':
+        return <Hearings open={open} activeId={story?.id} />
+      case 'reg-elections':
+        return <Elections open={open} activeId={story?.id} />
+      case 'reg-world':
+        return <World open={open} activeId={story?.id} />
+      case 'reg-signals':
+        return <Signals open={open} activeId={story?.id} />
+      case 'reg-beat':
+        return <Beat open={open} activeId={story?.id} />
+      case 'reg-saved':
+        return <Saved open={open} activeId={story?.id} />
       case 'nyy':
         return <Today open={open} activeId={story?.id} wide={posture === 'wide'} />
       case 'nyy-game':
@@ -372,7 +414,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         {screen}
       </main>
 
-      {split && <aside className="pane">{!story && route === L.home ? <Rail /> : <Reader story={story} onClose={() => setStory(null)} asSheet={false} />}</aside>}
+      {split && <aside className="pane">{!story && route === L.home ? brand === 'register' ? <RegisterRail go={(r) => go(r as Route)} /> : <Rail /> : <Reader story={story} onClose={() => setStory(null)} asSheet={false} />}</aside>}
 
       {sheet && (
         <>
@@ -434,7 +476,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
                 <BrandMark brand={b} size={44} />
                 <span>
                   <strong>{BRANDS[b].name}</strong>
-                  <small>{b === 'ufc' ? 'Fight cards, results, rankings, MMA news' : b === 'golf' ? 'Leaderboards, every tour, gear, full events' : b === 'nyy' ? 'Yankees: Game Day pitch by pitch, stats, hot stove' : b === 'giants' ? 'Giants news, live drive tracker, playoff picture' : 'Knicks news, scores, Game Day'}</small>
+                  <small>{b === 'ufc' ? 'Fight cards, results, rankings, MMA news' : b === 'golf' ? 'Leaderboards, every tour, gear, full events' : b === 'nyy' ? 'Yankees: Game Day pitch by pitch, stats, hot stove' : b === 'giants' ? 'Giants news, live drive tracker, playoff picture' : b === 'register' ? 'News, politics, Congress, elections, world affairs' : 'Knicks news, scores, Game Day'}</small>
                 </span>
                 {b === brand && <Icon name="check" size={20} />}
               </button>

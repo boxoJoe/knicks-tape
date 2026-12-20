@@ -90,7 +90,31 @@ function nflTags(text: string): StoryTag[] {
   return t
 }
 
-function tagsFor(text: string, topic?: Source['topic'], gear?: boolean): StoryTag[] {
+// The Register: which desks a news story belongs on. A source's own desk always applies.
+export const DESK_RE: Partial<Record<StoryTag, RegExp>> = {
+  breaking: /\bbreaking\b|live updates|^live:|\blive:|just in\b|developing story/i,
+  congress: /\bcongress|\bsenate\b|\bsenators?\b|house (of representatives|speaker|republicans|democrats|gop|vote|votes|passes|passed|committee|floor|majority|minority)|\bspeaker (johnson|of the house)|filibuster|appropriations|government shutdown|\bshutdown\b|lawmakers|\bcaucus\b|cloture|reconciliation bill|continuing resolution|\bndaa\b|\bbill (would|to|passes|passed)|legislation|\brep\. |\bsen\. /i,
+  whitehouse: /white house|executive order|oval office|press secretary|\btrump\b|\bvance\b|administration (official|says|plans)|cabinet|pardon/i,
+  courts: /supreme court|\bscotus\b|\bjustices?\b|federal judge|\bjudge\b|appeals court|circuit court|\bruling\b|\bruled\b|lawsuit|\bsues?\b|\bsued\b|indict|verdict|\btrial\b|attorney general|justice department|\bdoj\b|prosecutor|injunction|\bcourt\b|grand jury|\bfbi\b/i,
+  election: /election|ballot|\bvoters?\b|\bpolls? (show|open|close|find)|\bpoll\b|polling|primary|runoff|candidate|campaign|referendum|midterm|redistrict|gerrymander|electoral|exit poll|\bvote count|governor's race|mayoral race|special election/i,
+  war: /\bwar\b|military|troops|missile|\bdrones?\b|airstrike|air strike|\bstrikes? (on|in|kill)|shelling|ceasefire|cease-fire|offensive|invasion|front ?line|\bhamas\b|hezbollah|houthi|\bidf\b|\bnato\b|pentagon|defen[cs]e (secretary|minister|department)|artillery|insurgen|rebels?\b|militia|hostages?|killed in|bombard|warship|nuclear (talks|program|weapon)|armed forces|\bsoldiers?\b/i,
+  economy: /econom|inflation|federal reserve|\bthe fed\b|interest rates?|jobs report|unemployment|\bgdp\b|tariff|trade (deal|war)|stock market|\bstocks\b|wall street|recession|deficit|debt ceiling|treasury|\bprices\b|consumer|\boil\b|\bopec\b|\bmarkets?\b/i,
+  tech: /cyber|\bhack|ransomware|\bai\b|artificial intelligence|\btech\b|tiktok|privacy|data breach|semiconductor|\bchips?\b|openai|surveillance|spyware|social media/i,
+  testimony: /testif|testimony|\bhearing\b|deposition|subpoena|grilled|confirmation hearing|before (the )?(house|senate)|questioned by (lawmakers|senators)|whistleblower|inspector general/i,
+  opinion: /^opinion|\bop-ed\b|\bcolumn:|^analysis:|^editorial/i,
+}
+// Words that put a story on the World desk (places and institutions outside the U.S.).
+export const WORLD_RE = /\b(ukrain|russia|kremlin|putin|zelensk|kyiv|moscow|israel|gaza|west bank|palestin|iran|tehran|iraq|syria|lebanon|yemen|saudi|qatar|egypt|turkey|t[uü]rkiye|china|beijing|xi jinping|taiwan|japan|korea|pyongyang|india|pakistan|afghan|bangladesh|myanmar|philippines|vietnam|indonesia|australia|europe|european union|\beu\b|brussels|britain|\buk\b|london|starmer|france|paris|macron|germany|berlin|italy|spain|poland|hungary|nato|united nations|\bu\.?n\.?\b|sudan|congo|ethiopia|somalia|nigeria|sahel|mali|niger|kenya|south africa|libya|mexico|canada|venezuela|colombia|brazil|argentina|cuba|haiti|greenland|panama|sanctions|diplomat|embassy|summit|foreign minister|prime minister)/i
+function registerTags(text: string, desk?: StoryTag[]): StoryTag[] {
+  const t = new Set<StoryTag>(desk ?? [])
+  for (const [k, re] of Object.entries(DESK_RE)) if (re!.test(text)) t.add(k as StoryTag)
+  if (WORLD_RE.test(text)) t.add('world')
+  if (t.has('congress') || t.has('whitehouse') || t.has('courts') || (t.has('election') && !t.has('world'))) t.add('us')
+  return [...t]
+}
+
+function tagsFor(text: string, topic?: Source['topic'], gear?: boolean, desk?: StoryTag[]): StoryTag[] {
+  if (topic === 'register') return registerTags(text, desk)
   if (topic === 'ufc') return ufcTags(text)
   if (topic === 'giants') return nflTags(text)
   if (topic === 'golf') return golfTags(text, gear)
@@ -153,7 +177,7 @@ export function parseRss(src: Source, xml: string): Story[] {
       author: author || undefined,
       url: link,
       publishedAt: new Date(date || Date.now()).toISOString(),
-      tags: tagsFor(text, src.topic, src.gear),
+      tags: tagsFor(text, src.topic, src.gear, src.desk),
       players: src.topic ? [] : playersIn(text),
       minutes: isFull ? Math.max(1, Math.round(words / 230)) : undefined,
       body: body.length ? body : undefined,

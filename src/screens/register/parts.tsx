@@ -1,0 +1,175 @@
+// Shared pieces of The Register: the brand mark, the masthead, sparklines,
+// bars, desk filters and the story list (same rows and reader as Knicks Tape).
+import { Fragment, useMemo, type ReactNode } from 'react'
+import { StoryRow, Empty } from '../../components/ui'
+import { sourceById } from '../../data/sources'
+import type { Story, StoryTag } from '../../data/types'
+import { useApp } from '../../state'
+import { useFeed } from '../Today'
+import { ago } from '../../lib/time'
+import '../../register.css'
+
+export function RegisterMark({ size = 40 }: { size?: number }) {
+  return (
+    <svg className="reg-mark" width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
+      <circle cx="24" cy="24" r="23" fill="#0f1d33" />
+      <circle cx="24" cy="24" r="19.5" fill="none" stroke="#efe6d2" strokeWidth="1.2" />
+      {/* ledger rules */}
+      <path d="M10 33.5h28M12 36.5h24" stroke="#c8102e" strokeWidth="2" strokeLinecap="round" />
+      <text x="24" y="30.5" textAnchor="middle" fontFamily="Georgia, 'Times New Roman', serif" fontWeight="700" fontSize="22" fill="#efe6d2">R</text>
+      <circle cx="24" cy="10.5" r="1.6" fill="#c8102e" />
+    </svg>
+  )
+}
+
+/** Masthead art: the Capitol dome over a globe's meridians, on newsprint. */
+export function MastArt() {
+  const meridians = [-60, -30, 0, 30, 60].map((x) => <ellipse key={x} cx="640" cy="230" rx={Math.abs(Math.cos((x * Math.PI) / 180)) * 150 + 1} ry="150" />)
+  return (
+    <svg className="mast-art" viewBox="0 0 800 170" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <g fill="none" stroke="currentColor" strokeWidth="1" opacity="0.22">
+        {meridians}
+        {[0, 40, 80, 120].map((y) => <line key={y} x1="480" x2="800" y1={230 - y} y2={230 - y} />)}
+      </g>
+      <g fill="currentColor" opacity="0.9">
+        {/* Capitol: wings, drum, colonnade, dome, lantern, statue */}
+        <rect x="40" y="150" width="380" height="20" />
+        <rect x="60" y="128" width="110" height="22" />
+        <rect x="290" y="128" width="110" height="22" />
+        <rect x="150" y="116" width="160" height="34" />
+        <rect x="175" y="98" width="110" height="18" />
+        {Array.from({ length: 12 }, (_, i) => <rect key={i} x={182 + i * 8.6} y="78" width="3" height="20" />)}
+        <rect x="178" y="74" width="104" height="6" />
+        <path d="M184 74 Q230 6 276 74 Z" />
+        <rect x="222" y="22" width="16" height="14" />
+        <rect x="228" y="8" width="4" height="14" />
+        {Array.from({ length: 9 }, (_, i) => <rect key={`c${i}`} x={160 + i * 17} y="120" width="4" height="30" opacity="0.35" fill="#000" />)}
+      </g>
+    </svg>
+  )
+}
+
+export function Spark({ values, w = 120, h = 32, color = 'currentColor', fill = true }: { values: number[]; w?: number; h?: number; color?: string; fill?: boolean }) {
+  if (values.length < 2) return <svg width={w} height={h} aria-hidden="true" />
+  const max = Math.max(...values, 0.0001)
+  const min = Math.min(...values)
+  const pts = values.map((v, i) => [(i / (values.length - 1)) * w, h - 2 - ((v - min) / (max - min || 1)) * (h - 4)])
+  const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('')
+  return (
+    <svg className="spark" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+      {fill && <path d={`${d}L${w} ${h}L0 ${h}Z`} fill={color} opacity="0.14" />}
+      <path d={d} fill="none" stroke={color} strokeWidth="1.8" strokeLinejoin="round" />
+      <circle cx={pts.at(-1)![0]} cy={pts.at(-1)![1]} r="2.6" fill={color} />
+    </svg>
+  )
+}
+
+/** Horizontal bars: label, value, share of the largest. */
+export function Bars({ rows, onPick, active }: { rows: { id: string; label: string; value: number; color?: string; note?: string }[]; onPick?: (id: string) => void; active?: string }) {
+  const max = Math.max(1, ...rows.map((r) => r.value))
+  return (
+    <div className="bars">
+      {rows.map((r) => (
+        <button key={r.id} className={active === r.id ? 'bar on' : 'bar'} onClick={() => onPick?.(r.id)} disabled={!onPick}>
+          <span className="bar-l">{r.label}</span>
+          <span className="bar-t">
+            <i style={{ width: `${(r.value / max) * 100}%`, background: r.color }} />
+          </span>
+          <b>{r.value}</b>
+          {r.note && <small>{r.note}</small>}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Stories filed in the last N hours, in N buckets (for the volume sparkline). */
+export function hourly(stories: Story[], hours = 24) {
+  const now = Date.now()
+  const b = new Array(hours).fill(0)
+  for (const s of stories) {
+    const h = Math.floor((now - new Date(s.publishedAt).getTime()) / 3600e3)
+    if (h >= 0 && h < hours) b[hours - 1 - h]++
+  }
+  return b
+}
+
+export type Desk = 'all' | StoryTag | 'region:europe' | 'region:mideast' | 'region:asia' | 'region:africa' | 'region:americas'
+export const DESKS: { id: Desk; label: string }[] = [
+  { id: 'all', label: 'Top' },
+  { id: 'breaking', label: 'Breaking' },
+  { id: 'us', label: 'U.S.' },
+  { id: 'world', label: 'World' },
+  { id: 'congress', label: 'Congress' },
+  { id: 'whitehouse', label: 'White House' },
+  { id: 'courts', label: 'Courts' },
+  { id: 'election', label: 'Elections' },
+  { id: 'war', label: 'War & security' },
+  { id: 'economy', label: 'Economy' },
+  { id: 'tech', label: 'Tech & cyber' },
+  { id: 'testimony', label: 'Testimony' },
+]
+export const DESK_COLOR: Partial<Record<StoryTag, string>> = { breaking: '#c8102e', us: '#1d4ed8', world: '#0e7490', congress: '#7c3aed', whitehouse: '#334155', courts: '#a16207', election: '#be185d', war: '#b91c1c', economy: '#15803d', tech: '#0369a1', testimony: '#9333ea' }
+
+/** The Register's ranked stories: fresh, breaking first, primary sources and wires boosted. */
+export function useRegisterStories() {
+  const list = useFeed('all')
+  return useMemo(() => {
+    const score = (s: Story) => {
+      const ageH = (Date.now() - new Date(s.publishedAt).getTime()) / 3600e3
+      const src = sourceById(s.sourceId)
+      let h = (s.hot ?? 50) - ageH * 3
+      if (s.tags.includes('breaking') && ageH < 6) h += 18
+      if (src.id === 'r-ap' || src.id === 'r-reuters') h += 8
+      if (src.kind === 'gov') h -= 6 // official releases are on their own shelves
+      if (s.tags.includes('opinion')) h -= 10
+      return h
+    }
+    return [...list].sort((a, b) => score(b) - score(a))
+  }, [list])
+}
+
+export const outletOf = (s: Story) => s.outlet ?? sourceById(s.sourceId).name.replace(/ (Politics|World|Congress|News)$/, '').replace(/: .*$/, '')
+
+export function StoryList({ stories, open, activeId, limit, interleave, empty }: { stories: Story[]; open: (s: Story) => void; activeId?: string; limit?: number; interleave?: Record<number, ReactNode>; empty?: string }) {
+  const app = useApp()
+  const list = limit ? stories.slice(0, limit) : stories
+  if (!list.length) return <Empty>{empty ?? 'Nothing here yet. Feeds refresh every 10 minutes.'}</Empty>
+  return (
+    <div className="feed">
+      {list.map((s, i) => (
+        <Fragment key={s.id}>
+          <StoryRow story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />
+          {interleave?.[i]}
+        </Fragment>
+      ))}
+    </div>
+  )
+}
+
+export function Mod({ title, note, children, action, className }: { title: string; note?: ReactNode; children: ReactNode; action?: ReactNode; className?: string }) {
+  return (
+    <section className={`module reg-mod${className ? ' ' + className : ''}`}>
+      <header className="reg-mod-h">
+        <h2 className="h2">{title}</h2>
+        {note && <small>{note}</small>}
+        {action}
+      </header>
+      {children}
+    </section>
+  )
+}
+
+export const updated = (iso?: string | null) => (iso ? `Updated ${ago(iso) === 'now' ? 'just now' : ago(iso) + ' ago'}` : 'Waiting for first update')
+
+export function ExtLink({ href, children, className }: { href: string; children: ReactNode; className?: string }) {
+  return (
+    <a className={className ?? 'reg-link'} href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  )
+}
+
+export const fmtDate = (iso: string, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) => (iso ? new Date(iso).toLocaleDateString([], opts) : '')
+export const fmtTime = (iso: string) => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '')
+export const pct = (p: number) => `${Math.round(p * 100)}%`

@@ -163,7 +163,7 @@ Pick **GolfGrip** from the logo switcher, or link straight to `…/knicks-tape/?
 - **Tabs:** Today (golf news with Watch, Results, Tour moves, WDs and Gear filters), Leaderboard (every tour; live boards refresh every 30 s; any event of the season; tap a player for their card; followed players pinned on top), Gear (club and ball news by maker, tour bags, reviews, tester and OEM videos), Watch (where to watch live with direct app links, full rounds and matches, tours and TV, YouTube creators, creator events, gear), Schedule (Big events: majors, Ryder/Presidents/Solheim Cups, Olympics, flagship events, fields with 10+ of the top 50; or any tour, with winners), Rankings (men's OWGR, women's Rolex Rankings, each tour's season race), TGL & WTGL (live scores, standings), My players, The beat (golf writers on Bluesky), Saved, Sources.
 - **Tours:** PGA Tour, Korn Ferry, DP World, LIV, LPGA, PGA Tour Champions, TGL, WTGL and Olympic golf, all from ESPN's public API (`site.api.espn.com`, open to any web page).
 - **Code:** `src/data/golf-sources.ts` (sources, club makers, Bluesky), `src/data/golf.ts` (ESPN schedules, leaderboards, TGL matches, player cards, world rankings), `src/data/golf-state.ts` (live refresh), `src/screens/golf/`, `src/components/Course.tsx` (art and mark), `scripts/snapshot-golf.ts`. Theme: `<html data-brand="golf">`.
-- **Data on the site:** the 20-minute build writes `golf-data.json` (news, videos, posts; excerpt only), `golf.json` (schedules, winners, leaderboards, season races, TGL/WTGL, world rankings) and, with `READER_KEY`, `golf-full.enc.json`. Finished events are cached in `.cache/` (GitHub Actions cache) so each is fetched once.
+- **Data on the site:** the scheduled build writes `golf-data.json` (news, videos, posts; excerpt only), `golf.json` (schedules, winners, leaderboards, season races, TGL/WTGL, world rankings) and, with `READER_KEY`, `golf-full.enc.json`. Finished events are cached in `.cache/` (GitHub Actions cache) so each is fetched once.
 - Each golf step is soft: a failed source keeps the last good copy and the other apps still deploy.
 
 ## The Pinstripe (Yankees app, same site)
@@ -173,8 +173,47 @@ Pick **The Pinstripe** from the logo switcher, or link straight to `…/knicks-t
 - **Tabs:** Today (Yankees news with Hot stove, Games, Injuries, News, Blogs and Highlights filters; stories open in the same reader as Knicks Tape), Game Day (live: score, inning, count, outs, runners, pitcher vs. batter, the current at-bat pitch by pitch on a strike zone, line score, win probability, play-by-play, box score, refreshed every 10 s; before first pitch: countdown, probable starters, TV, tale of the tape; offseason: key dates and last game's box score; tabletop mode on the foldable), Schedule (season ahead, spring, last season's results month by month, October; tap a game for its box score), Stats (leaders, sortable hitting and pitching tables, roster, player cards with season, career, advanced numbers, latest note and recent games), Hot stove (rumors and reports, every transaction, injured list), Standings (every division and both wild card races), Scores (every MLB game on any day, live), The beat (Yankees writers on Bluesky), Watch, Saved, Sources.
 - **Data:** ESPN's public API (`site.api.espn.com`, open to any web page) for schedules, standings, rosters, player stats, transactions, scoreboards and game detail.
 - **Code:** `src/data/nyy-sources.ts` (sources, Bluesky), `src/data/nyy.ts` (ESPN parsers), `src/data/nyy-state.ts` (live refresh), `src/screens/nyy/` (screens and `nyy.css`), `src/components/Pinstripe.tsx` (art and mark), `scripts/snapshot-nyy.ts`. Theme: `<html data-brand="nyy">`.
-- **Data on the site:** the 20-minute build writes `nyy-data.json` (news, videos, posts; excerpt only), `nyy.json` (schedule, standings, roster stats, transactions, last box score) and, with `READER_KEY`, `nyy-full.enc.json`.
+- **Data on the site:** the scheduled build writes `nyy-data.json` (news, videos, posts; excerpt only), `nyy.json` (schedule, standings, roster stats, transactions, last box score) and, with `READER_KEY`, `nyy-full.enc.json`.
 - Each Pinstripe step is soft: a failed source keeps the last good copy and the other apps still deploy.
+
+## The Register (news, politics and world affairs, same site)
+
+Tap the logo and pick **The Register**, or open `?app=register`. It reads like
+Knicks Tape (same story rows, same reader, same private full-text lock) but is
+built to keep up with events, not videos.
+
+- **Briefing**: masthead with the edition time and the minutes until the next
+  refresh, a breaking bar, *Most covered now* (stories that 3+ outlets are on),
+  desk filters (U.S., World, Congress, White House, Courts, Elections, War &
+  security, Economy, Tech & cyber, Testimony, plus five world regions),
+  stories per desk and per hour, a conflict watch and live market odds.
+- **Live wire**: every story and newsroom Bluesky post, newest first.
+- **Congress**: on the floor today, House and Senate roll calls with party
+  splits, bills moving (Congress.gov), executive orders and major rules
+  (Federal Register), new public laws (GovInfo), C-SPAN links.
+- **Hearings**: committee schedule with witnesses and written testimony,
+  testimony in the news, published transcripts.
+- **Elections**: worldwide calendar with countdowns (Wikipedia), race odds.
+- **World**: map with news heat, State Department travel advisories, M5+
+  quakes and disaster alerts; conflict tracker with a 7-day coverage line
+  (GDELT) for each war; news by region.
+- **Signals**: Wikipedia's current events log, Polymarket odds and 24-hour
+  moves, USGS earthquakes, NWS severe weather, GDACS disasters, cyber news.
+
+Sources are in `src/data/register-sources.ts` (wires, public broadcasters,
+papers of record, specialist outlets, and the government's own feeds). The
+intelligence data is `scripts/snapshot-register.ts` -> `src/data/register.json`
+-> `dist/register.json`; parsers live in `src/data/register.ts`.
+
+**Refresh: every 10 minutes.** The deploy workflow now runs on `*/10` (all
+apps ride along), and the app re-reads the site's files plus the sources any
+device may read directly (USGS, NWS, Federal Register, Polymarket) every 10
+minutes and whenever it comes back to the foreground. GitHub sometimes starts
+scheduled runs a few minutes late.
+
+Optional: add a free api.data.gov key as the repo secret `CONGRESS_API_KEY`
+(Settings > Secrets and variables > Actions) for a fuller hearings list and bill
+tracker. Without it the build uses the shared demo key, which is rate limited.
 
 ## Runs on its own (no Claude needed)
 

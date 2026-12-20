@@ -9,6 +9,7 @@ import { useUfcState } from './data/ufc-state'
 import { useGolfState } from './data/golf-state'
 import { useGiantsState } from './data/giants-state'
 import { useNyyState } from './data/nyy-state'
+import { useRegisterState } from './data/register-state'
 
 function useAppState(brand: Brand) {
   const cfg = BRANDS[brand]
@@ -25,6 +26,7 @@ function useAppState(brand: Brand) {
   const golfState = useGolfState(brand === 'golf')
   const giantsState = useGiantsState(brand === 'giants')
   const nyyState = useNyyState(brand === 'nyy')
+  const registerState = useRegisterState(brand === 'register')
   const feeds = useFeeds(enabled, cfg)
   const vault = useVault(feeds.feed.updatedAt, cfg)
 
@@ -51,10 +53,11 @@ function useAppState(brand: Brand) {
     ...golfState,
     ...giantsState,
     ...nyyState,
+    ...registerState,
     ...feeds,
     ...vault,
     refresh: async () => {
-      await Promise.all([feeds.refresh(), brand === 'ufc' ? ufcState.refreshUfc() : brand === 'golf' ? golfState.refreshGolf() : brand === 'giants' ? giantsState.refreshGiants() : brand === 'nyy' ? nyyState.refreshNyy() : sportsState.refreshSports()])
+      await Promise.all([feeds.refresh(), brand === 'ufc' ? ufcState.refreshUfc() : brand === 'golf' ? golfState.refreshGolf() : brand === 'giants' ? giantsState.refreshGiants() : brand === 'nyy' ? nyyState.refreshNyy() : brand === 'register' ? registerState.refreshRegister() : sportsState.refreshSports()])
     },
   }
 }

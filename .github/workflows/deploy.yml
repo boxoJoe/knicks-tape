@@ -1,4 +1,5 @@
-# Builds the public web app and refreshes every feed every 20 minutes.
+# Builds the public web app and refreshes every feed every 10 minutes
+# (The Register, the news-and-politics app, asks for 10; the others ride along).
 # The feeds are fetched here on GitHub's servers, so the site needs no backend.
 name: Build & deploy web app
 
@@ -6,7 +7,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '*/20 * * * *'
+    - cron: '*/10 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -42,6 +43,8 @@ jobs:
           REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
           # Optional: passphrase that encrypts full article text for the owner's private reader
           READER_KEY: ${{ secrets.READER_KEY }}
+          # Optional: free api.data.gov key for The Register's committee hearings + bill tracker
+          CONGRESS_API_KEY: ${{ secrets.CONGRESS_API_KEY }}
           REDDIT_USER_AGENT: ${{ vars.REDDIT_USER_AGENT || 'web:knicks-tape:v0.1' }}
       - uses: actions/upload-pages-artifact@v3
         with:

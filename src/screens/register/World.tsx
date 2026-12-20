@@ -1,0 +1,150 @@
+// The World desk: a live map (coverage heat, travel advisories, quakes and
+// disasters), conflict trackers with a 7-day coverage pulse, regions, and
+// the international news.
+import { useMemo, useState } from 'react'
+import { Chips } from '../../components/ui'
+import { COUNTRY_WORDS, CONFLICTS, REGIONS } from '../../data/register'
+import type { Story } from '../../data/types'
+import { useApp } from '../../state'
+import { ExtLink, fmtDate, Mod, Spark, StoryList, useRegisterStories } from './parts'
+import { WorldMap, type MapDot } from './WorldMap'
+
+type Layer = 'news' | 'advisory' | 'hazards'
+const ADV = ['', '#9ca3af', '#facc15', '#f97316', '#dc2626']
+const ADV_LABEL = ['', 'Normal precautions', 'Increased caution', 'Reconsider travel', 'Do not travel']
+
+export function World({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
+  const { reg, watchlist, toggleWatch } = useApp()
+  const stories = useRegisterStories()
+  const [layer, setLayer] = useState<Layer>('news')
+  const [picked, setPicked] = useState<string | null>(null)
+  const [region, setRegion] = useState('all')
+  const day = useMemo(() => stories.filter((s) => Date.now() - new Date(s.publishedAt).getTime() < 864e5), [stories])
+
+  const heat = useMemo(() => {
+    const n: Record<string, number> = {}
+    for (const s of day) for (const [c, re] of Object.entries(COUNTRY_WORDS)) if (re.test(s.title)) n[c] = (n[c] ?? 0) + 1
+    return n
+  }, [day])
+  const fills = useMemo(() => {
+    const f: Record<string, string> = {}
+    if (layer === 'news') {
+      const max = Math.max(1, ...Object.values(heat))
+      for (const [c, v] of Object.entries(heat)) f[c] = `color-mix(in srgb, #c8102e ${Math.round(18 + (v / max) * 72)}%, var(--map-land))`
+    } else if (layer === 'advisory') for (const a of reg.advisories) if (a.map) f[a.map] = ADV[a.level]
+    return f
+  }, [layer, heat, reg.advisories])
+  const dots: MapDot[] = useMemo(() => {
+    if (layer !== 'hazards') return []
+    const q = reg.quakes.filter((x) => x.mag >= 5).map((x) => ({ id: x.id, lat: x.lat, lon: x.lon, r: 2 + (x.mag - 4.5) * 2.4, color: '#f97316', title: `M${x.mag.toFixed(1)} ${x.place}` }))
+    const d = reg.disasters.filter((x) => x.lat != null && x.level !== 'Green').map((x) => ({ id: x.id, lat: x.lat!, lon: x.lon!, r: x.level === 'Red' ? 9 : 6, color: x.level === 'Red' ? '#dc2626' : '#eab308', title: x.title }))
+    return [...q, ...d]
+  }, [layer, reg.quakes, reg.disasters])
+
+  const pickedStories = picked ? stories.filter((s) => (COUNTRY_WORDS[picked] ?? new RegExp(picked, 'i')).test(`${s.title} ${s.dek ?? ''}`)) : []
+  const pickedAdv = picked ? reg.advisories.find((a) => a.map === picked) : undefined
+  const worldNews = useMemo(() => {
+    const w = stories.filter((s) => s.tags.includes('world'))
+    if (region === 'all') return w
+    const re = REGIONS.find((r) => r.id === region)!.re
+    return w.filter((s) => re.test(`${s.title} ${s.dek ?? ''}`))
+  }, [stories, region])
+  const conflicts = CONFLICTS.map((c) => ({ c, today: day.filter((s) => c.re.test(s.title)), pulse: reg.pulse[c.id] ?? [] })).sort((a, b) => Number(watchlist.has(b.c.id)) - Number(watchlist.has(a.c.id)) || b.today.length - a.today.length)
+
+  return (
+    <div className="screen reg-world">
+      <Mod title="World map" note={layer === 'news' ? 'Countries in today’s headlines' : layer === 'advisory' ? 'U.S. State Department travel advisories' : 'M5+ earthquakes (7 days) and orange/red disaster alerts'}>
+        <Chips value={layer} onChange={setLayer} options={[{ id: 'news', label: 'News heat' }, { id: 'advisory', label: 'Travel advisories' }, { id: 'hazards', label: 'Quakes & disasters' }]} />
+        <WorldMap fills={fills} dots={dots} onPick={(c) => setPicked(c === picked ? null : c)} picked={picked} label="World map" />
+        {layer === 'advisory' && (
+          <div className="legend">
+            {[4, 3, 2, 1].map((l) => (
+              <span key={l}>
+                <i style={{ background: ADV[l] }} /> {l} · {ADV_LABEL[l]}
+              </span>
+            ))}
+          </div>
+        )}
+        {picked && (
+          <div className="picked">
+            <h3 className="reg-h3">{picked}</h3>
+            {pickedAdv && (
+              <p className="reg-sub">
+                <i className="adv-dot" style={{ background: ADV[pickedAdv.level] }} /> Level {pickedAdv.level}: {ADV_LABEL[pickedAdv.level]} · <ExtLink href={pickedAdv.url}>advisory</ExtLink>
+              </p>
+            )}
+            <StoryList stories={pickedStories} open={open} activeId={activeId} limit={8} empty={`No recent stories about ${picked}.`} />
+          </div>
+        )}
+      </Mod>
+
+      <Mod title="Conflict tracker" note="Stories today · 7-day share of world coverage (GDELT) · star to pin">
+        <div className="reg-conflicts">
+          {conflicts.map(({ c, today, pulse }) => {
+            const last = pulse.at(-1) ?? 0
+            const prior = pulse.length > 8 ? pulse.slice(-8, -4).reduce((a, b) => a + b, 0) / 4 : 0
+            const trend = prior ? Math.round(((pulse.slice(-4).reduce((a, b) => a + b, 0) / 4 - prior) / prior) * 100) : null
+            return (
+              <article key={c.id} className="reg-conflict card">
+                <header>
+                  <span>
+                    <strong>{c.name}</strong>
+                    <small>
+                      {today.length} stories today
+                      {trend !== null && <> · coverage {trend >= 0 ? '▲' : '▼'} {Math.abs(trend)}% vs yesterday</>}
+                      {last ? ` · ${last.toFixed(2)}% of world news` : ''}
+                    </small>
+                  </span>
+                  <button className={watchlist.has(c.id) ? 'pin on' : 'pin'} aria-pressed={watchlist.has(c.id)} aria-label={`Pin ${c.name}`} onClick={() => toggleWatch(c.id)}>
+                    ★
+                  </button>
+                </header>
+                <Spark values={pulse} w={320} h={44} color="#c8102e" />
+                <ul>
+                  {today.slice(0, 3).map((s) => (
+                    <li key={s.id}>
+                      <button onClick={() => open(s)}>{s.title}</button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="hearing-docs">
+                  {c.links.map((l) => (
+                    <ExtLink key={l.url} href={l.url}>
+                      {l.label}
+                    </ExtLink>
+                  ))}
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      </Mod>
+
+      {reg.advisories.length > 0 && (
+        <Mod title="Travel advisories" note="Latest State Department changes">
+          <ul className="docs">
+            {[...reg.advisories]
+              .sort((a, b) => b.date.localeCompare(a.date))
+              .slice(0, 8)
+              .map((a) => (
+                <li key={a.country}>
+                  <a href={a.url} target="_blank" rel="noopener noreferrer">
+                    <small>
+                      <i className="adv-dot" style={{ background: ADV[a.level] }} /> Level {a.level} · {fmtDate(a.date)}
+                    </small>
+                    <strong>
+                      {a.country}: {ADV_LABEL[a.level]}
+                    </strong>
+                  </a>
+                </li>
+              ))}
+          </ul>
+        </Mod>
+      )}
+
+      <h2 className="h2">International news</h2>
+      <Chips value={region} onChange={setRegion} options={[{ id: 'all', label: 'All regions' }, ...REGIONS.map((r) => ({ id: r.id, label: r.label }))]} />
+      <StoryList stories={worldNews} open={open} activeId={activeId} limit={80} />
+    </div>
+  )
+}

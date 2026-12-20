@@ -3,6 +3,7 @@ import { UFC_SOURCES } from './ufc-sources.ts'
 import { GOLF_SOURCES } from './golf-sources.ts'
 import { GIANTS_SOURCES } from './giants-sources.ts'
 import { NYY_SOURCES } from './nyy-sources.ts'
+import { REGISTER_SOURCES } from './register-sources.ts'
 
 // The source registry. Adding a source = adding a row here. Rows with a `feed`
 // are fetched live by ./feeds.ts. `knicksOnly` filters a league-wide feed down
@@ -67,7 +68,7 @@ export const BLUESKY: Account[] = [
 ]
 
 
-export const sourceById = (id: string) => SOURCES.find((s) => s.id === id) ?? UFC_SOURCES.find((s) => s.id === id) ?? GOLF_SOURCES.find((s) => s.id === id) ?? GIANTS_SOURCES.find((s) => s.id === id) ?? NYY_SOURCES.find((s) => s.id === id) ?? SOURCES[0]
+export const sourceById = (id: string) => SOURCES.find((s) => s.id === id) ?? UFC_SOURCES.find((s) => s.id === id) ?? GOLF_SOURCES.find((s) => s.id === id) ?? GIANTS_SOURCES.find((s) => s.id === id) ?? NYY_SOURCES.find((s) => s.id === id) ?? REGISTER_SOURCES.find((s) => s.id === id) ?? SOURCES[0]
 
 export const KIND_LABEL: Record<Source['kind'], string> = {
   news: 'News',
@@ -76,4 +77,5 @@ export const KIND_LABEL: Record<Source['kind'], string> = {
   social: 'Social',
   video: 'Video',
   podcast: 'Podcasts',
+  gov: 'Government',
 }
