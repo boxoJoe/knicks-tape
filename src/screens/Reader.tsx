@@ -40,6 +40,29 @@ function useReaderText(story: Story | null) {
   return state.id === story?.id ? state : {}
 }
 
+/** Shown under an excerpt when the private reader is locked on this device: unlock without leaving the story. */
+function UnlockHere() {
+  const app = useApp()
+  const [draft, setDraft] = useState('')
+  return (
+    <form
+      className="vault reader-unlock"
+      onSubmit={(e) => {
+        e.preventDefault()
+        app.setReaderKey(draft.trim())
+      }}
+    >
+      <p className="excerpt-note">{app.vaultState === 'wrong' ? 'That passphrase did not work. Try again.' : 'Full articles are locked on this device. Enter your reader passphrase once to open them here.'}</p>
+      <div className="vault-row">
+        <input type="password" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Passphrase" aria-label="Reader passphrase" autoComplete="current-password" />
+        <button className="primary" type="submit" disabled={!draft.trim()}>
+          Unlock
+        </button>
+      </div>
+    </form>
+  )
+}
+
 function openOriginal(e: React.MouseEvent, url: string) {
   // In the iOS app, open in SFSafariViewController (has Safari Reader + your logins).
   if (Capacitor.isNativePlatform()) {
@@ -51,6 +74,11 @@ function openOriginal(e: React.MouseEvent, url: string) {
 export function Reader({ story, onClose, asSheet }: { story: Story | null; onClose: () => void; asSheet: boolean }) {
   const app = useApp()
   const reader = useReaderText(story)
+  const missing = !!story && !story.full && !app.fullText[story.id] && app.vaultState === 'open'
+  const refreshVault = app.refreshVault
+  useEffect(() => {
+    if (missing) refreshVault()
+  }, [missing, story?.id, refreshVault])
   if (!story)
     return (
       <div className="reader empty-reader">
@@ -63,6 +91,9 @@ export function Reader({ story, onClose, asSheet }: { story: Story | null; onClo
   const body = pulled ?? story.body
   const full = !!pulled || story.full
   const locked = s.access !== 'free' && !app.subscribed.has(s.id)
+  const vaultLocked = app.vaultState === 'locked' || app.vaultState === 'wrong'
+  // Why there is only an excerpt, in plain words.
+  const why = s.agg === 'gnews' ? `This headline comes from Google News, which hides the article's address, so only ${story.outlet ?? 'the publisher'} can show the text.` : s.access !== 'free' ? '' : `${story.outlet ?? s.name} did not give its text to the reader for this story.`
   const players = app.sports.players.filter((p) => story.players?.includes(p.key))
   return (
     <div className={asSheet ? 'reader sheet' : 'reader'} role={asSheet ? 'dialog' : undefined} aria-modal={asSheet || undefined} aria-label={story.title}>
@@ -93,7 +124,7 @@ export function Reader({ story, onClose, asSheet }: { story: Story | null; onClo
               <p key={i}>{p}</p>
             ))}
             {(pulled || story.extracted) && <p className="excerpt-note">Text pulled from {story.outlet ?? s.name} in reader mode.</p>}
-            {!full && !reader.loading && body.length > 0 && <p className="excerpt-note">This source shares an excerpt. Open it for the full story.</p>}
+            {!full && !reader.loading && body.length > 0 && !vaultLocked && <p className="excerpt-note">{app.vaultState === 'open' ? why : 'This source shares an excerpt.'} Open it for the full story.</p>}
           </>
         ) : locked ? (
           <div className="paywall">
@@ -103,6 +134,8 @@ export function Reader({ story, onClose, asSheet }: { story: Story | null; onClo
             </p>
           </div>
         ) : null}
+        {!full && !locked && !reader.loading && vaultLocked && <UnlockHere />}
+        {!full && !locked && !body?.length && app.vaultState === 'open' && why && <p className="excerpt-note">{why}</p>}
         {players.length > 0 && (
           <div className="in-story">
             <span>In this story</span>
