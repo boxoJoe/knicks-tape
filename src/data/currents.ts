@@ -927,10 +927,12 @@ const titleCase = (s: string) => s.replace(/-+/g, ' ').replace(/\b(\w)/g, (c) =>
 export function parseCalendarLinks(html: string, org: IsoId, base: string): Meeting[] {
   const out: Meeting[] = []
   const tz = isoById(org)!.tz
+  let prevEnd = 0
   for (const m of html.matchAll(/href="([^"]+)"/g)) {
     const href = m[1].replace(/&amp;/g, '&')
     let title = ''
     let start = ''
+    let timed = /-(am|pm)\/?$/.test(href)
     let x: RegExpMatchArray | null
     if ((x = href.match(/\/calendar\/(\d{2})(\d{2})(\d{4})-([^/?#"]+)/))) {
       title = titleCase(decodeURIComponent(x[4]))
@@ -940,13 +942,76 @@ export function parseCalendarLinks(html: string, org: IsoId, base: string): Meet
       const mo = MON3.indexOf(x[2]) + 1
       const h = x[5] ? (+x[5] % 12) + (x[7] === 'pm' ? 12 : 0) : 12
       if (mo) start = zoned(+x[4], mo, +x[3], h, x[6] ? +x[6] : 0, tz)
-    } else if ((x = href.match(/\/calendar-list\/([a-z0-9-]+?)-(\d{4})(\d{2})(\d{2})(?:-\d{1,2})?\/?$/))) {
-      title = titleCase(x[1])
-      start = zoned(+x[2], +x[3], +x[4], 12, 0, tz)
+    } else if ((x = href.match(/\/calendar-list\/([a-z0-9-]+?)-(\d{4})(\d{2})(\d{2})(?:-\d{1,2}){0,2}\/?$/))) {
+      // SPP: the start time ("9:00 AM") is printed just before the meeting's link.
+      title = titleCase(x[1]).replace(/^Marketsplus\b/, 'Markets+')
+      const before = html.slice(prevEnd, m.index).replace(/<[^>]+>/g, ' ')
+      const t = [...before.matchAll(/\b(\d{1,2}):(\d{2})\s*([AP])M\b/gi)].pop()
+      prevEnd = (m.index ?? 0) + m[0].length
+      timed = !!t
+      start = zoned(+x[2], +x[3], +x[4], t ? (+t[1] % 12) + (t[3].toUpperCase() === 'P' ? 12 : 0) : 12, t ? +t[2] : 0, tz)
     }
     if (!title || !start) continue
     const url = href.startsWith('http') ? href : new URL(href, base).toString()
-    if (!out.some((o) => o.url === url)) out.push({ id: url, org, title, start, allDay: !/-(am|pm)\/?$/.test(href), url, source: `${isoById(org)!.short} calendar` })
+    if (!out.some((o) => o.url === url)) out.push({ id: url, org, title, start, allDay: !timed, url, source: `${isoById(org)!.short} calendar` })
+  }
+  return out
+}
+/**
+ * California ISO "Upcoming meetings" list (caiso.com/meetings-events/meetings). Each entry reads, in order:
+ * an optional kind ("Holiday", "Deadline"), the title, contact and notes, then the date ("12/22/2026"),
+ * an optional time range ("1:00 PM - 2:00 PM") and an optional place ("Online").
+ */
+export function parseCaisoMeetings(html: string): Meeting[] {
+  const from = html.search(/Upcoming meetings/i)
+  const to = html.search(/Meetings by topic/i)
+  const part = html.slice(from > 0 ? from : 0, to > from ? to : undefined)
+  const H = '\u0001'
+  const L = '\u0002'
+  const lines = part
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<h[2-6][^>]*>/gi, `\n${H}`)
+    .replace(/<a\b[^>]*href="([^"]+)"[^>]*>/gi, (_, h: string) => `${L}${h}${L}`)
+    .replace(/<\/?(p|div|li|ul|ol|h\d|tr|td|th|br|section|article|header|footer|span|time|button|dl|dt|dd)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&#0?39;|&rsquo;/g, "'")
+    .split('\n')
+    .map((l) => l.replace(/[ \t\r]+/g, ' ').trim())
+    .filter((l) => l.replace(new RegExp(`[${H}]`, 'g'), '').trim())
+  const text = (l: string) => l.replace(new RegExp(`${L}[^${L}]*${L}|${H}`, 'g'), '').replace(/\s+/g, ' ').trim()
+  const KIND = /^(holiday|deadline|meeting|event|training|webinar|workshop|conference)s?$/i
+  const PLACE = /^(online|close|hybrid\b.*|in[- ]person\b.*|.*\bfolsom\b.*|.*,\s*ca\b.*)$/i
+  const DATE = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/
+  const TIME = /^(\d{1,2}):(\d{2})\s*([AP])M\b/i
+  const out: Meeting[] = []
+  let chunk: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const d = text(lines[i]).match(DATE)
+    if (!d) {
+      chunk.push(lines[i])
+      continue
+    }
+    const t = text(lines[i + 1] ?? '').match(TIME)
+    if (t) i++
+    let location: string | undefined
+    if (PLACE.test(text(lines[i + 1] ?? '')) && !/^close$/i.test(text(lines[i + 1]))) location = text(lines[++i])
+    // The entry's own lines: drop what the entry before left behind, the section heading and the kind.
+    let body = chunk.filter((l) => text(l) && !/^upcoming meetings$/i.test(text(l)))
+    chunk = []
+    while (body.length && PLACE.test(text(body[0]))) body = body.slice(1)
+    const kind = body.length && KIND.test(text(body[0])) ? text(body[0]).toLowerCase() : ''
+    if (kind) body = body.slice(1)
+    const head = body.find((l) => l.includes(H) && text(l).length > 3 && !KIND.test(text(l))) ?? body[0]
+    let title = head ? text(head) : ''
+    if (!title || title.length > 160 || /^holiday/.test(kind)) continue
+    title = title.replace(/^(canceled|cancelled|postponed|rescheduled)\s*[:-]?\s*/i, (_, w: string) => `${w[0].toUpperCase()}${w.slice(1).toLowerCase()}: `)
+    const more = body.map((l) => l.match(new RegExp(`${L}(https?://[^${L}]*caiso\\.com/[^${L}]*|/[^${L}]*)${L}\\s*View more events`, 'i'))?.[1]).find(Boolean)
+    const page = more ? new URL(more, 'https://www.caiso.com').toString() : 'https://www.caiso.com/meetings-events/meetings'
+    const start = zoned(+d[3], +d[1], +d[2], t ? (+t[1] % 12) + (t[3].toUpperCase() === 'P' ? 12 : 0) : 12, t ? +t[2] : 0, isoById('CAISO')!.tz)
+    const id = `caiso-${d[3]}${d[1].padStart(2, '0')}${d[2].padStart(2, '0')}-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60)}`
+    if (!out.some((o) => o.id === id)) out.push({ id, org: 'CAISO', title, start, allDay: !t, location, url: page, source: 'CAISO calendar' })
   }
   return out
 }

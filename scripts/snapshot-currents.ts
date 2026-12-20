@@ -14,7 +14,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { inflateRawSync } from 'node:zlib'
 import {
-  CAISO_HUBS, EIA_BAS, EMPTY_CURRENTS, frQuery, frResults, ISOS, localDay, parseCaisoDemand, parseCaisoLmp, parseCaisoNomogram, parseCalendarLinks, parseCombinedNotice, parseEia, parseErcotCondition, parseErcotDam,
+  CAISO_HUBS, EIA_BAS, EMPTY_CURRENTS, frQuery, frResults, ISOS, localDay, parseCaisoDemand, parseCaisoLmp, parseCaisoNomogram, parseCaisoMeetings, parseCalendarLinks, parseCombinedNotice, parseEia, parseErcotCondition, parseErcotDam,
   parseErcotOutages, parseErcotRtPrices, parseErcotSupplyDemand, parseGridWeather, parseIcs, parseIsoneCalendar, parseIsoneCondition, parseIsoneDaLmp, parseIsoneLoad, parseIsoneRtPrices, parseMisoConstraints, parseMisoDaLmp, parseMisoLoad,
   parseMisoRtPrices, parseNyisoConstraints, parseNyisoDaPrices, parseNyisoEvents, parseNyisoForecast, parseNyisoGenOutages, parseNyisoLoad, parseNyisoOutages, parseNyisoRtPrices, parseReactors, parseSppConstraints, parseSppMtlf, parseSppRtPrices,
   parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries,
@@ -494,8 +494,22 @@ const meetings: Meeting[] = []
 const add = (list: Meeting[]) => meetings.push(...list)
 add(await step('PJM meetings calendar', async () => parseIcs(await get('https://www.pjm.com/pjmfiles/calendar/PJM-Meetings.ics'), 'PJM', 'PJM calendar', 'America/New_York'), prev.meetings.filter((m) => m.source === 'PJM calendar')))
 add(await step('ERCOT meetings calendar', async () => parseCalendarLinks(await get('https://www.ercot.com/calendar'), 'ERCOT', 'https://www.ercot.com'), prev.meetings.filter((m) => m.source === 'ERCOT calendar')))
-add(await step('CAISO meetings calendar', async () => parseCalendarLinks(await get('https://www.caiso.com/meetings-events/events'), 'CAISO', 'https://www.caiso.com'), prev.meetings.filter((m) => m.source === 'CAISO calendar')))
-add(await step('SPP meetings calendar', async () => parseCalendarLinks(await get('https://www.spp.org/calendar/'), 'SPP', 'https://www.spp.org'), prev.meetings.filter((m) => m.source === 'SPP calendar')))
+// California ISO draws its full calendar in the browser; the meetings page carries the coming days as plain text.
+add(
+  await step(
+    'CAISO meetings calendar',
+    async () => {
+      const html = await get('https://www.caiso.com/meetings-events/meetings')
+      const list = [...parseCaisoMeetings(html), ...parseCalendarLinks(html, 'CAISO', 'https://www.caiso.com')]
+      if (!list.length) throw new Error(`nothing read: ${html.length} bytes, ${(html.match(/\b\d{1,2}\/\d{1,2}\/20\d{2}\b/g) ?? []).length} dates, heading ${/Upcoming meetings/i.test(html) ? 'found' : 'missing'}`)
+      // The page lists only the next few days, so meetings read on earlier runs stay until they pass.
+      const kept = prev.meetings.filter((m) => m.source === 'CAISO calendar' && m.start > iso(now) && !list.some((n) => n.id === m.id))
+      return [...list, ...kept]
+    },
+    prev.meetings.filter((m) => m.source === 'CAISO calendar'),
+  ),
+)
+add(await step('SPP meetings calendar', async () => parseCalendarLinks(await get('https://www.spp.org/events/'), 'SPP', 'https://www.spp.org'), prev.meetings.filter((m) => m.source === 'SPP calendar')))
 add(
   await step(
     'ISO-NE committee calendars',
