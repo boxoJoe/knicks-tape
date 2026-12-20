@@ -3,9 +3,8 @@
 import { useMemo } from 'react'
 import { Icon } from '../../components/Icon'
 import { VideoRow } from '../../components/Social'
-import { STROKE_TOURS, tourById, type GolfEvent, type Replay, type TourId } from '../../data/golf'
-import { isFullRound, replayUrl, thumb, watchPlan } from '../../data/golf-watch'
-import { sourceById } from '../../data/sources'
+import { STROKE_TOURS, tourById, type GolfEvent, type TeamMatch, type TourId } from '../../data/golf'
+import { isFullRound, isRecentEvent, runtime, thumb, watchPlan, watchUrl } from '../../data/golf-watch'
 import type { Video } from '../../data/types'
 import { gameDay, gameTime } from '../../lib/time'
 import { useApp } from '../../state'
@@ -83,44 +82,68 @@ export function WatchGuide({ limit }: { limit?: number }) {
   )
 }
 
-const asVideo = (r: Replay, v: Replay['videos'][number]): Video => ({ id: `${r.list}:${v.id}`, sourceId: r.sourceId, title: v.title, description: '', url: replayUrl(r, v.id), publishedAt: '', thumb: thumb(v.id) })
-
-/** Full-round videos from the channels' newest uploads, newest first. */
-export function useFullRounds() {
-  const { feed } = useApp()
-  return useMemo(() => feed.videos.filter((v) => isFullRound(v.title)), [feed.videos])
+/** Recent full events, newest first: full rounds, matches, broadcasts and extended coverage, plus TGL/WTGL replays. */
+type Item = { kind: 'video'; at: string; v: Video } | { kind: 'match'; at: string; m: TeamMatch }
+export function useFullEvents(): Item[] {
+  const { feed, golf } = useApp()
+  return useMemo(() => {
+    const seen = new Set<string>()
+    const items: Item[] = []
+    for (const e of golf.fullEvents ?? []) {
+      seen.add(e.id)
+      items.push({ kind: 'video', at: e.publishedAt, v: { id: e.id, sourceId: e.sourceId, title: e.title, description: runtime(e.secs), url: watchUrl(e.id), publishedAt: e.publishedAt, thumb: thumb(e.id) } })
+    }
+    // Between site updates: full rounds from the channels' feeds.
+    for (const v of feed.videos) {
+      const id = v.url.match(/v=([\w-]{11})/)?.[1] ?? v.id
+      if (!seen.has(id) && isFullRound(v.title) && isRecentEvent(v.title, golf.events)) items.push({ kind: 'video', at: v.publishedAt, v })
+    }
+    // TGL and WTGL air on ESPN; finished matches from the last three weeks replay in the ESPN app.
+    const since = new Date(Date.now() - 21 * 864e5).toISOString()
+    for (const m of golf.matches) if (m.state === 'post' && m.date >= since) items.push({ kind: 'match', at: m.date, m })
+    return items.sort((a, b) => b.at.localeCompare(a.at))
+  }, [feed.videos, golf.fullEvents, golf.matches, golf.events])
 }
 
-export function FullRounds({ compact }: { compact?: boolean }) {
-  const { golf } = useApp()
-  const fresh = useFullRounds()
-  const replays = golf.replays ?? []
-  if (!fresh.length && !replays.length) return <p className="empty sm">Full rounds and matches load with the next site update.</p>
+function MatchReplay({ m }: { m: TeamMatch }) {
+  const t = tourById(m.tour)
+  const won = (m.home.score ?? 0) > (m.away.score ?? 0) ? m.home : m.away
   return (
-    <>
-      {fresh.length > 0 && (
-        <section className="module">
-          <h2 className="h2">New full rounds & matches</h2>
-          <div className="videos">{fresh.slice(0, compact ? 4 : 30).map((v) => <VideoRow key={v.id} v={v} compact />)}</div>
-        </section>
-      )}
-      {replays.slice(0, compact ? 3 : undefined).map((r) => (
-        <section key={r.list} className="module replay">
-          <h2 className="h2 replay-h">
-            <span>
-              {sourceById(r.sourceId).name} · {r.title}
-            </span>
-            <a href={replayUrl(r)} target="_blank" rel="noreferrer" className="replay-all">
-              Playlist <Icon name="out" size={12} />
-            </a>
-          </h2>
-          <div className="replay-row">
-            {r.videos.slice(0, 12).map((v) => (
-              <VideoRow key={v.id} v={asVideo(r, v)} compact />
-            ))}
-          </div>
-        </section>
-      ))}
-    </>
+    <div className="watch-ev match-replay">
+      <div className="watch-ev-h">
+        <span className="watch-tour">
+          <i className="tour-dot" style={{ background: t.color }} />
+          {t.short}
+        </span>
+        <b>
+          {m.away.name} vs {m.home.name}
+        </b>
+        <small>
+          {gameDay(m.date)} · Final {m.away.score ?? ''}-{m.home.score ?? ''}
+          {m.overtime ? ' (OT)' : ''} · {won.name} won
+        </small>
+      </div>
+      <div className="watch-links">
+        <a className="watch-btn espn" href="https://www.espn.com/watch/" target="_blank" rel="noreferrer">
+          Full match in ESPN app <Icon name="out" size={12} />
+        </a>
+        <a className="watch-btn yt" href={`https://www.youtube.com/@${m.tour === 'wtgl' ? 'WTGL' : 'TGL'}/videos`} target="_blank" rel="noreferrer">
+          Every shot on YouTube <Icon name="out" size={12} />
+        </a>
+      </div>
+    </div>
+  )
+}
+
+export function FullRounds({ limit }: { limit?: number }) {
+  const items = useFullEvents().slice(0, limit)
+  if (!items.length) return <p className="empty sm">Full events load with the next site update.</p>
+  return (
+    <section className="module">
+      <h2 className="h2">Recent full events</h2>
+      <div className="videos">
+        {items.map((x) => (x.kind === 'match' ? <MatchReplay key={x.m.id} m={x.m} /> : <VideoRow key={x.v.id} v={x.v} compact />))}
+      </div>
+    </section>
   )
 }
