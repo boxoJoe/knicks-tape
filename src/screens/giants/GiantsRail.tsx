@@ -31,7 +31,7 @@ export function GiantsRail() {
         </section>
       )}
       <section className="module">
-        <h2 className="h2">Injury report</h2>
+        <h2 className="h2">Injury report ({giants.injuries.length})</h2>
         <InjuryList list={giants.injuries} limit={8} />
       </section>
     </>
