@@ -205,8 +205,9 @@ built to keep up with events, not videos.
 Also on the Briefing: search across every story on file, followed topics
 with their own rows (saved on the device), a "since you last looked" bar with
 the stories most outlets picked up while you were away, and an economy strip
-(Yahoo Finance quotes with FRED daily closes behind them; BLS and Federal
-Reserve report dates). Bills are ranked by how far they have travelled and
+(daily closes from the Treasury and the St. Louis Fed; BLS, BEA and Federal
+Reserve report dates; the optional free repo secret `FRED_API_KEY` reads the
+St. Louis Fed through its API). Bills are ranked by how far they have travelled and
 linked to their roll calls. A story that four or more outlets publish inside
 45 minutes is flagged as breaking.
 

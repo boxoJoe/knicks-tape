@@ -39,7 +39,7 @@ function Economy() {
           </ul>
         </>
       )}
-      <p className="reg-sub">Quotes from Yahoo Finance and the St. Louis Fed (FRED), refreshed with each build and delayed. Report dates from the Bureau of Labor Statistics and the Federal Reserve.</p>
+      <p className="reg-sub">Daily closes from the U.S. Treasury and the St. Louis Fed (FRED), so a day behind the market. Report dates from the Bureau of Labor Statistics, the Bureau of Economic Analysis and the Federal Reserve.</p>
     </>
   )
 }

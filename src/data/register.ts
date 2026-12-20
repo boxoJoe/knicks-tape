@@ -684,31 +684,7 @@ export function mergeMarkets(list: Market[]) {
   return [...m.values()].sort((a, b) => b.volume24h - a.volume24h)
 }
 
-// ---------- Economy: quotes (Yahoo, with FRED daily closes behind it) and release dates ----------
-export const YAHOO: { id: string; symbol: string; label: string; unit: Quote['unit']; group: Quote['group'] }[] = [
-  { id: 'spx', symbol: '^GSPC', label: 'S&P 500', unit: '', group: 'markets' },
-  { id: 'dow', symbol: '^DJI', label: 'Dow', unit: '', group: 'markets' },
-  { id: 'ndq', symbol: '^IXIC', label: 'Nasdaq', unit: '', group: 'markets' },
-  { id: 'vix', symbol: '^VIX', label: 'VIX (fear gauge)', unit: '', group: 'markets' },
-  { id: 'us10', symbol: '^TNX', label: '10-yr Treasury', unit: '%', group: 'rates' },
-  { id: 'us5', symbol: '^FVX', label: '5-yr Treasury', unit: '%', group: 'rates' },
-  { id: 'us30', symbol: '^TYX', label: '30-yr Treasury', unit: '%', group: 'rates' },
-  { id: 'wti', symbol: 'CL=F', label: 'Oil (WTI)', unit: '$', group: 'commodities' },
-  { id: 'brent', symbol: 'BZ=F', label: 'Oil (Brent)', unit: '$', group: 'commodities' },
-  { id: 'gold', symbol: 'GC=F', label: 'Gold', unit: '$', group: 'commodities' },
-  { id: 'dxy', symbol: 'DX-Y.NYB', label: 'Dollar index', unit: '', group: 'markets' },
-]
-export const YAHOO_URL = (symbol: string) => `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1mo&interval=1d`
-export function parseYahoo(raw: string, def: (typeof YAHOO)[number]): Quote | null {
-  const r = (JSON.parse(raw) as { chart?: { result?: { meta?: { regularMarketPrice?: number; regularMarketTime?: number }; indicators?: { quote?: { close?: (number | null)[] }[] } }[] } }).chart?.result?.[0]
-  const closes = (r?.indicators?.quote?.[0]?.close ?? []).filter((x): x is number => typeof x === 'number')
-  const value = r?.meta?.regularMarketPrice ?? closes.at(-1)
-  if (typeof value !== 'number' || !closes.length) return null
-  const prev = closes.length > 1 ? closes.at(-2)! : undefined
-  const change = prev !== undefined ? value - prev : undefined
-  return { id: def.id, label: def.label, unit: def.unit, group: def.group, value, change, pct: prev ? ((value - prev) / prev) * 100 : undefined, asOf: new Date((r?.meta?.regularMarketTime ?? Date.now() / 1000) * 1000).toISOString(), spark: closes.slice(-22) }
-}
-
+// ---------- Economy: official sources only (St. Louis Fed, Treasury, BEA, the Federal Reserve, BLS) ----------
 /** FRED's public chart CSV: one date column, one column per series, blanks where a series has no reading. */
 export const FRED: { id: string; series: string; label: string; unit: Quote['unit']; group: Quote['group'] }[] = [
   { id: 'spx', series: 'SP500', label: 'S&P 500', unit: '', group: 'markets' },
@@ -719,10 +695,29 @@ export const FRED: { id: string; series: string; label: string; unit: Quote['uni
   { id: 'fed', series: 'DFEDTARU', label: 'Fed funds (upper)', unit: '%', group: 'rates' },
   { id: 'wti', series: 'DCOILWTICO', label: 'Oil (WTI)', unit: '$', group: 'commodities' },
   { id: 'brent', series: 'DCOILBRENTEU', label: 'Oil (Brent)', unit: '$', group: 'commodities' },
+  { id: 'vix', series: 'VIXCLS', label: 'VIX (fear gauge)', unit: '', group: 'markets' },
+  { id: 'dxy', series: 'DTWEXBGS', label: 'Dollar (broad index)', unit: '', group: 'markets' },
   { id: 'unrate', series: 'UNRATE', label: 'Unemployment', unit: '%', group: 'economy' },
   { id: 'cpi', series: 'CPIAUCSL', label: 'Inflation (CPI, yr/yr)', unit: '%', group: 'economy' },
 ]
 export const FRED_URL = (series: string, from: string) => `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${series}&cosd=${from}`
+/** The St. Louis Fed's API (free key, repo secret FRED_API_KEY): the supported way to read the same series. */
+export const FRED_API = (series: string, from: string, key: string) => `https://api.stlouisfed.org/fred/series/observations?series_id=${series}&observation_start=${from}&file_type=json&api_key=${key}`
+export function parseFredJson(raw: string, def: (typeof FRED)[number]): Quote | null {
+  const { observations = [] } = JSON.parse(raw) as { observations?: { date: string; value: string }[] }
+  return parseFred(['date,value', ...observations.map((o) => `${o.date},${o.value}`)].join('\n'), def)
+}
+/** Scheduled release days from the same API: jobs report (release 50), CPI (10), GDP (53). */
+export const FRED_RELEASES: { id: number; label: string }[] = [{ id: 50, label: 'Jobs report' }, { id: 10, label: 'Inflation report (CPI)' }, { id: 53, label: 'GDP report' }]
+export const FRED_RELEASE_API = (id: number, key: string) => `https://api.stlouisfed.org/fred/release/dates?release_id=${id}&include_release_dates_with_no_data=true&sort_order=desc&limit=8&file_type=json&api_key=${key}`
+export function parseFredReleases(raw: string, label: string, now = Date.now()): EconEvent[] {
+  const { release_dates = [] } = JSON.parse(raw) as { release_dates?: { date: string }[] }
+  return release_dates
+    .map((r) => new Date(`${r.date}T08:30:00-05:00`))
+    .filter((d) => !Number.isNaN(d.getTime()) && d.getTime() > now - 6 * 3600e3 && d.getTime() < now + 120 * 864e5)
+    .map((d) => ({ date: d.toISOString(), label }))
+    .sort((a, b) => a.date.localeCompare(b.date))
+}
 export function parseFred(csv: string, def: (typeof FRED)[number]): Quote | null {
   const rows = csv.trim().split(/\r?\n/).slice(1).map((l) => l.split(',')).filter((c) => c.length >= 2 && c[1] !== '' && c[1] !== '.' && Number.isFinite(Number(c[1])))
   if (rows.length < 2) return null
@@ -736,6 +731,48 @@ export function parseFred(csv: string, def: (typeof FRED)[number]): Quote | null
   const value = vals.at(-1)!
   const prev = vals.at(-2)
   return { id: def.id, label: def.label, unit: def.unit, group: def.group, value, change: prev !== undefined ? value - prev : undefined, pct: prev && def.unit !== '%' ? ((value - prev) / prev) * 100 : undefined, asOf: iso(`${rows.at(-1)![0]}T21:00:00Z`) || new Date().toISOString(), spark: vals.slice(-22) }
+}
+
+/** Treasury's own daily yield curve (XML): 2, 10 and 30-year, with the month's closes. */
+export const TREASURY_URL = (yyyymm: string) => `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value_month=${yyyymm}`
+export function parseTreasury(xmls: string[]): Quote[] {
+  const days: { date: string; v: Record<string, number> }[] = []
+  for (const xml of xmls)
+    for (const e of xml.split('<entry>').slice(1)) {
+      const date = e.match(/<d:NEW_DATE[^>]*>([^<]+)</)?.[1]
+      if (!date) continue
+      const v: Record<string, number> = {}
+      for (const [k, tagName] of [['us2', 'BC_2YEAR'], ['us10', 'BC_10YEAR'], ['us30', 'BC_30YEAR']] as const) {
+        const x = Number(e.match(new RegExp(`<d:${tagName}[^>]*>([^<]+)<`))?.[1])
+        if (Number.isFinite(x)) v[k] = x
+      }
+      days.push({ date: date.slice(0, 10), v })
+    }
+  days.sort((a, b) => a.date.localeCompare(b.date))
+  const out: Quote[] = []
+  for (const [id, label] of [['us2', '2-yr Treasury'], ['us10', '10-yr Treasury'], ['us30', '30-yr Treasury']] as const) {
+    const vals = days.filter((d) => d.v[id] !== undefined)
+    if (!vals.length) continue
+    const value = vals.at(-1)!.v[id]
+    const prev = vals.at(-2)?.v[id]
+    out.push({ id, label, unit: '%', group: 'rates', value, change: prev !== undefined ? value - prev : undefined, asOf: iso(`${vals.at(-1)!.date}T20:30:00Z`) || new Date().toISOString(), spark: vals.slice(-22).map((d) => d.v[id]) })
+  }
+  return out
+}
+
+/** BEA's published release calendar (JSON): GDP and the PCE inflation report. */
+export function parseBea(raw: string, now = Date.now()): EconEvent[] {
+  const j = JSON.parse(raw.replace(/^\uFEFF/, '')) as Record<string, { release_dates?: string[] }>
+  const out: EconEvent[] = []
+  for (const [name, v] of Object.entries(j)) {
+    const label = /^gross domestic product$/i.test(name) ? 'GDP report' : /personal income and outlays/i.test(name) ? 'Spending and inflation report (PCE)' : null
+    if (!label) continue
+    for (const d of v?.release_dates ?? []) {
+      const t = new Date(d).getTime()
+      if (!Number.isNaN(t) && t > now - 6 * 3600e3) out.push({ date: new Date(t).toISOString(), label })
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date))
 }
 
 /** An .ics calendar (BLS release schedule): the events whose name matches, from today on. */
@@ -756,7 +793,7 @@ export function parseFedCalendar(raw: string, now = Date.now()): EconEvent[] {
   const j = JSON.parse(raw.replace(/^\uFEFF/, '')) as { events?: { title?: string; month?: string; days?: string; time?: string; type?: string }[] }
   const out: EconEvent[] = []
   for (const e of j.events ?? []) {
-    if (!e.title || !e.month || !/FOMC/i.test(e.title) || /minutes/i.test(e.title)) continue
+    if (!e.title || !e.month || !/FOMC/i.test(`${e.title} ${e.type ?? ''}`) || /minutes/i.test(e.title)) continue
     const day = (e.days ?? '').match(/\d{1,2}/g)?.at(-1)
     if (!day) continue
     const date = new Date(`${e.month}-${day.padStart(2, '0')}T14:00:00-05:00`)
