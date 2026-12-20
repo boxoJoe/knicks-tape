@@ -628,7 +628,9 @@ export function parseCapSpace(html: string): CapSpace | null {
     const n = Number(m.replace(/[^0-9.]/g, ''))
     return m.includes('-') || m.includes('(') ? -n : n
   }
-  const hits = [...html.matchAll(/new-york-giants"[^>]*>[^<]*<\/a>\s*<\/td>\s*<td[^>]*>\s*(?:<[^>]+>\s*)*([-(]?\$[\d,]+\)?)/g)].map((m) => money(m[1]))
+  // Each table (this season, then next) has one row per team: take the first dollar figure in the Giants' row.
+  const rows = (html.match(/<tr[\s>][\s\S]*?<\/tr>/gi) ?? []).filter((r) => /new-york-giants|>\s*(New York )?Giants\s*</i.test(r))
+  const hits = rows.map((r) => r.replace(/<[^>]+>/g, ' ').match(/[-(]?\s?\$[\d,]{5,}\)?/)?.[0]).filter(Boolean).map((m) => money(m!))
   const ok = hits.filter((n) => Number.isFinite(n) && Math.abs(n) < 200e6)
   return ok.length ? { space: ok[0], next: ok[1], at: new Date().toISOString() } : null
 }
