@@ -36,11 +36,11 @@ function Masthead({ stories }: { stories: Story[] }) {
     <header className="hero reg-hero">
       <MastArt />
       <div className="reg-mast">
-        <p className="reg-dateline">{new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>
         <h1>The Register</h1>
         <p className="reg-edition">
-          News · Politics · World{stamp ? ` · Edition ${new Date(stamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}
-          {next !== null && <span> · next in {next || '<1'} min</span>}
+          {new Date().toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}
+          {stamp ? ` · ${new Date(stamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}
+          {next !== null && <span> · next {next || '<1'}m</span>}
         </p>
       </div>
       <div className="strip reg-strip">
