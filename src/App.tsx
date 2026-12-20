@@ -14,23 +14,25 @@ import { Rumors } from './screens/Rumors'
 import { Schedule } from './screens/Schedule'
 import { Sources } from './screens/Sources'
 import { Team } from './screens/Team'
+import { League } from './screens/League'
 import { Rail, Today } from './screens/Today'
 import { AppProvider, useApp } from './state'
 
-type Route = 'today' | 'watch' | 'beat' | 'schedule' | 'game' | 'team' | 'rumors' | 'saved' | 'sources'
+type Route = 'today' | 'watch' | 'beat' | 'schedule' | 'league' | 'game' | 'team' | 'rumors' | 'saved' | 'sources'
 
 const NAV: { id: Route; label: string; icon: string; title: string }[] = [
   { id: 'today', label: 'Today', icon: 'today', title: 'Today' },
   { id: 'watch', label: 'Watch', icon: 'media', title: 'Watch' },
   { id: 'beat', label: 'The beat', icon: 'chat', title: 'The beat' },
   { id: 'schedule', label: 'Schedule', icon: 'schedule', title: 'Schedule' },
+  { id: 'league', label: 'Standings', icon: 'trophy', title: 'NBA standings' },
   { id: 'game', label: 'Game Day', icon: 'game', title: 'Game Day' },
-  { id: 'team', label: 'Team', icon: 'team', title: 'Team' },
+  { id: 'team', label: 'Stats', icon: 'team', title: 'Knicks stats' },
   { id: 'rumors', label: 'Rumors', icon: 'rumor', title: 'Rumor mill' },
   { id: 'saved', label: 'Saved', icon: 'saved', title: 'Saved' },
   { id: 'sources', label: 'Sources', icon: 'sources', title: 'Sources & alerts' },
 ]
-const TABS: Route[] = ['today', 'watch', 'beat', 'schedule']
+const TABS: Route[] = ['today', 'watch', 'beat', 'schedule', 'league']
 const READER_ROUTES: Route[] = ['today', 'beat', 'saved']
 
 const fromHash = (): Route => {
@@ -70,7 +72,7 @@ function Shell() {
   const [bb, setBb] = useState(0)
   const { refresh, feed } = useApp()
   const contentEl = useCallback(() => document.querySelector<HTMLElement>('.content'), [])
-  const ptr = usePullToRefresh(contentEl, refresh, ['today', 'watch', 'beat'].includes(route), tap)
+  const ptr = usePullToRefresh(contentEl, refresh, ['today', 'watch', 'beat', 'schedule', 'league', 'game', 'team'].includes(route), tap)
 
   useEffect(() => {
     const on = () => setRoute(fromHash())
@@ -118,6 +120,8 @@ function Shell() {
         return <GameDay tabletop={tabletop} setTabletop={setTabletop} />
       case 'schedule':
         return <Schedule />
+      case 'league':
+        return <League />
       case 'team':
         return <Team />
       case 'rumors':

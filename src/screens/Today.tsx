@@ -3,7 +3,8 @@ import { PostRow, VideoRow } from '../components/Social'
 import { Skyline } from '../components/Skyline'
 import { Chips, Empty, StoryRow } from '../components/ui'
 import { SourceBar } from '../components/SourceBar'
-import { getGames, nextGame, rankStories, record } from '../data/repository'
+import { rankStories } from '../data/repository'
+import { lastGame, nextGame, ordinal, record } from '../data/sports'
 import { sourceById } from '../data/sources'
 import type { Story } from '../data/types'
 import { gameDay, gameTime } from '../lib/time'
@@ -45,46 +46,50 @@ export function useFeed(filter: Filter | 'watch' = 'all') {
 }
 
 function Hero() {
-  const r = record()
-  const next = nextGame()
-  const last = getGames().filter((g) => g.result).at(-1)
+  const { sports } = useApp()
+  const r = record(sports)
+  const next = nextGame(sports)
+  const last = lastGame(sports)
   return (
     <header className="hero">
       <Skyline height={150} />
       <div className="hero-txt">
         <h1>Knicks Tape</h1>
-        <p>
-          2026 champs · {r.w}-{r.l} · {r.seed}th East · {r.streak}
-        </p>
+        {r && (
+          <p>
+            2026 champs · {r.w}-{r.l} · {ordinal(r.seed)} {r.conf} · {r.streak}
+          </p>
+        )}
       </div>
       <div className="strip">
         {next && (
           <div>
-            <span>Next</span>
+            <span>{next.state === 'in' ? 'Live' : 'Next'}</span>
             <b>
-              {next.home ? 'vs' : '@'} {next.oppAbbr}
+              {next.state === 'in' ? `${next.us ?? 0}-${next.them ?? 0} ` : next.home ? 'vs ' : '@ '}
+              {next.opp.abbr}
             </b>
-            <small>
-              {gameDay(next.tipoff)} {gameTime(next.tipoff)} · {next.tv}
-            </small>
+            <small>{next.state === 'in' ? next.detail : `${gameDay(next.tipoff)} ${gameTime(next.tipoff)}${next.tv ? ' · ' + next.tv : ''}`}</small>
           </div>
         )}
-        {last?.result && (
+        {last && (
           <div>
             <span>Last</span>
-            <b className={last.result.us > last.result.them ? 'w' : 'l'}>
-              {last.result.us > last.result.them ? 'W' : 'L'} {last.result.us}-{last.result.them}
+            <b className={last.us! > last.them! ? 'w' : 'l'}>
+              {last.us! > last.them! ? 'W' : 'L'} {last.us}-{last.them}
             </b>
             <small>
-              {last.home ? 'vs' : '@'} {last.oppAbbr}
+              {last.home ? 'vs' : '@'} {last.opp.abbr}
             </small>
           </div>
         )}
-        <div>
-          <span>Seed</span>
-          <b>{r.seed}th</b>
-          <small>East</small>
-        </div>
+        {r && (
+          <div>
+            <span>Seed</span>
+            <b>{ordinal(r.seed)}</b>
+            <small>{r.conf}</small>
+          </div>
+        )}
       </div>
     </header>
   )

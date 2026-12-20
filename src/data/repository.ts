@@ -1,9 +1,10 @@
 // Single entry point for data. UI code only talks to this module.
-import { GAMES, LIVE_SCRIPT, PLAYERS, RUMORS, STANDINGS, STORIES } from './sample'
+import { PLAYERS, RUMORS, STORIES } from './sample'
 import { SOURCES } from './sources'
 import type { Story } from './types'
 
-// Scores, schedule, roster and rumors are still sample data in this build.
+// Rumors are still a hand-built sample. Scores, schedule, standings and stats
+// are real and live in ./sports.ts.
 export const isSample = true
 
 export const sampleStories = () => STORIES
@@ -18,18 +19,7 @@ function rank(s: Story) {
   return (s.hot ?? 50) - ageH * 2.2
 }
 
-export const getGames = () => GAMES
 export const getPlayers = () => PLAYERS
-export const getStandings = () => STANDINGS
 export const getRumors = () => RUMORS
-export const getLiveGame = () => structuredClone(LIVE_SCRIPT)
 export const getSources = () => SOURCES
 
-export const record = () => {
-  const row = STANDINGS.find((r) => r.abbr === 'NYK')!
-  return { w: row.w, l: row.l, seed: STANDINGS.indexOf(row) + 1, streak: row.streak }
-}
-
-export function nextGame(now = Date.now()) {
-  return GAMES.find((g) => !g.result && new Date(g.tipoff).getTime() > now - 3 * 3600e3)
-}

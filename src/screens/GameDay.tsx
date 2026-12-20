@@ -1,81 +1,272 @@
+// Game Day. Before tip: countdown, matchup and tale of the tape. During a real
+// Knicks game: live score, quarters, box score and plays (refreshed every 20s).
+// After: the final box score until the next game's window opens.
+import { useEffect, useState } from 'react'
 import { Icon } from '../components/Icon'
-import { Section } from '../components/ui'
-import { getGames, getPlayers, isSample, nextGame } from '../data/repository'
-import { gameDay, gameTime } from '../lib/time'
-import { useApp } from '../state'
+import { Crest, Ext, f1, Rank, WL } from '../components/sport'
+import { Chips, Section } from '../components/ui'
+import type { BoxPlayer, GameDetail } from '../data/espn'
+import { currentGame, lastGame, leagueTeam, nextGame, ordinal, teamRow, type SchedGame, type Sports } from '../data/sports'
 import { thump } from '../lib/haptics'
+import { countdown, gameDay, gameTime } from '../lib/time'
+import { useApp } from '../state'
 
 const periodLabel = (p: number) => (p <= 4 ? `Q${p}` : `OT${p - 4}`)
 
-export function ScoreBug({ onClick }: { onClick?: () => void }) {
-  const next = nextGame()
-  const last = getGames().filter((g) => g.result).at(-1)
-  if (!next) return null
+export function GameDay({ tabletop, setTabletop }: { tabletop: boolean; setTabletop: (v: boolean) => void }) {
+  const { sports } = useApp()
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(id)
+  }, [])
+  const now = currentGame(sports)
+  const live = now ? sports.games[now.id] : undefined
+  const next = nextGame(sports)
+  const last = lastGame(sports)
+  const showLive = now && live && live.state !== 'pre'
   return (
-    <button className="scorebug next-bug" onClick={onClick} aria-label="Open schedule">
-      <div className="nb-main">
-        <span className="nb-label">Next game</span>
-        <strong>
-          {next.home ? 'vs' : '@'} {next.opponent}
-        </strong>
-        <span>
-          {gameDay(next.tipoff)} · {gameTime(next.tipoff)} · {next.tv}
-        </span>
-      </div>
-      {last?.result && (
-        <div className="nb-last">
-          <span className="nb-label">Last</span>
-          <span className={last.result.us > last.result.them ? 'wl w' : 'wl l'}>{last.result.us > last.result.them ? 'W' : 'L'}</span>
-          <span>
-            {last.result.us}-{last.result.them} {last.home ? 'vs' : '@'} {last.oppAbbr}
-          </span>
-        </div>
+    <div className={tabletop ? 'screen gameday tabletop' : 'screen gameday'}>
+      {showLive ? <LiveGame g={now} d={live} tabletop={tabletop} setTabletop={setTabletop} /> : next ? <PreGame g={next} s={sports} /> : <p className="empty">No games scheduled.</p>}
+      {!showLive && last && sports.games[last.id] && (
+        <Section title={`Last game · ${gameDay(last.tipoff)}`}>
+          <BoxScore d={sports.games[last.id]} compact />
+        </Section>
       )}
-    </button>
+    </div>
   )
 }
 
-export function GameDay({ tabletop, setTabletop }: { tabletop: boolean; setTabletop: (v: boolean) => void }) {
-  const app = useApp()
-  const { live } = app
-  const game = live
-  const injuries = getPlayers().filter((p) => p.status !== 'active')
-  const candidates = getPlayers().slice(0, 5)
-  const quarters = Math.max(4, live.quarters.us.length)
+function PreGame({ g, s }: { g: SchedGame; s: Sports }) {
+  const cd = countdown(g.tipoff)
+  const us = teamRow(s, '18')
+  const them = teamRow(s, g.opp.id)
+  const conf = (id: string) => (s.standings.east.some((r) => r.team.id === id) ? 'East' : 'West')
+  const lu = leagueTeam(s, '18')
+  const lt = leagueTeam(s, g.opp.id)
+  const series = s.schedule.filter((x) => x.opp.id === g.opp.id)
+  const oppInj = s.injuries[g.opp.abbr] ?? []
+  const ourInj = s.players.filter((p) => p.injury)
+  const tape: [string, string, boolean?][] = [
+    ['avgPoints', 'Points'],
+    ['opp_avgPoints', 'Allowed', true],
+    ['fieldGoalPct', 'FG%'],
+    ['threePointPct', '3P%'],
+    ['avgThreePointFieldGoalsMade', '3s made'],
+    ['avgRebounds', 'Rebounds'],
+    ['avgAssists', 'Assists'],
+    ['avgTurnovers', 'Turnovers', true],
+    ['avgSteals', 'Steals'],
+    ['avgBlocks', 'Blocks'],
+  ]
+  const rank = (k: string, v: number, low?: boolean) => 1 + s.league.filter((t) => (low ? t.stats[k] < v : t.stats[k] > v)).length
   return (
-    <div className={tabletop ? 'screen gameday tabletop' : 'screen gameday'}>
+    <>
+      <div className="board pre">
+        <span className="next-label">Next game · {gameDay(g.tipoff)}</span>
+        <div className="board-row">
+          <div className="board-team">
+            <Crest abbr="NY" id="18" size="lg" />
+            <span className="tname">Knicks</span>
+            {us && (
+              <small>
+                {us.w}-{us.l} · {ordinal(us.seed)} East
+              </small>
+            )}
+          </div>
+          <div className="board-score cdwrap">
+            <span className="cdn">{cd.s > 0 ? cd.label : 'Tip-off'}</span>
+            <span className="board-clock">{g.home ? 'vs' : '@'}</span>
+          </div>
+          <div className="board-team">
+            <Crest abbr={g.opp.abbr} id={g.opp.id} size="lg" />
+            <span className="tname">{g.opp.short}</span>
+            {them && (
+              <small>
+                {them.w}-{them.l} · {ordinal(them.seed)} {conf(g.opp.id)}
+              </small>
+            )}
+          </div>
+        </div>
+        <p className="pre-meta">
+          {gameTime(g.tipoff)} · {g.tv || 'TV TBA'} · {g.home ? 'Madison Square Garden' : `at ${g.opp.name}`}
+        </p>
+      </div>
+      <p className="gd-note">The live scoreboard, box score and play-by-play switch on here 30 minutes before tip-off.</p>
+      <div className="watch">
+        <Ext className="watch-btn" href={g.link}>
+          <Icon name="tv" size={18} /> Preview on ESPN
+        </Ext>
+      </div>
+
+      {lu && lt && (
+        <Section title="Tale of the tape">
+          <table className="tape">
+            <thead>
+              <tr>
+                <th>NYK</th>
+                <th />
+                <th>{g.opp.abbr}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tape.map(([k, label, low]) => {
+                const a = lu.stats[k]
+                const b = lt.stats[k]
+                if (a === undefined || b === undefined) return null
+                const better = low ? a < b : a > b
+                return (
+                  <tr key={k}>
+                    <td className={better ? 'edge' : ''}>
+                      {f1(a)} <Rank n={rank(k, a, low)} />
+                    </td>
+                    <th>{label}</th>
+                    <td className={!better && a !== b ? 'edge' : ''}>
+                      {f1(b)} <Rank n={rank(k, b, low)} />
+                    </td>
+                  </tr>
+                )
+              })}
+              {us && them && (
+                <>
+                  <tr>
+                    <td>{us.l10}</td>
+                    <th>Last 10</th>
+                    <td>{them.l10}</td>
+                  </tr>
+                  <tr>
+                    <td>{g.home ? us.home : us.away}</td>
+                    <th>{g.home ? 'Home' : 'Road'} record</th>
+                    <td>{g.home ? them.away : them.home}</td>
+                  </tr>
+                  <tr>
+                    <td>{us.strk}</td>
+                    <th>Streak</th>
+                    <td>{them.strk}</td>
+                  </tr>
+                </>
+              )}
+            </tbody>
+          </table>
+        </Section>
+      )}
+
+      <div className="gd-grid">
+        <Section title="Season series">
+          <ul className="series">
+            {series.map((x) => (
+              <li key={x.id}>
+                <span>
+                  {new Date(x.tipoff).toLocaleDateString([], { month: 'short', day: 'numeric' })} {x.home ? 'vs' : '@'} {x.opp.abbr}
+                </span>
+                {x.state === 'post' ? (
+                  <span>
+                    <WL us={x.us} them={x.them} /> {x.us}-{x.them}
+                  </span>
+                ) : (
+                  <small>{x.id === g.id ? 'Next' : gameTime(x.tipoff)}</small>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Section>
+        <Section title="Knicks leaders">
+          <ul className="leaders">
+            {(
+              [
+                ['pts', 'PTS'],
+                ['reb', 'REB'],
+                ['ast', 'AST'],
+                ['tpm', '3PM'],
+              ] as const
+            ).map(([k, l]) => {
+              const p = [...s.players].sort((a, b) => b[k] - a[k])[0]
+              return p ? (
+                <li key={k}>
+                  <strong>{p.name}</strong>
+                  <span>
+                    {f1(p[k])} {l}
+                  </span>
+                </li>
+              ) : null
+            })}
+          </ul>
+        </Section>
+      </div>
+
+      <div className="gd-grid">
+        <Section title="Knicks injuries">
+          <InjuryList list={ourInj.map((p) => ({ name: p.name, status: p.injury!.status, note: p.injury!.note, ret: p.injury!.ret }))} />
+        </Section>
+        <Section title={`${g.opp.short} injuries`}>
+          <InjuryList list={oppInj} />
+        </Section>
+      </div>
+    </>
+  )
+}
+
+function InjuryList({ list }: { list: { name: string; status: string; note: string; ret?: string }[] }) {
+  if (!list.length) return <p className="intro">No one listed.</p>
+  return (
+    <ul className="inj">
+      {list.map((p) => (
+        <li key={p.name}>
+          <span className={`status ${/out/i.test(p.status) ? 'out' : 'questionable'}`}>{/out/i.test(p.status) ? 'Out' : p.status.replace('Day-To-Day', 'GTD')}</span>
+          <strong>{p.name}</strong>
+          <span>
+            {p.note}
+            {p.ret ? ` · ${p.ret}` : ''}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function LiveGame({ g, d, tabletop, setTabletop }: { g: SchedGame; d: GameDetail; tabletop: boolean; setTabletop: (v: boolean) => void }) {
+  const app = useApp()
+  const final = d.state === 'post'
+  const candidates = [...d.box.us].filter((p) => !p.dnp).sort((a, b) => +b.pts - +a.pts).slice(0, 5)
+  const vote = app.potg?.startsWith(g.id + ':') ? app.potg.split(':')[1] : null
+  return (
+    <>
       <div className="gd-top">
-        <span className="demo-pill">Demo game</span>
         <div className="board">
           <div className="board-row">
             <div className="board-team">
-              <span className="crest nyk">NYK</span>
+              <Crest abbr="NY" id="18" size="lg" />
               <span className="tname">Knicks</span>
+              <small>{d.us.record}</small>
             </div>
             <div className="board-score">
-              <span className={live.us >= live.them ? 'lead' : ''}>{live.us}</span>
-              <span className="board-clock">
-                {periodLabel(live.period)} <strong>{live.clock}</strong>
-              </span>
-              <span className={live.them > live.us ? 'lead' : ''}>{live.them}</span>
+              <span className={d.us.score >= d.them.score ? 'lead' : ''}>{d.us.score}</span>
+              <span className="board-clock">{final ? <strong>{d.detail || 'Final'}</strong> : d.period ? <>{periodLabel(d.period)} <strong>{d.clock}</strong></> : d.detail}</span>
+              <span className={d.them.score > d.us.score ? 'lead' : ''}>{d.them.score}</span>
             </div>
             <div className="board-team">
-              <span className="crest">{game.oppAbbr}</span>
-              <span className="tname">{game.opponent.split(' ').pop()}</span>
+              <Crest abbr={d.them.abbr} id={g.opp.id} size="lg" />
+              <span className="tname">{d.them.name}</span>
+              <small>{d.them.record}</small>
             </div>
           </div>
-          <div className="wp" aria-label={`Knicks win probability ${live.winProb} percent`}>
-            <div className="wp-bar" style={{ width: `${live.winProb}%` }} />
-            <span>Win probability {live.winProb}%</span>
-          </div>
+          {d.winProb !== undefined && !final && (
+            <div className="wp" aria-label={`Knicks win probability ${d.winProb} percent`}>
+              <div className="wp-bar" style={{ width: `${d.winProb}%` }} />
+              <span>Knicks win probability {d.winProb}%</span>
+            </div>
+          )}
+          {!final && <span className="live-dot">Live · updates every 20 seconds</span>}
         </div>
         <div className="watch">
-          <a className="watch-btn" href="https://www.msgnetworks.com" target="_blank" rel="noreferrer">
-            <Icon name="tv" size={18} /> {game.tv}
-          </a>
-          <a className="watch-btn" href="https://www.iheart.com" target="_blank" rel="noreferrer">
-            <Icon name="radio" size={18} /> Radio
-          </a>
+          {g.tv && (
+            <span className="watch-btn">
+              <Icon name="tv" size={18} /> {g.tv}
+            </span>
+          )}
+          <Ext className="watch-btn" href={d.link}>
+            <Icon name="game" size={18} /> Gamecast
+          </Ext>
           <button className="watch-btn ghost" onClick={() => setTabletop(!tabletop)} aria-pressed={tabletop}>
             <Icon name="fold" size={18} /> {tabletop ? 'Exit tabletop' : 'Tabletop view'}
           </button>
@@ -83,95 +274,138 @@ export function GameDay({ tabletop, setTabletop }: { tabletop: boolean; setTable
       </div>
 
       <div className="gd-bottom">
-        <Section title="By quarter">
+        <BoxScore d={d} />
+        {d.plays.length > 0 && (
+          <Section title="Play by play">
+            <ul className="plays">
+              {d.plays.map((p, i) => (
+                <li key={i + p.t + p.text} className={(p.us ? 'us' : 'them') + (p.scoring ? ' sc' : '')}>
+                  <span className="t">{p.t}</span>
+                  <span>{p.text}</span>
+                  <b>{p.score}</b>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+        {candidates.length > 0 && (
+          <Section title="Player of the game">
+            <div className="vote">
+              {candidates.map((p) => (
+                <button
+                  key={p.name}
+                  className={vote === p.name ? 'vote-btn on' : 'vote-btn'}
+                  aria-pressed={vote === p.name}
+                  onClick={() => {
+                    app.setPotg(`${g.id}:${p.name}`)
+                    thump()
+                  }}
+                >
+                  <span className="num">{p.pts}</span>
+                  {p.short}
+                </button>
+              ))}
+            </div>
+          </Section>
+        )}
+      </div>
+    </>
+  )
+}
+
+const BOX_COLS: [keyof BoxPlayer, string][] = [
+  ['min', 'MIN'],
+  ['pts', 'PTS'],
+  ['reb', 'REB'],
+  ['ast', 'AST'],
+  ['fg', 'FG'],
+  ['tp', '3PT'],
+  ['ft', 'FT'],
+  ['stl', 'STL'],
+  ['blk', 'BLK'],
+  ['to', 'TO'],
+  ['pf', 'PF'],
+  ['pm', '+/-'],
+]
+
+function BoxScore({ d, compact }: { d: GameDetail; compact?: boolean }) {
+  const [side, setSide] = useState<'us' | 'them'>('us')
+  const periods = Math.max(4, d.us.lines.length, d.them.lines.length)
+  const rows = d.box[side]
+  return (
+    <div className="boxscore">
+      <div className="scroll">
+        <table className="lines">
+          <thead>
+            <tr>
+              <th />
+              {Array.from({ length: periods }, (_, i) => (
+                <th key={i}>{periodLabel(i + 1)}</th>
+              ))}
+              <th>T</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(['us', 'them'] as const).map((k) => (
+              <tr key={k}>
+                <th>{k === 'us' ? 'NYK' : d.them.abbr}</th>
+                {Array.from({ length: periods }, (_, i) => (
+                  <td key={i}>{d[k].lines[i] ?? '–'}</td>
+                ))}
+                <td className="tot">{d[k].score}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {compact && <p className="gd-sum">{d.venue && `${d.venue}${d.attendance ? ` · ${d.attendance.toLocaleString()} fans` : ''}`}</p>}
+      {rows.length > 0 && (
+        <>
+          <Chips
+            value={side}
+            options={[
+              { id: 'us', label: 'Knicks box' },
+              { id: 'them', label: `${d.them.name} box` },
+            ]}
+            onChange={setSide}
+          />
           <div className="scroll">
-            <table className="lines">
+            <table className="ptab box">
               <thead>
                 <tr>
-                  <th />
-                  {Array.from({ length: quarters }, (_, i) => (
-                    <th key={i}>{periodLabel(i + 1)}</th>
+                  <th className="tl sticky">Player</th>
+                  {BOX_COLS.map(([, l]) => (
+                    <th key={l}>{l}</th>
                   ))}
-                  <th>T</th>
                 </tr>
               </thead>
               <tbody>
-                {(['us', 'them'] as const).map((k) => (
-                  <tr key={k}>
-                    <th>{k === 'us' ? 'NYK' : game.oppAbbr}</th>
-                    {Array.from({ length: quarters }, (_, i) => (
-                      <td key={i}>{live.quarters[k][i] ?? '–'}</td>
-                    ))}
-                    <td className="tot">{k === 'us' ? live.us : live.them}</td>
+                {rows.map((p, i) => (
+                  <tr key={p.name} className={i === 4 && p.starter ? 'cut' : ''}>
+                    <td className="tl sticky">
+                      <b>{p.short}</b> <small>{p.pos}</small>
+                    </td>
+                    {p.dnp ? (
+                      <td colSpan={BOX_COLS.length} className="dnp">
+                        {p.dnp}
+                      </td>
+                    ) : (
+                      BOX_COLS.map(([k]) => (
+                        <td key={k} className={k === 'pts' ? 'srt' : ''}>
+                          {p[k] as string}
+                        </td>
+                      ))
+                    )}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </Section>
-
-        <div className="gd-grid">
-          <Section title="Knicks leaders">
-            <ul className="leaders">
-              {live.leaders.map((l) => (
-                <li key={l.name}>
-                  <strong>{l.name}</strong>
-                  <span>{l.line}</span>
-                </li>
-              ))}
-            </ul>
-          </Section>
-          <Section title="Play by play">
-            <ul className="plays">
-              {live.plays.map((p, i) => (
-                <li key={i + p.t + p.text} className={p.team}>
-                  <span className="t">{p.t}</span>
-                  <span>{p.text}</span>
-                </li>
-              ))}
-            </ul>
-          </Section>
-        </div>
-
-        <Section title="Garden meter">
-          <div className="meter">
-            <div className="meter-fill" style={{ width: `${Math.min(96, 40 + (live.us - live.them) * 4)}%` }} />
-          </div>
-          <p className="meter-cap">How loud r/NYKnicks is right now, from the live game thread.</p>
-        </Section>
-
-        <Section title="Player of the game">
-          <div className="vote">
-            {candidates.map((p) => (
-              <button
-                key={p.id}
-                className={app.potg === p.id ? 'vote-btn on' : 'vote-btn'}
-                aria-pressed={app.potg === p.id}
-                onClick={() => {
-                  app.setPotg(p.id)
-                  thump()
-                }}
-              >
-                <span className="num">{p.number}</span>
-                {p.name.split(' ').slice(-1)[0]}
-              </button>
-            ))}
-          </div>
-        </Section>
-
-        <Section title="Injury report">
-          <ul className="inj">
-            {injuries.map((p) => (
-              <li key={p.id}>
-                <span className={`status ${p.status}`}>{p.status === 'out' ? 'Out' : 'Questionable'}</span>
-                <strong>{p.name}</strong>
-                <span>{p.note}</span>
-              </li>
-            ))}
-          </ul>
-        </Section>
-        {isSample && <p className="sample">Demo game: it plays forward every few seconds to show the live view. Real play-by-play needs a scores feed, which comes next.</p>}
-      </div>
+        </>
+      )}
+      <Ext className="more-link" href={d.link}>
+        Full game on ESPN →
+      </Ext>
     </div>
   )
 }

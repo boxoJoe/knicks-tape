@@ -127,3 +127,11 @@ Reddit (optional): create a "script" app at https://www.reddit.com/prefs/apps,
 then add `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET` under the repo's
 Settings → Secrets and variables → Actions, and a `REDDIT_USER_AGENT` variable
 like `web:knicks-tape:v0.1 (by /u/yourname)`.
+
+## Scores, schedule, standings and stats (real)
+
+`src/data/espn.ts` reads ESPN's public pages (each embeds its data as JSON) for the Knicks' full schedule with results and game leaders, both conferences' standings, Knicks player and team stats (with NBA ranks across all 30 teams), league leaders, tonight's scoreboard, injuries, and box scores with play-by-play.
+
+- `npm run sports:snapshot` writes `src/data/sports.json` (bundled fallback). `build:web` also copies it to `dist/sports.json`, which the web app re-reads every 10 minutes and on pull to refresh.
+- Game Day shows a countdown and matchup until 30 minutes before tip, then switches to the live board. During a game it refreshes every 20 seconds: the iOS app reads ESPN's game page directly; the web app reads ESPN's public scoreboard API for score and clock, and the box score from the 20-minute rebuild.
+- Rumors are still a hand-built sample.

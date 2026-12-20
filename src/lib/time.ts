@@ -27,7 +27,7 @@ export function countdown(iso: string) {
   const hh = Math.floor(s / 3600)
   const mm = Math.floor((s % 3600) / 60)
   const ss = s % 60
-  return { s, label: hh > 48 ? `${Math.round(hh / 24)} days` : `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` }
+  return { s, label: hh >= 24 ? `${Math.floor(hh / 24)}d ${hh % 24}h ${mm}m` : `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` }
 }
 
 export const agoText = (iso: string) => (ago(iso) === 'now' ? 'just now' : `${ago(iso)} ago`)

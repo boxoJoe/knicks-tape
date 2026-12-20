@@ -1,79 +1,146 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
+import { Crest, Ext, WL } from '../components/sport'
 import { Chips } from '../components/ui'
-import { getGames, isSample, nextGame } from '../data/repository'
+import { myRow, nextGame, type SchedGame } from '../data/sports'
 import { countdown, gameDay, gameTime } from '../lib/time'
 import { useApp } from '../state'
 
-type F = 'all' | 'home' | 'away'
+type F = 'all' | 'upcoming' | 'results' | 'home' | 'away'
+const FILTERS: { id: F; label: string }[] = [
+  { id: 'all', label: 'Full season' },
+  { id: 'upcoming', label: 'Upcoming' },
+  { id: 'results', label: 'Results' },
+  { id: 'home', label: 'Home' },
+  { id: 'away', label: 'Road' },
+]
+
+const month = (iso: string) => new Date(iso).toLocaleDateString([], { month: 'long', year: 'numeric' })
+const last = (n: string) => n.replace(/^\w\. /, '')
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString([], { weekday: 'short', month: 'numeric', day: 'numeric' })
 
 export function Schedule() {
-  const { live } = useApp()
+  const { sports } = useApp()
   const [f, setF] = useState<F>('all')
   const [, tick] = useState(0)
   useEffect(() => {
     const id = setInterval(() => tick((n) => n + 1), 1000)
     return () => clearInterval(id)
   }, [])
-  const games = getGames().filter((g) => f === 'all' || (f === 'home') === g.home)
-  const next = nextGame()
-  const played = getGames().filter((g) => g.result)
-  const last5 = played.slice(-5)
+  const all = sports.schedule
+  const next = nextGame(sports)
+  const played = all.filter((g) => g.state === 'post' && g.us !== undefined)
+  const me = myRow(sports)
+  const games = all.filter((g) => {
+    if (f === 'upcoming') return g.state !== 'post'
+    if (f === 'results') return g.state === 'post'
+    if (f === 'home') return g.home
+    if (f === 'away') return !g.home
+    return true
+  })
+  const list = f === 'results' ? [...games].reverse() : games
+
+  // On the full season, start scrolled to the next game.
+  useEffect(() => {
+    if (f !== 'all' || !next) return
+    document.getElementById(`g-${next.id}`)?.scrollIntoView({ block: 'center' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [f])
+
   return (
-    <div className="screen">
+    <div className="screen sched">
       {next && (
         <div className="next">
-          <span className="next-label">{next.id === live.gameId ? 'On now' : 'Next up'}</span>
+          <span className="next-label">{next.state === 'in' ? 'On now' : 'Next up'}</span>
           <h2>
-            {next.home ? 'vs' : '@'} {next.opponent}
+            {next.home ? 'vs' : '@'} {next.opp.name}
           </h2>
           <p>
-            {gameDay(next.tipoff)} · {gameTime(next.tipoff)} · {next.tv} · {next.home ? 'Madison Square Garden' : 'Away'}
+            {gameDay(next.tipoff)} · {gameTime(next.tipoff)}
+            {next.tv && ` · ${next.tv}`}
           </p>
-          <div className="cd">
-            {next.id === live.gameId ? `Live · ${live.us}-${live.them}` : countdown(next.tipoff).s > 0 ? countdown(next.tipoff).label : 'Tip-off!'}
-          </div>
+          <div className="cd">{next.state === 'in' ? `Live · ${next.us ?? 0}-${next.them ?? 0}` : countdown(next.tipoff).s > 0 ? countdown(next.tipoff).label : 'Tip-off'}</div>
+        </div>
+      )}
+      {me && (
+        <div className="recbar">
+          {[
+            [`${me.row.w}-${me.row.l}`, 'Overall'],
+            [me.row.home, 'Home'],
+            [me.row.away, 'Road'],
+            [me.row.l10, 'Last 10'],
+            [me.row.strk, 'Streak'],
+            [me.row.diff, 'Diff'],
+          ].map(([v, k]) => (
+            <div key={k}>
+              <b>{v}</b>
+              <span>{k}</span>
+            </div>
+          ))}
         </div>
       )}
       <div className="form">
-        <span>Recent</span>
-        {last5.map((g) => (
-          <span key={g.id} className={g.result!.us > g.result!.them ? 'wl w' : 'wl l'}>
-            {g.result!.us > g.result!.them ? 'W' : 'L'}
-          </span>
+        <span>Last 10</span>
+        {played.slice(-10).map((g) => (
+          <WL key={g.id} us={g.us} them={g.them} />
         ))}
       </div>
-      <Chips value={f} options={[{ id: 'all', label: 'All' }, { id: 'home', label: 'Home' }, { id: 'away', label: 'Away' }]} onChange={setF} />
-      <ul className="games">
-        {games.map((g) => {
-          const won = g.result && g.result.us > g.result.them
-          return (
-            <li key={g.id} className={g.id === next?.id ? 'game now' : 'game'}>
-              <div className="g-date">
-                <strong>{gameDay(g.tipoff)}</strong>
-                <span>{g.result ? 'Final' : gameTime(g.tipoff)}</span>
-              </div>
-              <div className="g-opp">
-                <span className="ha">{g.home ? 'vs' : '@'}</span>
-                <span className="crest sm">{g.oppAbbr}</span>
-                <span className="oname">{g.opponent}</span>
-              </div>
-              <div className="g-res">
-                {g.result ? (
-                  <>
-                    <span className={won ? 'wl w' : 'wl l'}>{won ? 'W' : 'L'}</span>
-                    <span>
-                      {g.result.us}-{g.result.them}
-                    </span>
-                  </>
-                ) : (
-                  <span className="tv">{g.tv}</span>
-                )}
-              </div>
-            </li>
-          )
-        })}
+      <Chips value={f} options={FILTERS} onChange={setF} />
+      <ul className="games dense">
+        {list.map((g, i) => (
+          <Fragment key={g.id}>
+            {(i === 0 || month(list[i - 1].tipoff) !== month(g.tipoff)) && <li className="g-month">{month(g.tipoff)}</li>}
+            <GameRow g={g} isNext={g.id === next?.id} />
+          </Fragment>
+        ))}
       </ul>
-      {isSample && <p className="sample">Sample schedule for the preview.</p>}
+      <p className="sample">
+        {all.length} games · {played.length} played · {all.length - played.length} to go. Scores and leaders from ESPN. Tap a game for the full box score.
+      </p>
     </div>
+  )
+}
+
+function GameRow({ g, isNext }: { g: SchedGame; isNext: boolean }) {
+  const done = g.state === 'post' && g.us !== undefined
+  return (
+    <li id={`g-${g.id}`} className={isNext ? 'game now' : 'game'}>
+      <Ext href={g.link} className="g-link">
+        <div className="g-date">
+          <strong>{shortDate(g.tipoff)}</strong>
+          <span>{done ? g.detail : g.state === 'in' ? 'Live' : gameTime(g.tipoff)}</span>
+        </div>
+        <div className="g-opp">
+          <span className="ha">{g.home ? 'vs' : '@'}</span>
+          <Crest abbr={g.opp.abbr} id={g.opp.id} size="xs" />
+          <div className="g-name">
+            <span className="oname">
+              {g.opp.short}
+              {g.type === 'cup' && <span className="cup">Cup</span>}
+            </span>
+            {done && (
+              <small className="g-lead">
+                {[g.pts && `${last(g.pts.name)} ${g.pts.value} pts`, g.reb && `${last(g.reb.name)} ${g.reb.value} reb`, g.ast && `${last(g.ast.name)} ${g.ast.value} ast`].filter(Boolean).join(' · ')}
+              </small>
+            )}
+          </div>
+        </div>
+        <div className="g-res">
+          {done ? (
+            <>
+              <span className="g-score">
+                <WL us={g.us} them={g.them} /> {g.us}-{g.them}
+              </span>
+              <small>{g.record}</small>
+            </>
+          ) : g.state === 'in' ? (
+            <span className="g-score live">
+              {g.us ?? 0}-{g.them ?? 0}
+            </span>
+          ) : (
+            <span className="tv">{g.tv || '—'}</span>
+          )}
+        </div>
+      </Ext>
+    </li>
   )
 }

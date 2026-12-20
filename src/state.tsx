@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cachedResult, refreshFeeds, snapshotResult, type FeedResult } from './data/feeds'
-import { getLiveGame, getSources, sampleStories } from './data/repository'
-import type { LiveGame } from './data/types'
+import { getSources, sampleStories } from './data/repository'
+import { useSportsState } from './data/sports'
 import { usePersistent } from './lib/storage'
 
 export interface Alerts {
@@ -23,7 +23,7 @@ function useAppState() {
   const [hidePaywalled, setHidePaywalled] = usePersistent('hidePaywalled', false)
   const [alerts, setAlerts] = usePersistent<Alerts>('alerts', DEFAULT_ALERTS)
   const [potg, setPotg] = usePersistent<string | null>('potg.g6', null)
-  const live = useLiveSim()
+  const sportsState = useSportsState()
   const feeds = useFeeds(enabled)
 
   const toggle = (list: string[], set: (v: string[]) => void) => (id: string) =>
@@ -42,8 +42,11 @@ function useAppState() {
     setAlerts,
     potg,
     setPotg,
-    live,
+    ...sportsState,
     ...feeds,
+    refresh: async () => {
+      await Promise.all([feeds.refresh(), sportsState.refreshSports()])
+    },
   }
 }
 
@@ -83,48 +86,6 @@ function useFeeds(enabledIds: string[]) {
   return { feed, refreshing, refresh }
 }
 
-// Plays the sample game forward so Game Day feels live. Replace with a
-// websocket / polling client against a scores API in production.
-function useLiveSim() {
-  const [g, setG] = useState<LiveGame>(getLiveGame)
-  useEffect(() => {
-    const plays = [
-      ['us', 3, 'Bridges corner three'],
-      ['them', 2, 'Celtics pull-up in the lane'],
-      ['us', 2, 'Brunson floater over the top'],
-      ['us', 1, 'Towns and-one free throw'],
-      ['them', 3, 'Celtics three off the screen'],
-      ['us', 2, 'Hart putback'],
-      ['them', 2, 'Celtics dunk in transition'],
-      ['us', 3, 'McBride pull-up three'],
-    ] as const
-    let i = 0
-    const id = setInterval(() => {
-      setG((prev) => {
-        const [team, pts, text] = plays[i++ % plays.length]
-        const [m, s] = prev.clock.split(':').map(Number)
-        let total = m * 60 + s - 26
-        let period = prev.period
-        if (total <= 0) {
-          total = 12 * 60
-          period = Math.min(4, period + 1)
-        }
-        const clock = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
-        const q = structuredClone(prev.quarters)
-        const qi = period - 1
-        q.us[qi] ??= 0
-        q.them[qi] ??= 0
-        q[team][qi] += pts
-        const us = prev.us + (team === 'us' ? pts : 0)
-        const them = prev.them + (team === 'them' ? pts : 0)
-        const winProb = Math.max(5, Math.min(95, Math.round(50 + (us - them) * 2.6 + (period - 2) * (us - them))))
-        return { ...prev, clock, period, us, them, quarters: q, winProb, plays: [{ t: clock, text, team }, ...prev.plays].slice(0, 12) }
-      })
-    }, 6000)
-    return () => clearInterval(id)
-  }, [])
-  return g
-}
 
 type AppState = ReturnType<typeof useAppState>
 const Ctx = createContext<AppState | null>(null)

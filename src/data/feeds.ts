@@ -63,10 +63,23 @@ export async function cachedResult(): Promise<FeedResult | null> {
   return c?.stories.length ? { stories: c.stories, videos: c.videos ?? [], posts: c.posts ?? [], mode: 'cached', updatedAt: c.updatedAt, failed: [] } : null
 }
 
+// Web build: the scheduled GitHub Action rebuilds ./data.json every 20 minutes.
+async function webResult(): Promise<FeedResult | null> {
+  if (Capacitor.isNativePlatform() || import.meta.env.DEV || import.meta.env.MODE === 'preview') return null
+  try {
+    const r = await fetch(`${new URL('./', location.href)}data.json?t=${Date.now()}`, { cache: 'no-store' })
+    if (!r.ok) return null
+    const j = (await r.json()) as { generatedAt: string; stories: Story[]; videos?: Video[]; posts?: Post[] }
+    return j.stories?.length ? { stories: dedupe(j.stories), videos: j.videos ?? [], posts: j.posts ?? [], mode: 'snapshot', updatedAt: j.generatedAt, failed: [] } : null
+  } catch {
+    return null
+  }
+}
+
 /** Fetch every enabled source in parallel. Never throws. */
 export async function refreshFeeds(enabled: Set<string>): Promise<FeedResult | null> {
   const get = fetcher()
-  if (!get) return null
+  if (!get) return webResult()
   const failed: string[] = []
   const soft = <T,>(id: string, p: Promise<T[]>) =>
     withTimeout(p, 12000).catch(() => {
