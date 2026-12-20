@@ -64,6 +64,7 @@ export interface Injury {
   side?: string
   ret?: string // expected return date (ESPN's estimate)
   date?: string
+  note?: string // ESPN's one-line report
 }
 export interface DepthSlot {
   pos: string // QB, WR1, LDE…
@@ -236,6 +237,8 @@ export interface Giants {
   roster: RosterPlayer[]
   coach?: string
   injuries: Injury[]
+  /** The league injury report for the teams the Giants play now and next, by team abbr. */
+  report?: Record<string, Injury[]>
   leaders: LeaderCat[]
   league: LeagueTeam[]
   leagueAt?: string
@@ -376,20 +379,51 @@ export function draftOrder(rows: StandTeam[]) {
 }
 
 export function parseInjuries(list: any[]): Injury[] {
-  return (list ?? []).map((i: any) => ({
-    id: String(i.athlete?.id ?? i.id ?? ''),
-    name: i.athlete?.displayName ?? '',
-    pos: i.athlete?.position?.abbreviation ?? '',
-    jersey: i.athlete?.jersey,
-    status: i.status ?? i.type?.description ?? '',
-    body: i.details?.type && i.details.type !== 'Not Specified' ? i.details.type : undefined,
-    detail: i.details?.detail && i.details.detail !== 'Not Specified' ? i.details.detail : undefined,
-    side: i.details?.side && i.details.side !== 'Not Specified' ? i.details.side : undefined,
-    ret: i.details?.returnDate,
-    date: i.date,
-  }))
+  return (list ?? []).map((i: any) => {
+    const clean = (v?: string) => (v && v !== 'Not Specified' ? v : undefined)
+    // A healthy scratch on game day comes through as "Out" with "Coach's Decision".
+    const scratch = /coach/i.test(i.details?.type ?? '')
+    const note = String(i.shortComment ?? '').trim()
+    return {
+      id: String(i.athlete?.id ?? i.athlete?.links?.[0]?.href?.match(/\/id\/(\d+)/)?.[1] ?? i.id ?? ''),
+      name: i.athlete?.displayName ?? '',
+      pos: i.athlete?.position?.abbreviation ?? '',
+      jersey: i.athlete?.jersey,
+      status: scratch ? 'Inactive' : (i.status ?? i.type?.description ?? ''),
+      body: scratch ? undefined : clean(i.details?.type),
+      detail: scratch ? undefined : clean(i.details?.detail),
+      side: scratch ? undefined : clean(i.details?.side),
+      ret: i.details?.returnDate,
+      date: i.date,
+      note: note && !/^inactive$/i.test(note) ? note.slice(0, 220) : undefined,
+    }
+  })
 }
-const INJ_ORDER = ['Out', 'Doubtful', 'Questionable', 'Day-To-Day', 'Probable', 'Injured Reserve', 'Physically Unable to Perform', 'Suspension']
+/** The league-wide report (every team, not capped like the game summary's five a side), by team abbr. */
+export function parseLeagueInjuries(j: any): Record<string, Injury[]> {
+  const out: Record<string, Injury[]> = {}
+  for (const t of j?.injuries ?? []) {
+    const abbr = t.injuries?.find((i: any) => i.athlete?.team?.abbreviation)?.athlete?.team?.abbreviation
+    if (!abbr) continue
+    out[abbr] = parseInjuries(t.injuries)
+      .filter((i) => i.name && i.status && !/^active$/i.test(i.status))
+      .sort((a, b) => injuryRank(a.status) - injuryRank(b.status))
+  }
+  return out
+}
+/** One list from the league report, the game report and the roster's long-term list, without repeats. */
+export function mergeInjuries(...lists: (Injury[] | undefined)[]): Injury[] {
+  const seen = new Map<string, Injury>()
+  for (const l of lists)
+    for (const i of l ?? []) {
+      const k = i.name.toLowerCase()
+      const had = seen.get(k)
+      if (!had) seen.set(k, i)
+      else seen.set(k, { ...i, ...Object.fromEntries(Object.entries(had).filter(([, v]) => v !== undefined && v !== '')) } as Injury)
+    }
+  return [...seen.values()].sort((a, b) => injuryRank(a.status) - injuryRank(b.status))
+}
+const INJ_ORDER = ['Out', 'Doubtful', 'Questionable', 'Day-To-Day', 'Probable', 'Inactive', 'Injured Reserve', 'Physically Unable to Perform', 'Suspension']
 export const injuryRank = (s: string) => {
   const i = INJ_ORDER.findIndex((x) => s.toLowerCase().startsWith(x.toLowerCase()))
   return i < 0 ? 50 : i
@@ -664,6 +698,7 @@ export function parsePodcast(xml: string, max = 5): Episode[] {
 const json = async (get: Fetcher, url: string) => JSON.parse(await get(url))
 export const fetchGame = async (get: Fetcher, id: string) => parseGame(await json(get, `${API}/summary?event=${id}`))
 export const fetchWeek = async (get: Fetcher, q = '') => parseScoreboard(await json(get, `${API}/scoreboard${q}`))
+export const fetchInjuries = async (get: Fetcher) => parseLeagueInjuries(await json(get, `${API}/injuries`))
 export const fetchStandings = async (get: Fetcher) => parseStandings(await json(get, STAND))
 export async function fetchSchedule(get: Fetcher): Promise<{ games: NflGame[]; season: number; bye?: number }> {
   const reg = await json(get, `${API}/teams/${NYG.id}/schedule`)
@@ -700,10 +735,11 @@ export async function fetchGiants(get: Fetcher, prev: Giants, log: (s: string) =
       return keep
     }
   }
-  const [sched, standings, week] = await Promise.all([
+  const [sched, standings, week, league] = await Promise.all([
     soft('schedule', fetchSchedule(get), { games: prev.schedule, season: prev.season, bye: prev.bye }),
     soft('standings', fetchStandings(get), prev.standings),
     soft('scoreboard', fetchWeek(get), prev.week),
+    soft('injuries', fetchInjuries(get), null as Record<string, Injury[]> | null),
   ])
   const out: Giants = { ...prev, updatedAt: new Date().toISOString(), season: sched.season, schedule: sched.games, bye: sched.bye, standings: standings.length ? standings : prev.standings, week }
 
@@ -755,14 +791,18 @@ export async function fetchGiants(get: Fetcher, prev: Giants, log: (s: string) =
       } else log(`FAIL league stats (${got.length} teams); kept last copy`)
     }
   }
-  // The roster's injury list, worst first; the game injury report is fresher when there is one.
-  const next = nextGame(out)
-  const report = next && out.games[next.id]?.injuries?.[NYG.abbr]
-  out.injuries = report?.length
-    ? report
-    : out.roster
-        .filter((p) => p.status)
-        .map((p) => ({ id: p.id, name: p.name, pos: p.pos, jersey: p.jersey, status: p.status! }))
-        .sort((a, b) => injuryRank(a.status) - injuryRank(b.status))
+  // The injury report: the league report (complete, with notes), the game report, and the roster's
+  // long-term list (injured reserve, PUP, suspensions), so nobody drops off when one source is thin.
+  const now = currentGame(out) ?? nextGame(out)
+  const longTerm = out.roster
+    .filter((p) => p.status && p.group !== 'ps' && injuryRank(p.status) >= injuryRank('Injured Reserve') && injuryRank(p.status) < 50)
+    .map((p) => ({ id: p.id, name: p.name, pos: p.pos, jersey: p.jersey, status: p.status! }))
+  const fresh = mergeInjuries(league?.[NYG.abbr], now ? out.games[now.id]?.injuries?.[NYG.abbr] : undefined, longTerm)
+  // If neither live source answered, keep the last list rather than only the roster's.
+  out.injuries = league || fresh.length > longTerm.length || !prev.injuries.length ? fresh : prev.injuries
+  if (league) {
+    const opps = [currentGame(out), nextGame(out)].filter(Boolean).map((x) => x!.opp.abbr)
+    out.report = Object.fromEntries(opps.filter((a) => league[a]).map((a) => [a, league[a]]))
+  }
   return out
 }

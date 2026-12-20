@@ -244,10 +244,10 @@ function PreGame({ g, s }: { g: NflGame; s: Giants }) {
 
       <div className="gd-grid">
         <Section title="Giants injury report">
-          <InjuryList list={d?.injuries?.[NYG.abbr] ?? s.injuries} />
+          <InjuryList list={s.injuries.filter((i) => i.status !== 'Injured Reserve')} />
         </Section>
         <Section title={`${g.opp.short} injury report`}>
-          <InjuryList list={d?.injuries?.[g.opp.abbr] ?? []} />
+          <InjuryList list={(s.report?.[g.opp.abbr] ?? d?.injuries?.[g.opp.abbr] ?? []).filter((i) => i.status !== 'Injured Reserve')} />
         </Section>
       </div>
 

@@ -26,6 +26,8 @@ export function GiantsRoster() {
   const [view, setView] = useState<View>('Offense')
   const unit = giants.depth.find((d) => d.unit === view)
   const injured = useMemo(() => [...giants.injuries].sort((a, b) => injuryRank(a.status) - injuryRank(b.status)), [giants.injuries])
+  const week = injured.filter((i) => injuryRank(i.status) < injuryRank('Injured Reserve'))
+  const longTerm = injured.filter((i) => injuryRank(i.status) >= injuryRank('Injured Reserve'))
   return (
     <div className="screen roster nyg-roster">
       <Chips
@@ -63,8 +65,11 @@ export function GiantsRoster() {
       {['Offense', 'Defense', 'Special teams'].includes(view) && !unit && <p className="empty">The depth chart loads with the next refresh.</p>}
       {view === 'injuries' && (
         <Section title="Injury report">
-          <InjuryList list={injured} />
-          <p className="legend-note">The game-week report from ESPN when there is one: Out, Doubtful, Questionable, then injured reserve. Return dates are ESPN's estimates.</p>
+          <h3 className="h3">This week ({week.length})</h3>
+          <InjuryList list={week} notes />
+          <h3 className="h3">Injured reserve and long term ({longTerm.length})</h3>
+          <InjuryList list={longTerm} notes />
+          <p className="legend-note">ESPN's league injury report, refreshed whenever the app is open. Scratch means a healthy player left off the game-day roster. Return dates are ESPN's estimates.</p>
         </Section>
       )}
       {view === 'roster' &&

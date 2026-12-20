@@ -63,9 +63,9 @@ export function Tape({ league, a, b, rows, aLabel, bLabel }: { league: LeagueTea
   )
 }
 
-const statusClass = (s: string) => (/^out|injured reserve|physically|suspen/i.test(s) ? 'out' : /doubt/i.test(s) ? 'doubtful' : 'questionable')
-export function InjuryList({ list, limit }: { list: Injury[]; limit?: number }) {
-  if (!list.length) return <p className="empty sm">No one on the injury report.</p>
+const statusClass = (s: string) => (/^out|injured reserve|physically|suspen/i.test(s) ? 'out' : /doubt/i.test(s) ? 'doubtful' : /^inactive/i.test(s) ? 'scratch' : 'questionable')
+export function InjuryList({ list, limit, notes }: { list: Injury[]; limit?: number; notes?: boolean }) {
+  if (!list.length) return <p className="empty sm">ESPN has not posted an injury report yet.</p>
   const sorted = [...list].sort((a, b) => injuryRank(a.status) - injuryRank(b.status))
   return (
     <ul className="inj nfl-inj">
@@ -74,8 +74,9 @@ export function InjuryList({ list, limit }: { list: Injury[]; limit?: number }) 
           <span>
             <strong>{p.name}</strong> <small>{[p.pos, p.jersey && `#${p.jersey}`].filter(Boolean).join(' ')}</small>
             {(p.body || p.detail) && <small className="inj-note">{[p.side, p.body, p.detail !== p.body && p.detail].filter(Boolean).join(' · ')}</small>}
+            {notes && p.note && <small className="inj-note">{p.note}</small>}
           </span>
-          <span className={`status ${statusClass(p.status)}`}>{p.status === 'Injured Reserve' ? 'IR' : p.status}</span>
+          <span className={`status ${statusClass(p.status)}`}>{p.status === 'Injured Reserve' ? 'IR' : p.status === 'Inactive' ? 'Scratch' : p.status}</span>
         </li>
       ))}
     </ul>
