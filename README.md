@@ -272,10 +272,10 @@ pipeline (`BRAND=currents` in `snapshot-feeds.ts`, `keep-stories.ts`), plus
   reserves each one publishes. A panel shows only when at least two operators
   can fill it (`sharedBy`), so no region gets a view the others lack.
 
-Optional free repo secrets: `PJM_API_KEY` (PJM Data Miner 2: PJM's load,
-forecast, prices and constraints) and `EIA_API_KEY` (EIA hourly demand and
-day-ahead forecasts for utilities outside the RTO markets, and a backup for PJM).
-Without them those panels say what is missing; everything else still runs.
+Optional free repo secret: `GRIDSTATUS_API_KEY` (gridstatus.io, Settings > API) turns on
+PJM's five-minute zone and hub prices, day-ahead prices, load and fuel mix. Without it PJM
+runs on EIA's public hourly Grid Monitor data and NYISO's price at the PJM border.
+`PJM_API_KEY` (PJM Data Miner 2) and `EIA_API_KEY` are still read if set.
 
 ## Runs on its own (no Claude needed)
 

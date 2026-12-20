@@ -154,6 +154,42 @@ export function parsePjmFuelMix(items: Record<string, string | number | null>[])
   return mixRows(m)
 }
 
+// ---------- Grid Status (api.gridstatus.io): PJM with a free key ----------
+/** Rows of a Grid Status dataset query, whether it answers with objects or with a header row and arrays. */
+export function gsRows(json: string): Record<string, string | number | null>[] {
+  const d = (JSON.parse(json) as { data?: unknown[] }).data ?? []
+  if (Array.isArray(d[0])) {
+    const cols = d[0] as string[]
+    return (d.slice(1) as (string | number | null)[][]).map((r) => Object.fromEntries(cols.map((c, i) => [c, r[i]])))
+  }
+  return d as Record<string, string | number | null>[]
+}
+const gsT = (v: unknown) => (typeof v === 'string' && v ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(v) ? v : `${v.replace(' ', 'T')}Z`).toISOString() : '')
+/** pjm_lmp_* rows: every hub and zone with its price, newest interval last. */
+export function parseGsLmp(json: string): { t: string; location: string; zone: boolean; lmp: number; congestion: number }[] {
+  return gsRows(json)
+    .map((r) => ({ t: gsT(r.interval_start_utc), location: String(r.location ?? ''), zone: /zone/i.test(String(r.location_type ?? '')), lmp: num(r.lmp as number), congestion: num(r.congestion as number) }))
+    .filter((r) => r.t && r.location && Number.isFinite(r.lmp))
+    .sort((a, b) => a.t.localeCompare(b.t))
+}
+/** pjm_load rows. */
+export function parseGsLoad(json: string): Point[] {
+  return gsRows(json)
+    .map((r) => ({ t: gsT(r.interval_start_utc), v: num((r.load ?? r.load_mw) as number) }))
+    .filter((p) => p.t && p.v > 0)
+    .sort((a, b) => a.t.localeCompare(b.t))
+}
+/** pjm_fuel_mix rows: one column per fuel. */
+export function parseGsFuelMix(json: string): MixRow[] {
+  const m = new Map<string, MixRow>()
+  for (const r of gsRows(json)) {
+    const t = gsT(r.interval_start_utc)
+    if (!t) continue
+    for (const [k, v] of Object.entries(r)) if (!/_utc$|^interval|^publish/.test(k) && typeof v === 'number') addTo(rowAt(m, t), fuelOf(k.replace(/_/g, ' ')), v)
+  }
+  return mixRows(m)
+}
+
 /** EIA's hourly grid monitor names for the seven operators. */
 export const EIA_ISO: Record<string, IsoId> = { PJM: 'PJM', MISO: 'MISO', ERCO: 'ERCOT', SWPP: 'SPP', CISO: 'CAISO', NYIS: 'NYISO', ISNE: 'ISONE' }
 type EiaRow = { period: string; respondent: string; fueltype?: string; type?: string; value: string | number | null }
