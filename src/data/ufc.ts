@@ -300,7 +300,8 @@ export function parseUfcRankings(html: string): RankDivision[] {
     }
     // On the pound-for-pound lists the caption holds #1, not a champion.
     if (p4p && champion && !ranks.some((r) => r.rank === 1)) ranks.unshift(champion)
-    if (ranks.length || champion) out.push({ name, p4p, champion: p4p ? undefined : champion, ranks })
+    // The page can render the same list more than once (e.g. for different screen sizes): keep the first.
+    if ((ranks.length || champion) && !out.some((d) => d.name === name)) out.push({ name, p4p, champion: p4p ? undefined : champion, ranks })
   }
   return out
 }

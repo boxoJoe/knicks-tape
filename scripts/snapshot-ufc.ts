@@ -70,7 +70,7 @@ try {
   if (r.length >= 8) {
     rankings = r
     rankingsAt = new Date().toISOString()
-    report.push(`ok   rankings     ${r.length} lists, ${r.filter((d) => d.champion).length} champions`)
+    report.push(`ok   rankings     ${r.length} lists, ${r.filter((d) => d.champion).length} champions: ${r.map((d) => `${d.name} (${d.ranks.length})`).join('; ')}`)
   } else report.push(`FAIL rankings     page layout not recognised (${r.length} lists); kept last copy`)
 } catch (e) {
   report.push(`FAIL rankings     ${(e as Error).message} (kept last good copy)`)
