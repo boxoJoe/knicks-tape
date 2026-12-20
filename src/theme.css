@@ -31,7 +31,7 @@ h1, h2, h3 { margin: 0; }
 .scroll { overflow-x: auto; }
 
 /* ---------- shell ---------- */
-.app { height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); }
+.app { height: var(--app-h, 100dvh); display: grid; grid-template-columns: minmax(0, 1fr); }
 .app.wide.split { grid-template-columns: minmax(340px, 1fr) minmax(400px, 1.15fr); }
 
 .content { overflow-y: auto; overscroll-behavior: contain; padding: calc(var(--safe-t) + 8px) 16px calc(var(--safe-b) + 96px); scroll-behavior: smooth; }
@@ -186,7 +186,8 @@ h1, h2, h3 { margin: 0; }
 
 /* tabletop: top half is the board, bottom half scrolls */
 .app.tt .content { padding: 0; overflow: hidden; display: grid; grid-template-rows: auto 1fr; }
-.app.tt .top { display: none; }
+.app.tt .top { position: fixed; top: calc(var(--safe-t) + 10px); right: 12px; padding: 0; background: none; z-index: 6; }
+.app.tt .top h1 { display: none; }
 .app.tt .gameday { height: 100dvh; grid-template-rows: var(--fold, 50dvh) 1fr; gap: 0; max-width: none; }
 .app.tt .gd-top { padding: calc(var(--safe-t) + 12px) 16px 12px; align-content: center; background: #031426; }
 .app.tt .gd-top .watch-btn { background: rgb(255 255 255 / 0.08); color: #fff; border-color: rgb(255 255 255 / 0.12); }
@@ -325,8 +326,10 @@ h1, h2, h3 { margin: 0; }
 .app:not(.folded) .content { padding-inline: 18px; }
 .top { padding: 6px 0 8px; }
 .top h1 { font-size: clamp(30px, 5vw, 38px); }
-.top.floating { position: absolute; inset: calc(var(--safe-t) + 10px) 12px auto auto; padding: 0; background: none; z-index: 6; }
-.app:not(.folded) .top.floating { display: none; }
+/* Home page: the app-switcher logo floats in the top-right corner over the
+   art and stays there while the page scrolls, in every posture. */
+.top.floating { position: sticky; top: calc(-1 * var(--safe-t) + 2px); height: 0; padding: 0; background: none; z-index: 6; justify-content: flex-end; align-items: flex-start; overflow: visible; }
+.top.floating .bb { margin: 8px 8px 0 0; filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.35)); }
 .content { position: relative; }
 .mark { display: block; border-radius: 10px; }
 .h2 { font: 800 20px/1.1 var(--display); margin: 0; letter-spacing: 0.01em; }
