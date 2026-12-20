@@ -149,4 +149,8 @@ export interface Account {
   match?: string
   /** How many days of posts to keep (default 10). */
   days?: number
+  /** Always show this many of the account's latest posts, even when they are older than `days`. */
+  min?: number
+  /** When filling up to `min` with older posts, take ones matching this regex first. */
+  prefer?: string
 }

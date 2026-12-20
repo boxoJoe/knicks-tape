@@ -85,13 +85,26 @@ const toPost = ({ post: p }: BskyFeedItem): Post => ({
   long: /\n/.test(p.record.text) ? p.record.text.replace(/\n{3,}/g, '\n\n').trim() : undefined,
 })
 
-/** Latest original posts (no replies, no reposts) from one account. */
+/**
+ * Latest original posts (no replies, no reposts) from one account. With `min`,
+ * a quiet account still shows its newest posts, so everyone listed is on the beat.
+ */
 export async function fetchAuthorPosts(acct: Account, get: Fetcher, limit = 15): Promise<Post[]> {
-  const raw = await get(`${BSKY}/app.bsky.feed.getAuthorFeed?actor=${encodeURIComponent(acct.handle)}&limit=${limit}&filter=posts_no_replies`)
+  const ask = acct.min ? Math.max(limit, 40) : limit
+  const raw = await get(`${BSKY}/app.bsky.feed.getAuthorFeed?actor=${encodeURIComponent(acct.handle)}&limit=${ask}&filter=posts_no_replies`)
   const { feed } = JSON.parse(raw) as { feed: BskyFeedItem[] }
   const cutoff = Date.now() - (acct.days ?? 10) * 864e5 // keep the beat fresh: last 10 days (per account)
   const only = acct.match ? new RegExp(acct.match, 'i') : null
-  return feed.filter((i) => !i.reason && !i.post.record.reply && new Date(i.post.record.createdAt).getTime() > cutoff && (!only || only.test(i.post.record.text))).map(toPost).filter((p) => p.text)
+  const own = feed.filter((i) => !i.reason && !i.post.record.reply && (i.post.record.text || i.post.embed?.external?.title))
+  const onTopic = own.filter((i) => !only || only.test(`${i.post.record.text} ${i.post.embed?.external?.title ?? ''}`))
+  const fresh = onTopic.filter((i) => new Date(i.post.record.createdAt).getTime() > cutoff)
+  const min = acct.min ?? 0
+  if (fresh.length >= min) return fresh.slice(0, Math.max(limit, min)).map(toPost).filter((p) => p.text)
+  // Quiet account: newest on-topic posts of any age first, then whatever it posted last.
+  const like = acct.prefer ? new RegExp(acct.prefer, 'i') : null
+  const best = like ? onTopic.filter((i) => like.test(`${i.post.record.text} ${i.post.embed?.external?.title ?? ''}`)) : onTopic
+  const keep = [...new Set([...fresh, ...best, ...onTopic, ...own])].slice(0, min)
+  return keep.map(toPost).filter((p) => p.text)
 }
 
 /** Find accounts by keyword (used to build the BLUESKY list). */

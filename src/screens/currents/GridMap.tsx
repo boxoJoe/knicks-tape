@@ -445,7 +445,7 @@ const daTxt = p.da !== undefined && Number.isFinite(p.da) ? `<em>DA ${fmtPrice(p
             <header className="cur-side-h" style={{ ['--iso' as string]: isoById(iso)!.color }}>
               <h2>{isoById(iso)!.name}</h2>
               {has(iso) && <StressBadge score={diag[iso].score} />}
-              <p>{diag[iso].lead ? diag[iso].lead!.why : cur.isos[iso] ? 'Nothing is straining this grid right now.' : 'No data yet.'}</p>
+              <p>{diag[iso].lead ? diag[iso].lead!.why : cur.isos[iso] ? 'Reserves, prices, congestion and weather show no strain.' : 'No data yet.'}</p>
               {cur.isos[iso]?.status && cur.isos[iso]!.status!.level !== 'normal' && <p className="cur-declared">Operator: {cur.isos[iso]!.status!.title}</p>}
             </header>
             <Diagnosis id={iso} drivers={diag[iso].drivers} />
@@ -471,7 +471,7 @@ const daTxt = p.da !== undefined && Number.isFinite(p.da) ? `<em>DA ${fmtPrice(p
           <>
             <header className="cur-side-h">
               <h2>Where the stress is</h2>
-              <p>Every grid scored on the same questions. Tap one, or zoom into it on the map.</p>
+              <p>Every grid asked the same six questions: declared conditions, reserves, prices, congestion, weather and demand. Tap one, or zoom into it on the map.</p>
             </header>
             <ul className="cur-rank">
               {ranked.map((i) => {
@@ -486,10 +486,10 @@ const daTxt = p.da !== undefined && Number.isFinite(p.da) ? `<em>DA ${fmtPrice(p
                         {has(i.id) ? <StressBadge score={d.score} /> : <span className="cur-pill none">No data</span>}
                         <b>{fmtPrice(s?.prices[0]?.rt)}</b>
                       </span>
-                      <small>{!has(i.id) ? 'Waiting for this operator’s first update.' : d.lead ? `${d.lead.label}: ${d.lead.why}` : 'Nothing straining it right now.'}</small>
+                      <small>{!has(i.id) ? 'Waiting for this operator’s first update.' : d.lead ? `${d.lead.label}: ${d.lead.why}` : 'All signals clear.'}</small>
                       {has(i.id) && (
                         <span className="cur-rank-pips">
-                          {d.drivers.map((x) => (
+                          {d.drivers.filter((x) => x.group === 'signal').map((x) => (
                             <i key={x.id} title={`${x.label}: ${x.value}`} style={{ background: STRESS_COLOR[x.score] }} />
                           ))}
                         </span>

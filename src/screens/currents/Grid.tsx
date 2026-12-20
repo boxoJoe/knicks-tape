@@ -335,7 +335,7 @@ function IsoPanel({ id }: { id: IsoId }) {
       </header>
       {s.status?.note && <p className="cur-status-note">{s.status.note}</p>}
       {needsKey && <KeyNote name="GRIDSTATUS_API_KEY" what="PJM’s live zone and hub prices come through Grid Status, which takes a free account (gridstatus.io). Until then PJM’s load, forecast and fuel mix come hourly from EIA and its price is NYISO’s price at the PJM border." />}
-      <Mod title="What is stressing it" note="The same questions for every grid" action={<StressBadge score={diag[id].score} />}>
+      <Mod title="Is it under stress?" note="Reserves, prices, congestion and weather decide" action={<StressBadge score={diag[id].score} />}>
         <DriverList drivers={diag[id].drivers} s={cur.isos[id]} />
       </Mod>
       <MixPanel id={id} key={`mix-${id}`} />
