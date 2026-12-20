@@ -115,9 +115,22 @@ export interface ScoreGame {
   state: 'pre' | 'in' | 'post'
   detail: string
   tv: string
-  away: { abbr: string; name: string; score?: number; record?: string }
-  home: { abbr: string; name: string; score?: number; record?: string }
+  away: ScoreSide
+  home: ScoreSide
   link: string
+  leaders?: { name: string; team: string; line: string }[]
+}
+export interface ScoreSide {
+  id: string
+  abbr: string
+  name: string
+  score?: number
+  record?: string
+  lines?: number[]
+}
+export interface ScoreDay {
+  date: string // YYYYMMDD, US Eastern
+  games: ScoreGame[]
 }
 export interface BoxPlayer {
   name: string
@@ -166,6 +179,7 @@ export interface Sports {
   league: LeagueTeam[]
   leaders: Record<string, LeagueLeader[]> // pts, reb, ast, stl, blk, tpm
   scoreboard: ScoreGame[]
+  week: ScoreDay[] // today (Eastern) and the next 7 days
   games: Record<string, GameDetail> // last game + live game box scores
   injuries: Record<string, { name: string; status: string; note: string; ret?: string }[]> // by ESPN team abbr
 }
@@ -370,12 +384,53 @@ export function parseLeaders(c: any, stat: string, n = 10): LeagueLeader[] {
 
 export function parseScoreboard(c: any): ScoreGame[] {
   return (c.scoreboard.evts ?? []).map((e: any) => {
-    const side = (home: boolean) => {
+    const pre = e.status?.state === 'pre'
+    const side = (home: boolean): ScoreSide => {
       const t = e.competitors.find((x: any) => !!x.isHome === home) ?? {}
-      return { abbr: t.abbrev, name: t.shortDisplayName ?? t.displayName, score: e.status?.state === 'pre' ? undefined : num(t.score), record: t.records?.[0]?.summary }
+      return { id: String(t.id ?? ''), abbr: t.abbrev, name: t.shortDisplayName ?? t.displayName, score: pre ? undefined : num(t.score), record: t.records?.[0]?.summary, lines: pre ? undefined : (home ? e.lnescrs?.hme : e.lnescrs?.awy) }
     }
-    return { id: e.id, tipoff: e.date, state: e.status?.state ?? 'pre', detail: e.status?.detail ?? '', tv: (e.broadcasts ?? []).map((b: any) => b.name ?? b.shortName).filter(Boolean).slice(0, 2).join(' · '), away: side(false), home: side(true), link: absolute(e.link) }
+    const leaders = (e.ldrs ?? []).slice(0, 2).map((l: any) => ({ name: l.shortName ?? l.name, team: l.teamAbbrev ?? '', line: (l.stats ?? []).map((x: any) => `${x.value} ${x.label}`).join(', ') }))
+    return { id: e.id, tipoff: e.date, state: e.status?.state ?? 'pre', detail: e.status?.detail ?? '', tv: (e.broadcasts ?? []).map((b: any) => b.name ?? b.shortName).filter(Boolean).slice(0, 2).join(' · '), away: side(false), home: side(true), link: absolute(e.link), leaders: leaders.length ? leaders : undefined }
   })
+}
+
+/** ESPN's public scoreboard API (JSON, CORS-enabled) -> the same shape. Used by the web app for live scores. */
+export function parseScoreApi(j: any): ScoreGame[] {
+  return (j.events ?? []).map((e: any) => {
+    const comp = e.competitions?.[0] ?? {}
+    const st = e.status?.type ?? {}
+    const pre = st.state === 'pre'
+    const side = (ha: string): ScoreSide => {
+      const t = (comp.competitors ?? []).find((x: any) => x.homeAway === ha) ?? {}
+      return { id: String(t.team?.id ?? ''), abbr: t.team?.abbreviation ?? '', name: t.team?.shortDisplayName ?? t.team?.displayName ?? '', score: pre ? undefined : num(t.score), record: t.records?.[0]?.summary, lines: pre ? undefined : (t.linescores ?? []).map((l: any) => num(l.value ?? l.displayValue)) }
+    }
+    const leaders = (comp.competitors ?? [])
+      .map((t: any) => {
+        const l = t.leaders?.find((x: any) => x.name === 'points' || x.name === 'pointsPerGame')?.leaders?.[0]
+        return l ? { name: l.athlete?.shortName ?? '', team: t.team?.abbreviation ?? '', line: `${l.displayValue} ${pre ? 'PPG' : 'PTS'}` } : null
+      })
+      .filter(Boolean)
+    return {
+      id: String(e.id),
+      tipoff: e.date,
+      state: st.state ?? 'pre',
+      detail: st.shortDetail ?? st.detail ?? '',
+      tv: [...new Set((comp.broadcasts ?? []).flatMap((b: any) => b.names ?? []))].slice(0, 2).join(' · '),
+      away: side('away'),
+      home: side('home'),
+      link: e.links?.[0]?.href ?? `${ESPN}/nba/game/_/gameId/${e.id}`,
+      leaders: leaders.length ? leaders : undefined,
+    }
+  })
+}
+
+/** YYYYMMDD in US Eastern time (the NBA's calendar day), offset by `plus` days. */
+export function etDate(plus = 0, now = Date.now()) {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now + plus * 864e5))
+  return p.replace(/-/g, '')
+}
+export async function fetchScoreDay(get: Fetcher, date: string): Promise<ScoreDay> {
+  return { date, games: parseScoreboard(fitt(await get(`${ESPN}/nba/scoreboard/_/date/${date}`))) }
 }
 
 export function parseInjuries(c: any): Sports['injuries'] {
@@ -463,6 +518,8 @@ export async function fetchSports(get: Fetcher, log: (s: string) => void = () =>
       return fallback
     }
   }
+  const days = Array.from({ length: 8 }, (_, i) => etDate(i))
+  const weekP = Promise.all(days.map((d) => soft(`scores ${d}`, fetchScoreDay(get, d), { date: d, games: [] } as ScoreDay)))
   const [sched, stand, tstats, roster, lteam, lopp, sb, inj] = await Promise.all([
     page(`/nba/team/schedule/_/name/${TEAM.slug}`),
     page('/nba/standings'),
@@ -508,6 +565,7 @@ export async function fetchSports(get: Fetcher, log: (s: string) => void = () =>
     league,
     leaders,
     scoreboard: sb ? parseScoreboard(sb) : [],
+    week: await weekP,
     games,
     injuries,
   }

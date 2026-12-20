@@ -21,6 +21,7 @@ export const SOURCES: Source[] = [
   { id: 'si', name: 'Knicks On SI', short: 'SI', kind: 'news', access: 'free', url: 'https://www.si.com/nba/knicks', color: '#0a0a0a' },
   { id: 'espn', name: 'ESPN', short: 'E', kind: 'news', access: 'free', url: 'https://www.espn.com/nba/team/_/name/ny/new-york-knicks', feed: { type: 'rss', url: 'https://www.espn.com/espn/rss/nba/news', knicksOnly: true }, color: '#d00' },
   { id: 'cbs', name: 'CBS Sports', short: 'CBS', kind: 'news', access: 'free', url: 'https://www.cbssports.com/nba/teams/NY/new-york-knicks/', feed: { type: 'rss', url: 'https://www.cbssports.com/rss/headlines/nba/', knicksOnly: true }, color: '#0d3a7a' },
+  { id: 'bing', name: 'Bing News', short: 'B', kind: 'news', access: 'free', url: 'https://www.bing.com/news/search?q=New+York+Knicks', feed: { type: 'rss', url: 'https://www.bing.com/news/search?q=%22New+York+Knicks%22&qft=sortbydate%3d%221%22&format=rss', knicksOnly: true }, color: '#00809d' },
   { id: 'gnews', name: 'Google News', short: 'G', kind: 'news', access: 'free', url: 'https://news.google.com', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=%22New+York+Knicks%22+when:2d&hl=en-US&gl=US&ceid=US:en' }, color: '#4285f4' },
 
   // News – paid / metered (headlines + link out)

@@ -34,8 +34,9 @@ export function paragraphs(html: string): string[] {
 // ---------- classification ----------
 const KNICKS = /knick|brunson|karl-anthony towns|anunoby|mikal bridges|josh hart|mcbride|tyler kolek|yabusele|dadiet|madison square garden/i
 export const PLAYER_NAMES: Record<string, RegExp> = {
-  brunson: /brunson/i, towns: /towns\b|\bkat\b/i, anunoby: /anunoby|\bog\b/i, bridges: /bridges/i, hart: /josh hart|\bhart\b/i,
-  mcbride: /mcbride|deuce/i, kolek: /kolek/i, clarkson: /clarkson/i, yabusele: /yabusele/i, dadiet: /dadiet/i, hukporti: /hukporti/i, diawara: /diawara/i,
+  brunson: /brunson/i, towns: /towns\b|\bkat\b/i, anunoby: /anunoby|\bog\b/i, bridges: /mikal|bridges/i, hart: /josh hart|\bhart\b/i,
+  mcbride: /mcbride|deuce/i, shamet: /shamet/i, kolek: /kolek/i, clarkson: /clarkson/i, alvarado: /alvarado/i, drummond: /drummond/i,
+  wiseman: /wiseman/i, knecht: /knecht/i, dadiet: /dadiet/i, diawara: /diawara/i,
 }
 function tagsFor(text: string): StoryTag[] {
   const t: StoryTag[] = []
@@ -59,7 +60,10 @@ export function parseRss(src: Source, xml: string): Story[] {
   const out: Story[] = []
   for (const it of items) {
     let title = tag(it, 'title').replace(/<[^>]+>/g, '')
-    const link = tag(it, 'link') || attr(it, 'link', 'href') || src.url
+    let link = tag(it, 'link') || attr(it, 'link', 'href') || src.url
+    // Bing News wraps the publisher's address in a redirect: unwrap it.
+    const wrapped = link.match(/[?&]url=([^&]+)/)
+    if (src.id === 'bing' && wrapped) link = decodeURIComponent(wrapped[1])
     const date = tag(it, 'pubDate') || tag(it, 'published') || tag(it, 'updated') || tag(it, 'dc:date')
     const author = tag(it, 'dc:creator') || tag(tag(it, 'author') ? it : '', 'name') || tag(it, 'author').replace(/<[^>]+>/g, '')
     const full = tag(it, 'content:encoded') || tag(it, 'content')
@@ -68,6 +72,14 @@ export function parseRss(src: Source, xml: string): Story[] {
     if (src.id === 'gnews') {
       outlet = tag(it, 'source')
       if (outlet && title.endsWith(` - ${outlet}`)) title = title.slice(0, -(outlet.length + 3))
+    }
+    if (src.id === 'bing') {
+      outlet = tag(it, 'News:Source') || undefined
+      try {
+        outlet ??= new URL(link).hostname.replace(/^www\./, '')
+      } catch {
+        /* keep undefined */
+      }
     }
     const body = src.id === 'gnews' ? [] : paragraphs(full || desc)
     const dek = src.id === 'gnews' ? undefined : (paragraphs(desc)[0] ?? body[0] ?? '').slice(0, 220) || undefined
@@ -90,7 +102,7 @@ export function parseRss(src: Source, xml: string): Story[] {
       body: body.length ? body : undefined,
       full: isFull,
       outlet,
-      hot: isFull ? 75 : src.id === 'gnews' ? 45 : 58,
+      hot: isFull ? 75 : src.id === 'gnews' ? 45 : src.id === 'bing' ? 48 : 58,
     })
   }
   return out

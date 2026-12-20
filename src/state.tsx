@@ -1,19 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cachedResult, refreshFeeds, snapshotResult, type FeedResult } from './data/feeds'
-import { getSources, sampleStories } from './data/repository'
+import { getSources } from './data/repository'
 import { useSportsState } from './data/sports'
 import { usePersistent } from './lib/storage'
-
-export interface Alerts {
-  tipoff: boolean
-  final: boolean
-  closeGame: boolean
-  injuries: boolean
-  rumorsTier1: boolean
-  bigNights: boolean
-}
-
-const DEFAULT_ALERTS: Alerts = { tipoff: true, final: true, closeGame: true, injuries: true, rumorsTier1: true, bigNights: false }
 
 function useAppState() {
   const all = getSources().map((s) => s.id)
@@ -21,7 +10,6 @@ function useAppState() {
   const [subscribed, setSubscribed] = usePersistent<string[]>('subscribed', [])
   const [saved, setSaved] = usePersistent<string[]>('saved', [])
   const [hidePaywalled, setHidePaywalled] = usePersistent('hidePaywalled', false)
-  const [alerts, setAlerts] = usePersistent<Alerts>('alerts', DEFAULT_ALERTS)
   const [potg, setPotg] = usePersistent<string | null>('potg.g6', null)
   const sportsState = useSportsState()
   const feeds = useFeeds(enabled)
@@ -38,8 +26,6 @@ function useAppState() {
     toggleSaved: toggle(saved, setSaved),
     hidePaywalled,
     setHidePaywalled,
-    alerts,
-    setAlerts,
     potg,
     setPotg,
     ...sportsState,
@@ -50,11 +36,11 @@ function useAppState() {
   }
 }
 
-const SAMPLE: FeedResult = { stories: sampleStories(), videos: [], posts: [], mode: 'sample', updatedAt: null, failed: [] }
+const EMPTY: FeedResult = { stories: [], videos: [], posts: [], mode: 'cached', updatedAt: null, failed: [] }
 const REFRESH_MS = 5 * 60 * 1000
 
 function useFeeds(enabledIds: string[]) {
-  const [feed, setFeed] = useState<FeedResult>(() => snapshotResult() ?? SAMPLE)
+  const [feed, setFeed] = useState<FeedResult>(() => snapshotResult() ?? EMPTY)
   const [refreshing, setRefreshing] = useState(false)
   const key = enabledIds.join(',')
 
@@ -68,7 +54,7 @@ function useFeeds(enabledIds: string[]) {
 
   useEffect(() => {
     cachedResult().then((c) => {
-      if (c) setFeed((cur) => (cur.mode === 'sample' || (cur.updatedAt ?? '') < (c.updatedAt ?? '') ? c : cur))
+      if (c) setFeed((cur) => (!cur.stories.length || (cur.updatedAt ?? '') < (c.updatedAt ?? '') ? c : cur))
     })
   }, [])
 

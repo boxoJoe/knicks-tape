@@ -1,9 +1,8 @@
 // Whole-NBA view: both conferences' standings, tonight's scores, league leaders.
 import { useState } from 'react'
-import { Crest, Ext } from '../components/sport'
+import { Crest } from '../components/sport'
 import { Chips, Section } from '../components/ui'
 import { ageText, isUs, type StandRow } from '../data/sports'
-import { gameTime } from '../lib/time'
 import { useApp } from '../state'
 
 type View = 'east' | 'west' | 'league'
@@ -82,28 +81,6 @@ export function League() {
         </table>
       </div>
       {view !== 'league' && <p className="legend-note">1–6 are in the playoffs. 7–10 go to the play-in. Swipe the table for more columns.</p>}
-
-      {sports.scoreboard.length > 0 && (
-        <Section title="Around the league">
-          <ul className="sb-list">
-            {sports.scoreboard.map((g) => (
-              <li key={g.id}>
-                <Ext href={g.link} className="sb-g">
-                  {[g.away, g.home].map((t, i) => (
-                    <span key={i} className={'sb-t' + (g.state === 'post' && (t.score ?? 0) > ((i ? g.away : g.home).score ?? 0) ? ' won' : '')}>
-                      <Crest abbr={t.abbr} size="xs" />
-                      <span className="sb-n">{t.name}</span>
-                      <small>{t.record}</small>
-                      <b>{t.score ?? ''}</b>
-                    </span>
-                  ))}
-                  <span className="sb-s">{g.state === 'pre' ? `${gameTime(g.tipoff)}${g.tv ? ' · ' + g.tv : ''}` : g.detail}</span>
-                </Ext>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
 
       <Section title="League leaders">
         <div className="ll-grid">

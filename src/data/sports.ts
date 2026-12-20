@@ -7,11 +7,11 @@
 import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import snapshot from './sports.json'
-import { fetchGame, fetchSports, TEAM, type GameDetail, type SchedGame, type Sports, type StandRow } from './espn'
+import { etDate, fetchGame, fetchScoreDay, fetchSports, parseScoreApi, TEAM, type GameDetail, type SchedGame, type ScoreDay, type Sports, type StandRow } from './espn'
 import { fetcher } from './feeds'
 import { load, save } from '../lib/storage'
 
-export type { Sports, SchedGame, StandRow, GameDetail }
+export type { Sports, SchedGame, StandRow, GameDetail, ScoreDay }
 const SNAP = snapshot as unknown as Sports
 
 // ---------- derived helpers ----------
@@ -162,4 +162,63 @@ function emptyDetail(g: SchedGame): GameDetail {
 export const ageText = (s: Sports) => {
   const m = Math.round((Date.now() - new Date(s.updatedAt).getTime()) / 60000)
   return m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} hr ago` : `${Math.round(m / 1440)} days ago`
+}
+
+// ---------- NBA scores: tonight + the next 7 days, refreshed every 20 seconds ----------
+const SCORE_API = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard'
+
+async function loadDay(date: string): Promise<ScoreDay | null> {
+  const get = fetcher()
+  if (get) return fetchScoreDay(get, date)
+  if (import.meta.env.MODE === 'preview') return null
+  const r = await fetch(`${SCORE_API}?dates=${date}`, { cache: 'no-store' })
+  return r.ok ? { date, games: parseScoreApi(await r.json()) } : null
+}
+
+/**
+ * Starts from the bundled/rebuilt week, then keeps it fresh while the Scores
+ * page is open: today's games every 20 seconds, the other days every 10 minutes.
+ */
+export function useScores(base: ScoreDay[]) {
+  const today = etDate(0)
+  const dates = Array.from({ length: 8 }, (_, i) => etDate(i))
+  const [days, setDays] = useState<Record<string, ScoreDay>>({})
+  const [updated, setUpdated] = useState<number | null>(null)
+  const [live, setLive] = useState(false)
+
+  useEffect(() => {
+    let stop = false
+    const put = (d: ScoreDay | null) => {
+      if (stop || !d) return false
+      setDays((cur) => ({ ...cur, [d.date]: d }))
+      return true
+    }
+    const tick = async () => {
+      if (document.visibilityState !== 'visible') return
+      try {
+        if (put(await loadDay(etDate(0)))) {
+          setUpdated(Date.now())
+          setLive(true)
+        }
+      } catch {
+        setLive(false)
+      }
+    }
+    const rest = () => dates.slice(1).forEach((d) => loadDay(d).then(put).catch(() => {}))
+    tick()
+    rest()
+    const a = setInterval(tick, 20e3)
+    const b = setInterval(rest, 10 * 60e3)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      stop = true
+      clearInterval(a)
+      clearInterval(b)
+      document.removeEventListener('visibilitychange', tick)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [today])
+
+  const fromBase = Object.fromEntries(base.map((d) => [d.date, d]))
+  return { days: dates.map((d) => days[d] ?? fromBase[d] ?? { date: d, games: [] }), updated, live }
 }

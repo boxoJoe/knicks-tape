@@ -183,7 +183,6 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
             </Fragment>
           ))}
       </div>
-      {app.feed.mode === 'sample' && <p className="sample">Sample headlines. Real stories load when the feeds can be reached.</p>}
     </div>
   )
 }

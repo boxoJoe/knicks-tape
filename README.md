@@ -135,3 +135,10 @@ like `web:knicks-tape:v0.1 (by /u/yourname)`.
 - `npm run sports:snapshot` writes `src/data/sports.json` (bundled fallback). `build:web` also copies it to `dist/sports.json`, which the web app re-reads every 10 minutes and on pull to refresh.
 - Game Day shows a countdown and matchup until 30 minutes before tip, then switches to the live board. During a game it refreshes every 20 seconds: the iOS app reads ESPN's game page directly; the web app reads ESPN's public scoreboard API for score and clock, and the box score from the 20-minute rebuild.
 - Rumors are still a hand-built sample.
+
+## NBA scores, no sample data, reader methods (2026-12-20)
+
+- **Scores** (`src/screens/Scores.tsx`, `useScores` in `src/data/sports.ts`): tonight plus the next 7 days. Tonight refreshes every 20 seconds while the page is open (web: ESPN's public scoreboard API; iOS/dev: ESPN's scoreboard page), other days every 10 minutes.
+- **No sample data left.** `src/data/sample.ts` is gone. Rumor mill is built from real feed stories and beat-writer posts that mention trades/signings. The non-working Alerts toggles were removed until real push notifications exist.
+- **Reader mode** (`src/data/extract.ts`) tries, in order: Readability on the page, the embedded JSON-LD `articleBody`, the AMP page, then the site's WordPress API. In the iOS app this works for every free outlet. On the public website the browser can only read publishers that allow it (CORS): Elite Sports NY and CBS Sports work; NY Post, ESPN and Posting and Toasting stay excerpt + link, and the site never stores full articles.
+- Bing News was added as a second aggregator because its links resolve to the publisher's page (Google News links do not), so reader mode can work on those stories in the iOS app.

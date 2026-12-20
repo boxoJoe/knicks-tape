@@ -2,7 +2,7 @@ import { Monogram, Section } from '../components/ui'
 import { getSources } from '../data/repository'
 import { KIND_LABEL } from '../data/sources'
 import type { Source } from '../data/types'
-import { useApp, type Alerts } from '../state'
+import { useApp } from '../state'
 
 function Toggle({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }) {
   return (
@@ -12,15 +12,6 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: () => void; la
   )
 }
 
-const ALERTS: { k: keyof Alerts; label: string; hint: string }[] = [
-  { k: 'tipoff', label: 'Tip-off', hint: '15 minutes before every game, with the channel' },
-  { k: 'final', label: 'Final score', hint: 'With the box score and leaders' },
-  { k: 'closeGame', label: 'Clutch time', hint: 'Within 5 in the last 5 minutes' },
-  { k: 'injuries', label: 'Injury news', hint: 'Status changes for any Knick' },
-  { k: 'rumorsTier1', label: 'Top-insider rumors', hint: 'Only tier 1 reporters, no noise' },
-  { k: 'bigNights', label: 'Big nights', hint: '40-point games, triple-doubles, records' },
-]
-
 export function Sources() {
   const app = useApp()
   const groups = getSources().reduce<Record<string, Source[]>>((acc, s) => {
@@ -29,19 +20,6 @@ export function Sources() {
   }, {})
   return (
     <div className="screen">
-      <Section title="Alerts">
-        <ul className="settings">
-          {ALERTS.map((a) => (
-            <li key={a.k}>
-              <div>
-                <strong>{a.label}</strong>
-                <span>{a.hint}</span>
-              </div>
-              <Toggle label={a.label} on={app.alerts[a.k]} onChange={() => app.setAlerts({ ...app.alerts, [a.k]: !app.alerts[a.k] })} />
-            </li>
-          ))}
-        </ul>
-      </Section>
       <Section title="Paywalls">
         <ul className="settings">
           <li>

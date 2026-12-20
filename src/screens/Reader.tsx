@@ -2,11 +2,10 @@ import { useEffect, useState } from 'react'
 import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { Icon } from '../components/Icon'
-import { browserParse, canExtract, extractText } from '../data/extract'
+import { browserParse, canExtract, extractText, webGet } from '../data/extract'
 import { fetcher } from '../data/feeds'
 import { load, save } from '../lib/storage'
 import { AccessBadge, Monogram } from '../components/ui'
-import { getPlayers } from '../data/repository'
 import { sourceById } from '../data/sources'
 import type { Story } from '../data/types'
 import { agoText } from '../lib/time'
@@ -20,7 +19,8 @@ function useReaderText(story: Story | null) {
   useEffect(() => {
     if (!story) return
     const src = sourceById(story.sourceId)
-    const get = fetcher()
+    // Native app and dev use real networking; the website asks the publisher directly.
+    const get = fetcher() ?? (import.meta.env.MODE === 'preview' ? null : webGet)
     if (!get || !canExtract(story, src)) return setState({})
     let alive = true
     setState({ id: story.id, loading: true })
@@ -63,7 +63,7 @@ export function Reader({ story, onClose, asSheet }: { story: Story | null; onClo
   const body = pulled ?? story.body
   const full = !!pulled || story.full
   const locked = s.access !== 'free' && !app.subscribed.has(s.id)
-  const players = getPlayers().filter((p) => story.players?.includes(p.id))
+  const players = app.sports.players.filter((p) => story.players?.includes(p.key))
   return (
     <div className={asSheet ? 'reader sheet' : 'reader'} role={asSheet ? 'dialog' : undefined} aria-modal={asSheet || undefined} aria-label={story.title}>
       <div className="reader-bar">
@@ -108,7 +108,7 @@ export function Reader({ story, onClose, asSheet }: { story: Story | null; onClo
             <span>In this story</span>
             {players.map((p) => (
               <span key={p.id} className="ptag">
-                #{p.number} {p.name}
+                #{p.jersey} {p.name}
               </span>
             ))}
           </div>

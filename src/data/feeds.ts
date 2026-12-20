@@ -10,7 +10,7 @@ import { fetchAuthorPosts, fetchVideos } from './social'
 import type { Post, Story, Video } from './types'
 import { load, save } from '../lib/storage'
 
-export type FeedMode = 'live' | 'cached' | 'snapshot' | 'sample'
+export type FeedMode = 'live' | 'cached' | 'snapshot'
 export interface FeedResult {
   stories: Story[]
   videos: Video[]
@@ -45,7 +45,8 @@ const withTimeout = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Prom
 // Same story from a direct feed and from Google News: keep the direct one.
 export function dedupe(list: Story[]) {
   const seen = new Set<string>()
-  const ordered = [...list.filter((s) => s.sourceId !== 'gnews'), ...list.filter((s) => s.sourceId === 'gnews')]
+  const agg = (s: Story) => (s.sourceId === 'gnews' ? 2 : s.sourceId === 'bing' ? 1 : 0)
+  const ordered = [...list].sort((a, b) => agg(a) - agg(b))
   return ordered.filter((s) => {
     const key = s.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 60)
     if (seen.has(key)) return false
