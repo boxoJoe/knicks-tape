@@ -31,7 +31,7 @@ export type StoryTag = 'game' | 'rumor' | 'injury' | 'analysis' | 'feature' | 'h
   // The Register's desks
   | 'breaking' | 'us' | 'world' | 'congress' | 'whitehouse' | 'courts' | 'election' | 'war' | 'economy' | 'tech' | 'testimony' | 'opinion'
   // Currents' desks (the electricity industry)
-  | 'ferc' | 'rto' | 'markets' | 'reliability' | 'transmission' | 'planning' | 'loads' | 'gas' | 'policy' | 'brattle'
+  | 'rules' | 'ferc' | 'rto' | 'markets' | 'reliability' | 'transmission' | 'planning' | 'loads' | 'gas' | 'policy' | 'brattle'
 
 export interface Story {
   id: string

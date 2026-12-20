@@ -122,6 +122,8 @@ function registerTags(text: string, desk?: StoryTag[]): StoryTag[] {
 
 // Currents: the electricity industry's desks.
 export const CURRENTS_DESK_RE: Partial<Record<StoryTag, RegExp>> = {
+  // changes to the wholesale market rules: rulemakings, orders, tariff filings and the stakeholder votes that precede them
+  rules: /rulemaking|\bnopr\b|proposed rule|final rule|order (no\.? )?\d{3,4}\b|tariff (revision|change|filing|amendment)|\btariff\b.*\bferc\b|\bferc\b.*\b(approv|reject|accept|order|rehearing|rule|direct|propos|compliance)|compliance filing|rehearing|show.cause|section 20[56]|market (rule|design|reform)|rule change|capacity market (reform|redesign|rule)|price (cap|collar) (extension|proposal)|stakeholders? (vote|approv|endors)|members committee|markets and reliability committee|board of (managers|directors|governors) (approv|vot)/i,
   ferc: /\bferc\b|federal energy regulatory|\bdocket\b|\bcommissioners?\b.*\b(energy|power)|order (no\.? )?\d{3,4}\b|rulemaking|show.cause/i,
   rto: /\b(pjm|miso|ercot|caiso|california iso|nyiso|iso.?ne|iso new england|spp|southwest power pool|rto|iso)\b|grid operator|independent system operator|regional transmission organization/i,
   markets: /capacity (auction|market|price)|base residual auction|\bbra\b|resource adequacy|wholesale (power|electricity|market|price)|power prices|electricity prices|\blmps?\b|day.ahead market|real.time market|price (spike|cap|collar)|energy market|ancillary|edam|markets\+|market design|auction results/i,

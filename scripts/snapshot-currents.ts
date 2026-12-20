@@ -20,7 +20,7 @@ import {
   CAISO_HUBS, EIA_BAS, EMPTY_CURRENTS, frQuery, frResults, ISOS, localDay, parseCaisoDemand, parseCaisoLmp, parseCaisoNomogram, htmlRows, parseCaisoMeetings, parseCalendarLinks, eia930Rows, parseNyisoPjmBorder, parseCombinedNotice, parseEia, parseErcotCondition, parseErcotDam,
   parseErcotOutages, parseErcotRtPrices, parseErcotSupplyDemand, parseGridWeather, parseIcs, parseIsoneCalendar, parseIsoneCondition, parseIsoneDaLmp, parseIsoneLoad, parseIsoneRtPrices, parseMisoConstraints, parseMisoDaLmp, parseMisoLoad,
   parseMisoRtPrices, parseNyisoConstraints, parseNyisoDaPrices, parseNyisoEvents, parseNyisoForecast, parseNyisoGenOutages, parseNyisoLoad, parseNyisoOutages, parseNyisoRtPrices, parseReactors, parseSppConstraints, parseSppMtlf, parseSppRtPrices,
-  keepTracks, parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries,
+  frParagraphs, keepTracks, parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries,
 } from '../src/data/currents.ts'
 import { capacityMargin, keepMix, parseGsCatalog, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
 
@@ -622,10 +622,12 @@ const filings = await step(
   },
   prev.filings,
 )
+const frRaw = new Map<string, string>()
 const fercDocs = await step(
   'FERC rules, orders and notices',
   async () => {
     const [rules, props, notices] = await Promise.all([frQuery('', 15, 'RULE'), frQuery('', 15, 'PRORULE'), frQuery('', 60, 'NOTICE')].map(async (u) => frResults(await get(u))))
+    for (const d of [...rules, ...props, ...notices]) if (d.raw_text_url) frRaw.set(d.document_number, d.raw_text_url)
     const docs: FercDoc[] = [...rules, ...props, ...notices]
       .filter((d) => !/combined notice of filings/i.test(d.title))
       .map((d) => ({ id: d.document_number, title: d.title, type: d.type, published: d.publication_date, url: d.html_url, dockets: (d.docket_ids ?? []).filter((x) => /^[A-Z]{2}\d{2}-\d+/.test(x)), abstract: d.abstract ?? undefined, commentsClose: d.comments_close_on ?? undefined, effective: d.effective_on ?? undefined }))
@@ -633,6 +635,26 @@ const fercDocs = await step(
   },
   prev.ferc,
 )
+// The rules, proposed rules and notices with comment dates, in full: public-domain text, read once and kept.
+const FR_TEXT = new URL('../src/data/currents-ferc-text.json', import.meta.url).pathname
+{
+  const texts = cache<Record<string, string[]>>('currents-frtext.json', existsSync(FR_TEXT) ? (JSON.parse(readFileSync(FR_TEXT, 'utf8')) as Record<string, string[]>) : {})
+  const want = fercDocs.filter((d) => /rule/i.test(d.type) || d.commentsClose).slice(0, 40)
+  const need = want.filter((d) => !texts[d.id] && frRaw.has(d.id)).slice(0, 8)
+  let got = 0
+  for (const d of need) {
+    const body = await get(frRaw.get(d.id)!).then((t) => frParagraphs(t)).catch(() => [] as string[])
+    if (body.length > 2) {
+      texts[d.id] = body
+      got++
+    }
+  }
+  const kept = Object.fromEntries(want.filter((d) => texts[d.id]).map((d) => [d.id, texts[d.id]]))
+  for (const d of fercDocs) d.text = !!kept[d.id] || undefined
+  keep('currents-frtext.json', kept)
+  writeFileSync(FR_TEXT, JSON.stringify(kept))
+  report.push(`${need.length && !got ? 'FAIL' : 'ok  '} ${'FERC documents in full'.padEnd(30)} ${Object.keys(kept).length} on file, ${got} of ${need.length} read this run`)
+}
 const openMeeting = await step(
   'FERC open meeting agenda',
   async () => {

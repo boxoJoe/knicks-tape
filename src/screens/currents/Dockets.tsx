@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react'
 import { baseDocket, DOCKETS, docketUrl, isoById, type Filing } from '../../data/currents'
 import type { Story } from '../../data/types'
 import { useApp } from '../../state'
+import { fercDocText } from '../../data/currents-state'
 import { ago } from '../../lib/time'
 import { ExtLink, Mod, outletOf, StoryList } from '../register/parts'
 import { fmtClock, fmtDay, isoColor, untilLabel, useCurrentsStories } from './parts'
@@ -238,12 +239,20 @@ function OpenMeeting() {
   )
 }
 
-function Rules() {
+function Rules({ open }: { open: (s: Story) => void }) {
   const { cur } = useApp()
+  const [busy, setBusy] = useState('')
+  const read = async (d: (typeof cur.ferc)[number]) => {
+    setBusy(d.id)
+    const body = await fercDocText(d.id).catch(() => null)
+    setBusy('')
+    if (!body) return window.open(d.url, '_blank', 'noopener')
+    open({ id: `fr-${d.id}`, sourceId: 'c-fedreg', title: d.title, dek: d.abstract, url: d.url, publishedAt: `${d.published}T12:00:00Z`, tags: ['ferc'], body, full: true, outlet: 'Federal Register', minutes: Math.max(1, Math.round(body.join(' ').split(/\s+/).length / 230)) })
+  }
   const rules = cur.ferc.filter((d) => /rule/i.test(d.type) || d.commentsClose).slice(0, 20)
   if (!rules.length) return null
   return (
-    <Mod title="Rules, proposed rules and notices with comment dates" note="Federal Register">
+    <Mod title="Rules, proposed rules and notices with comment dates" note="Federal Register: the official text, readable here in full">
       <ul className="cur-mini big">
         {rules.map((d) => (
           <li key={d.id}>
@@ -253,7 +262,14 @@ function Rules() {
               {d.commentsClose ? ` · comments close ${fmtDay(`${d.commentsClose}T12:00:00Z`, { month: 'short', day: 'numeric' })}` : ''}
               {d.effective ? ` · effective ${fmtDay(`${d.effective}T12:00:00Z`, { month: 'short', day: 'numeric' })}` : ''}
             </small>
-            <ExtLink href={d.url}>{d.title}</ExtLink>
+            {d.text ? (
+              <button className="cur-linkbtn" onClick={() => read(d)} disabled={busy === d.id}>
+                {d.title}
+              </button>
+            ) : (
+              <ExtLink href={d.url}>{d.title}</ExtLink>
+            )}
+            {d.text && <small className="cur-inapp">{busy === d.id ? 'Opening…' : 'Full text in the app'}</small>}
           </li>
         ))}
       </ul>
@@ -298,7 +314,7 @@ export function Dockets({ open, activeId }: { open: (s: Story) => void; activeId
       <OpenMeeting />
       <Deadlines followed={followed} />
       <DocketCards stories={stories} open={open} />
-      <Rules />
+      <Rules open={open} />
       <RtoFilings followed={followed} />
       <Mod title="FERC in the news">
         <StoryList stories={ferc} open={open} activeId={activeId} limit={30} empty="No FERC coverage on file yet." />

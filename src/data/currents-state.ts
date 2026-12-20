@@ -23,6 +23,22 @@ async function fetchBuilt(): Promise<CurrentsData | null> {
   return r?.ok ? ((await r.json()) as CurrentsData) : null
 }
 
+let fercText: Promise<Record<string, string[]>> | null = null
+/** The full text of one FERC document from the published file, fetched once per visit. */
+export async function fercDocText(id: string): Promise<string[] | null> {
+  fercText ??= (async () => {
+    if (Capacitor.isNativePlatform()) {
+      const r = await CapacitorHttp.get({ url: `${SITE}currents-ferc.json`, responseType: 'json', connectTimeout: 10000, readTimeout: 20000 }).catch(() => null)
+      return !r || r.status >= 400 ? {} : ((typeof r.data === 'string' ? JSON.parse(r.data) : r.data) as Record<string, string[]>)
+    }
+    const r = await fetch(`${new URL('./', location.href)}currents-ferc.json`).catch(() => null)
+    return r?.ok ? ((await r.json()) as Record<string, string[]>) : {}
+  })()
+  const all = await fercText
+  if (!Object.keys(all).length) fercText = null
+  return all[id] ?? null
+}
+
 export function useCurrentsState(active: boolean) {
   const [cur, setCur] = useState<CurrentsData>(EMPTY_CURRENTS)
   const latest = useRef(cur)

@@ -204,6 +204,8 @@ export interface FercDoc {
   abstract?: string
   commentsClose?: string
   effective?: string
+  /** The document's full text is on file (currents-ferc.json), so it can be read inside the app. */
+  text?: boolean
 }
 export interface AgendaItem {
   item: string
@@ -880,6 +882,32 @@ export interface FrDoc {
   comments_close_on?: string | null
   effective_on?: string | null
   document_number: string
+}
+/**
+ * A Federal Register document's plain text as paragraphs. The raw text comes wrapped at 72 columns inside
+ * a <pre>; lines are rejoined, page markers and the print header dropped. Federal Register text is a work
+ * of the U.S. government and in the public domain, so it may be shown in full.
+ */
+export function frParagraphs(raw: string, maxChars = 120000): string[] {
+  const text = raw
+    .replace(/<title>[\s\S]*?<\/title>/gi, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ')
+    .replace(/\r/g, '')
+    .replace(/\[\[Page \d+\]\]/g, '')
+  const out: string[] = []
+  let size = 0
+  for (const block of text.split(/\n\s*\n/)) {
+    const p = block.split('\n').map((l) => l.trim()).filter((l) => l && !/^[=\-_]{5,}$/.test(l)).join(' ').replace(/(\w)- (\w)/g, '$1-$2').replace(/\s+/g, ' ').trim()
+    if (!p || /^\[Federal Register Volume|^\[(Notices|Rules and Regulations|Proposed Rules)\]$|^\[Pages? [\d-]+\]$|^From the Federal Register Online|^\[FR Doc No:|^=+$|^-+$/.test(p)) continue
+    if (size + p.length > maxChars) {
+      out.push('The document continues at the Federal Register (link above).')
+      break
+    }
+    out.push(p)
+    size += p.length
+  }
+  return out
 }
 export const frResults = (json: string) => (JSON.parse(json).results ?? []) as FrDoc[]
 const RTO_APPLICANT: [RegExp, IsoId][] = [
