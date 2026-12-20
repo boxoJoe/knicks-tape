@@ -10,7 +10,7 @@
 // witnesses and testimony, and the bill tracker. Without it a shared demo key is tried.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import {
-  ADVISORY_URL, congressFor, EMPTY_REGISTER, FR_PRESIDENTIAL, FR_RULES, FRED, FRED_API, FRED_RELEASE_API, FRED_RELEASES, FRED_URL, GDACS_URL, mergeMarkets, NWS_URL, parseAdvisories, parseBea, parseCongressBills, parseCurrentEvents,
+  ADVISORY_URL, congressFor, EMPTY_REGISTER, fedCalendarShape, FR_PRESIDENTIAL, FR_RULES, FRED, FRED_API, FRED_RELEASE_API, FRED_RELEASES, FRED_URL, GDACS_URL, mergeMarkets, NWS_URL, parseAdvisories, parseBea, parseCongressBills, parseCurrentEvents,
   parseElectionCalendar, parseFederalRegister, parseFedCalendar, parseFloor, parseFred, parseFredJson, parseFredReleases, parseGdacs, parseGovInfo, parseHouseRoll, parseIcs, parseMeeting, parseNws, parsePolymarket, parseQuakes, parseSenateHearings,
   parseSenateVotes, parseTreasury, parseUsElectionDates, POLYMARKET, TREASURY_URL, USGS_URL, usElectionDays, type EconEvent, type Election, type Hearing, type Quote, type RegisterData, type Vote,
 } from '../src/data/register.ts'
@@ -213,6 +213,13 @@ const usElections = await step('U.S. election dates', async () => {
 // Fed (its API when FRED_API_KEY is set, otherwise its public CSV download), BEA's and the
 // Federal Reserve's calendars, and the BLS release calendar. A source that says no is left alone.
 const FRED_KEY = process.env.FRED_API_KEY?.trim() ?? ''
+// Without a key, the public CSV: asked for one series first, and the rest only if that is allowed.
+let csvRefused = false
+const fredCsv = async (d: (typeof FRED)[number]) => {
+  if (csvRefused) throw new Error('skipped')
+  return parseFred(await get(FRED_URL(d.series, from0), 'text/csv, */*', 25000).catch((e) => { csvRefused = true; throw e }), d)
+}
+const from0 = new Date(now.getTime() - 430 * 864e5).toISOString().slice(0, 10)
 const quotes = await step('economy quotes', async () => {
   const errs: string[] = []
   const soft = async <T,>(name: string, p: Promise<T>, empty: T) => p.catch((e) => (errs.push(`${name} ${(e as Error).message}`), empty))
@@ -220,7 +227,11 @@ const quotes = await step('economy quotes', async () => {
   const ym = (d: Date) => `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}`
   const [treasury, f] = await Promise.all([
     soft('Treasury', Promise.all([get(TREASURY_URL(ym(new Date(now.getTime() - 25 * 864e5))), 'application/xml', 25000), get(TREASURY_URL(ym(now)), 'application/xml', 25000).catch(() => '')]).then(parseTreasury), [] as Quote[]),
-    Promise.all(FRED.map((d) => soft(`FRED ${d.series}`, FRED_KEY ? get(FRED_API(d.series, from, FRED_KEY), 'application/json', 25000).then((raw) => parseFredJson(raw, d)) : get(FRED_URL(d.series, from), 'text/csv, */*', 25000).then((raw) => parseFred(raw, d)), null))),
+    (async () => {
+      const out: (Quote | null)[] = []
+      for (const d of FRED) out.push(await soft(`FRED ${d.series}`, FRED_KEY ? get(FRED_API(d.series, from, FRED_KEY), 'application/json', 25000).then((raw) => parseFredJson(raw, d)) : fredCsv(d), null))
+      return out
+    })(),
   ])
   const m = new Map<string, Quote>()
   for (const q of f) if (q) m.set(q.id, q)
@@ -241,7 +252,7 @@ const econCalendar = await step('economic calendar', async () => {
   await get('https://www.federalreserve.gov/json/calendar.json')
     .then((raw) => {
       const found = parseFedCalendar(raw)
-      if (!found.length) errs.push(`Fed 0 meetings from ${head(raw)}`)
+      if (!found.length) errs.push(`Fed 0 meetings: ${fedCalendarShape(raw)}`)
       out.push(...found.slice(0, 3))
     })
     .catch((e) => errs.push(`Fed ${(e as Error).message}`))
