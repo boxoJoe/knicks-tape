@@ -5,6 +5,7 @@ import { tap } from '../lib/haptics'
 import { KIND_LABEL } from '../data/sources'
 import type { Source } from '../data/types'
 import { useApp } from '../state'
+import { SHORTCUT_NAME, type ReadOnRoute } from '../lib/readOn'
 
 function Toggle({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }) {
   return (
@@ -102,7 +103,35 @@ export function Sources({ sections, tabCount, onOrder, onReset }: { sections: Se
             </div>
             <Toggle label="Hide paywalled stories" on={app.hidePaywalled} onChange={() => app.setHidePaywalled(!app.hidePaywalled)} />
           </li>
+          <li>
+            <div>
+              <strong>Open “Read on” links through Unwall</strong>
+              <span>Saved on this device only, for every app. Sources you mark “I subscribe” still open normally.</span>
+            </div>
+            <Toggle label="Open Read on links through Unwall" on={app.readOnRoute !== 'off'} onChange={() => app.setReadOnRoute(app.readOnRoute === 'off' ? 'shortcut' : 'off')} />
+          </li>
         </ul>
+        {app.readOnRoute !== 'off' && (
+          <>
+            <div className="seg" role="radiogroup" aria-label="How to open Unwall">
+              {(
+                [
+                  ['shortcut', `Run my “${SHORTCUT_NAME}” shortcut`],
+                  ['unwall', 'Go to unwall.app directly'],
+                ] as [ReadOnRoute, string][]
+              ).map(([v, label]) => (
+                <button key={v} role="radio" aria-checked={app.readOnRoute === v} className={app.readOnRoute === v ? 'subchip on' : 'subchip'} onClick={() => app.setReadOnRoute(v)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {app.readOnRoute === 'shortcut' && (
+              <p className="intro">
+                The app hands the story’s link to the Shortcuts app and runs the shortcut named “{SHORTCUT_NAME}”. Make it once in Shortcuts: Replace Text (find <code>^https?://</code>, Regular Expression on, replace with nothing, in Shortcut Input), then URL <code>https://unwall.app/</code> followed by Updated Text, then Open URLs.
+              </p>
+            )}
+          </>
+        )}
       </Section>
       {Object.entries(groups).map(([kind, list]) => (
         <Section key={kind} title={KIND_LABEL[kind as Source['kind']]}>
