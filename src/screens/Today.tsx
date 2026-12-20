@@ -343,7 +343,7 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
       )}
       {filter === 'highlight' && (highlights.length ? <div className="videos">{highlights.map((v) => <VideoRow key={v.id} v={v} />)}</div> : <Empty>No highlight videos right now.</Empty>)}
       <div className="feed">
-          {filter !== 'highlight' && feed.length === 0 && <Empty>Nothing here yet. Turn on more sources in Sources.</Empty>}
+          {filter !== 'highlight' && feed.length === 0 && <Empty>Nothing here yet. Turn on more sources in Settings.</Empty>}
           {feed.map((s, i) => (
             <Fragment key={s.id}>
               {row(s, i)}

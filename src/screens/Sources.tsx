@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { Monogram, Section } from '../components/ui'
+import { Icon } from '../components/Icon'
+import { tap } from '../lib/haptics'
 import { KIND_LABEL } from '../data/sources'
 import type { Source } from '../data/types'
 import { useApp } from '../state'
@@ -12,7 +14,46 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: () => void; la
   )
 }
 
-export function Sources() {
+type SectionItem = { id: string; label: string; icon: string }
+
+/** Rearrange the app's sections. Saved per app on this device. */
+function SectionOrder({ sections, tabCount, onOrder, onReset }: { sections: SectionItem[]; tabCount: number; onOrder: (ids: string[]) => void; onReset: () => void }) {
+  const move = (i: number, d: -1 | 1) => {
+    const ids = sections.map((s) => s.id)
+    ;[ids[i], ids[i + d]] = [ids[i + d], ids[i]]
+    tap()
+    onOrder(ids)
+  }
+  return (
+    <Section
+      title="Section order"
+      action={
+        <button className="subchip" onClick={onReset}>
+          Reset
+        </button>
+      }
+    >
+      <p className="intro">Move sections up or down. The first {tabCount} sit in the tab bar on the folded phone, the rest under More. Unfolded, they all run along the bottom in this order.</p>
+      <ol className="order">
+        {sections.map((s, i) => (
+          <li key={s.id} className={i === tabCount ? 'order-more' : undefined}>
+            {i === tabCount && <small className="order-cut">Under More when folded</small>}
+            <Icon name={s.icon} size={20} />
+            <strong>{s.label}</strong>
+            <button className="order-btn" aria-label={`Move ${s.label} up`} disabled={i === 0} onClick={() => move(i, -1)}>
+              <Icon name="up" size={18} />
+            </button>
+            <button className="order-btn" aria-label={`Move ${s.label} down`} disabled={i === sections.length - 1} onClick={() => move(i, 1)}>
+              <Icon name="down" size={18} />
+            </button>
+          </li>
+        ))}
+      </ol>
+    </Section>
+  )
+}
+
+export function Sources({ sections, tabCount, onOrder, onReset }: { sections: SectionItem[]; tabCount: number; onOrder: (ids: string[]) => void; onReset: () => void }) {
   const app = useApp()
   const [draft, setDraft] = useState('')
   const groups = app.sources.reduce<Record<string, Source[]>>((acc, s) => {
@@ -21,6 +62,7 @@ export function Sources() {
   }, {})
   return (
     <div className="screen">
+      <SectionOrder sections={sections} tabCount={tabCount} onOrder={onOrder} onReset={onReset} />
       {app.vaultState !== 'off' && (
         <Section title="Private reader">
           {app.vaultState === 'none' ? (
