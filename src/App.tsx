@@ -4,6 +4,7 @@ import type { Story } from './data/types'
 import { tap, thump } from './lib/haptics'
 import { usePosture } from './lib/posture'
 import { usePullToRefresh } from './lib/pullToRefresh'
+import { refreshCrowd } from './data/crowd'
 import { useBackToClose } from './lib/backSwipe'
 import { GameDay } from './screens/GameDay'
 import { ParadeMark } from './components/Skyline'
@@ -275,9 +276,11 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   }, [route, posture])
   const [bb, setBb] = useState(0)
   const { refresh, feed } = useApp()
+  // Pull to refresh also reloads the crowd (fan reactions) on Game Day.
+  const pullRefresh = useCallback(() => Promise.all([refresh(), refreshCrowd()]), [refresh])
   useBackToClose(story !== null, () => setStory(null))
   const contentEl = useCallback(() => document.querySelector<HTMLElement>('.content'), [])
-  const ptr = usePullToRefresh(contentEl, refresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'nyy-saved', 'nyy-sources', 'nyg-saved', 'nyg-sources', 'reg-saved', 'reg-sources', 'strip-saved', 'strip-sources', 'strip-all', 'cur-saved', 'cur-sources', 'cur-map'].includes(route), tap)
+  const ptr = usePullToRefresh(contentEl, pullRefresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'nyy-saved', 'nyy-sources', 'nyg-saved', 'nyg-sources', 'reg-saved', 'reg-sources', 'strip-saved', 'strip-sources', 'strip-all', 'cur-saved', 'cur-sources', 'cur-map'].includes(route), tap)
   // The logo: bing bong, then the app switcher.
   const onLogo = () => {
     bingBong()

@@ -11,6 +11,7 @@ import { thump } from '../../lib/haptics'
 import { countdown, gameDay, gameTime } from '../../lib/time'
 import { useApp } from '../../state'
 import { AtBatView, BoxScore, Count, Diamond, LineScore, PlayByPlay, Tm, WinTrend, ordinalInning } from './parts'
+import { Crowd } from '../../components/Crowd'
 
 export function Ballpark({ tabletop, setTabletop }: { tabletop: boolean; setTabletop: (v: boolean) => void }) {
   const { nyy, nyyDetails, wantGame, gameFocus, setGameFocus } = useApp()
@@ -40,7 +41,7 @@ export function Ballpark({ tabletop, setTabletop }: { tabletop: boolean; setTabl
         </button>
       )}
       {g && d && d.state === 'in' ? (
-        <Live d={d} tabletop={tabletop} setTabletop={setTabletop} />
+        <Live d={d} start={g.date} tabletop={tabletop} setTabletop={setTabletop} />
       ) : g && g.state === 'post' && (d || (nyy.last?.id === g.id && nyy.last)) ? (
         <Final g={g} d={(d ?? nyy.last)!} />
       ) : g ? (
@@ -48,6 +49,7 @@ export function Ballpark({ tabletop, setTabletop }: { tabletop: boolean; setTabl
       ) : (
         <p className="empty">No games on the calendar yet.</p>
       )}
+      {!(g && d && d.state === 'in') && <Crowd brand="nyy" live={false} start={g?.state === 'post' ? g.date : last?.date} />}
       {!focused && g?.state === 'pre' && (
         <>
           {nyy.keyDates.length > 0 && (
@@ -103,7 +105,7 @@ function Watch({ tv, href }: { tv: string[]; href: string }) {
 }
 const gamecast = (id: string) => `https://www.espn.com/mlb/game/_/gameId/${id}`
 
-function Live({ d, tabletop, setTabletop }: { d: GameDetail; tabletop: boolean; setTabletop: (v: boolean) => void }) {
+function Live({ d, start, tabletop, setTabletop }: { d: GameDetail; start: string; tabletop: boolean; setTabletop: (v: boolean) => void }) {
   const [tab, setTab] = useState<'plays' | 'box' | 'scoring'>('plays')
   const s = d.sit
   const cur = d.atBats[d.atBats.length - 1]
@@ -165,6 +167,7 @@ function Live({ d, tabletop, setTabletop }: { d: GameDetail; tabletop: boolean; 
         </div>
       </div>
       <div className="gd-bottom">
+        <Crowd brand="nyy" live start={start} />
         {showAb && (
           <Section title={showAb === cur ? `${showAb.batter} vs ${showAb.pitcher}` : `Last at-bat: ${showAb.batter}`}>
             <AtBatView ab={showAb} />

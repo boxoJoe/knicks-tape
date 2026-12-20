@@ -10,6 +10,7 @@ import { currentGame, lastGame, leagueTeam, nextGame, ordinal, teamRow, type Sch
 import { thump } from '../lib/haptics'
 import { countdown, gameDay, gameTime } from '../lib/time'
 import { useApp } from '../state'
+import { Crowd } from '../components/Crowd'
 
 const periodLabel = (p: number) => (p <= 4 ? `Q${p}` : `OT${p - 4}`)
 
@@ -28,6 +29,7 @@ export function GameDay({ tabletop, setTabletop }: { tabletop: boolean; setTable
   return (
     <div className={tabletop ? 'screen gameday tabletop' : 'screen gameday'}>
       {showLive ? <LiveGame g={now} d={live} tabletop={tabletop} setTabletop={setTabletop} /> : next ? <PreGame g={next} s={sports} /> : <p className="empty">No games scheduled.</p>}
+      {!showLive && <Crowd brand="knicks" live={false} start={last?.tipoff} words={[...new Set([next?.opp.name, last?.opp.name].filter(Boolean) as string[])]} />}
       {!showLive && last && sports.games[last.id] && (
         <Section title={`Last game · ${gameDay(last.tipoff)}`}>
           <BoxScore d={sports.games[last.id]} compact />
@@ -274,6 +276,7 @@ function LiveGame({ g, d, tabletop, setTabletop }: { g: SchedGame; d: GameDetail
       </div>
 
       <div className="gd-bottom">
+        <Crowd brand="knicks" live={!final} start={g.tipoff} words={[d.them.name]} />
         <BoxScore d={d} />
         {d.plays.length > 0 && (
           <Section title="Play by play">
