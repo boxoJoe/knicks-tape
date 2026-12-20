@@ -13,7 +13,9 @@ import { useApp } from '../../state'
 import { MostCovered } from '../register/Briefing'
 import { burstIds, ExtLink, Mod, outletOf, StoryList } from '../register/parts'
 import { searchFor } from '../Search'
-import { fmtClock, fmtDay, fmtGW, fmtPrice, LEVEL_COLOR, MastArt, nowValue, untilLabel, useCurrentsStories, valueAt } from './parts'
+import { STRESS_COLOR } from '../../data/currents-grid'
+import { useDiagnosis } from './Diagnosis'
+import { fmtClock, fmtDay, fmtGW, fmtPrice, MastArt, nowValue, untilLabel, useCurrentsStories, valueAt } from './parts'
 
 export const CUR_DESKS: { id: 'all' | StoryTag; label: string }[] = [
   { id: 'all', label: 'Top' },
@@ -40,6 +42,7 @@ function useClock(ms = 30000) {
 /** One tile per grid operator: condition, load against the day-ahead forecast, the lead hub price. */
 export function GridBoard({ go }: { go: (r: string) => void }) {
   const { cur, setIsoPick } = useApp()
+  const diag = useDiagnosis()
   return (
     <div className="cur-board" role="list">
       {ISOS.map((i) => {
@@ -49,7 +52,9 @@ export function GridBoard({ go }: { go: (r: string) => void }) {
         const fc = t ? valueAt(s?.load?.dayAhead?.length ? s.load.dayAhead : s?.load?.latest, t) : undefined
         const miss = load && fc ? ((load - fc) / fc) * 100 : undefined
         const hub = s?.prices[0]
-        const level = s?.status?.level
+        const has = !!s && (s.prices.length > 0 || !!s.load?.actual.length)
+        const score = diag[i.id].score
+        const level = has ? (['normal', 'watch', 'alert', 'emergency'] as const)[score] : undefined
         return (
           <button
             key={i.id}
@@ -63,10 +68,10 @@ export function GridBoard({ go }: { go: (r: string) => void }) {
           >
             <span className="cur-tile-h">
               <b>{i.short}</b>
-              <i style={{ background: level ? LEVEL_COLOR[level] : 'transparent' }} title={s?.status?.title} />
+              <i style={{ background: has ? STRESS_COLOR[score] : 'transparent' }} title={diag[i.id].lead?.why ?? s?.status?.title} />
             </span>
             <strong>{fmtGW(load)}</strong>
-            <small>{miss !== undefined ? `${miss >= 0 ? '+' : '−'}${Math.abs(miss).toFixed(1)}% vs forecast` : load ? 'load now' : 'load —'}</small>
+            <small>{has && diag[i.id].lead ? `${diag[i.id].lead!.label}: ${diag[i.id].lead!.value}` : miss !== undefined ? `${miss >= 0 ? '+' : '−'}${Math.abs(miss).toFixed(1)}% vs forecast` : load ? 'load now' : 'load —'}</small>
             <small className="cur-tile-p">{hub ? `${hub.label.replace(/ hub$/, '')} ${fmtPrice(hub.rt)}` : ''}</small>
           </button>
         )
@@ -80,7 +85,8 @@ function Masthead() {
   useClock()
   const stamp = [feed.updatedAt, cur.updatedAt].filter(Boolean).sort().at(-1) ?? null
   const next = stamp ? Math.max(0, Math.ceil((new Date(stamp).getTime() + CURRENTS_REFRESH_MS - Date.now()) / 60000)) : null
-  const stressed = ISOS.filter((i) => cur.isos[i.id]?.status && cur.isos[i.id]!.status!.level !== 'normal')
+  const diag = useDiagnosis()
+  const stressed = ISOS.filter((i) => diag[i.id].score >= 2 && (cur.isos[i.id]?.prices.length || cur.isos[i.id]?.load?.actual.length))
   const due = cur.filings.filter((f) => f.comment && new Date(f.comment).getTime() > Date.now() && new Date(f.comment).getTime() < Date.now() + 7 * 864e5).length
   const meetings = cur.meetings.filter((m) => new Date(m.start).toDateString() === new Date().toDateString()).length
   return (
@@ -97,8 +103,8 @@ function Masthead() {
       <div className="strip cur-strip">
         <div>
           <span>Grid conditions</span>
-          <b>{stressed.length ? `${stressed.length} on alert` : 'All normal'}</b>
-          <small>{stressed.length ? stressed.map((i) => i.short).join(', ') : `${ISOS.filter((i) => cur.isos[i.id]?.status).length} operators reporting`}</small>
+          <b>{stressed.length ? `${stressed.length} strained` : 'All calm'}</b>
+          <small>{stressed.length ? stressed.map((i) => i.short).join(', ') : `${ISOS.filter((i) => cur.isos[i.id]?.prices.length || cur.isos[i.id]?.load?.actual.length).length} of 7 operators reporting`}</small>
         </div>
         <div>
           <span>FERC deadlines</span>

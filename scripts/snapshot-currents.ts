@@ -17,8 +17,9 @@ import {
   CAISO_HUBS, EIA_BAS, EMPTY_CURRENTS, frQuery, frResults, ISOS, localDay, parseCaisoDemand, parseCaisoLmp, parseCaisoNomogram, parseCalendarLinks, parseCombinedNotice, parseEia, parseErcotCondition, parseErcotDam,
   parseErcotOutages, parseErcotRtPrices, parseErcotSupplyDemand, parseGridWeather, parseIcs, parseIsoneCalendar, parseIsoneCondition, parseIsoneDaLmp, parseIsoneLoad, parseIsoneRtPrices, parseMisoConstraints, parseMisoDaLmp, parseMisoLoad,
   parseMisoRtPrices, parseNyisoConstraints, parseNyisoDaPrices, parseNyisoEvents, parseNyisoForecast, parseNyisoGenOutages, parseNyisoLoad, parseNyisoOutages, parseNyisoRtPrices, parseReactors, parseSppConstraints, parseSppMtlf, parseSppRtPrices,
-  parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type Meeting, type PriceRow, type PriceSeries,
+  parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries,
 } from '../src/data/currents.ts'
+import { capacityMargin, keepMix, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
 
 const OUT = new URL('../src/data/currents.json', import.meta.url).pathname
 const CACHE = new URL('../.cache/', import.meta.url).pathname
@@ -61,6 +62,11 @@ const iso = (d: Date) => d.toISOString()
 // ---------- each grid operator ----------
 const blank = (id: IsoId): IsoSnapshot => ({ id, prices: [], series: [], constraints: [], outages: [], outageTotals: [], events: [] })
 const before = (id: IsoId): IsoSnapshot => ({ ...blank(id), ...(prev.isos[id] ?? {}) })
+/** Fuel mix: this run's rows folded into the day and a half kept so far. */
+const mixStep = async (p: IsoSnapshot, name: string, source: string, fn: () => Promise<MixRow[]>) => keepMix(p.mix, await step(name, fn, [] as MixRow[]), source, now.getTime())
+/** True until a day of mix history is on file: then yesterday's file is read too, once. */
+const needsYesterday = (p: IsoSnapshot) => !p.mix?.rows.length || new Date(p.mix.rows[0].t).getTime() > now.getTime() - 22 * 3600e3
+const orNone = (x: Promise<MixRow[]>) => x.catch(() => [] as MixRow[])
 const mergeLoad = (a?: LoadSeries, b?: Partial<LoadSeries>): LoadSeries | undefined => (b ? { actual: [], dayAhead: [], latest: [], unit: 'MW', ...(a ?? {}), ...b } : a)
 
 async function miso(): Promise<IsoSnapshot> {
@@ -76,6 +82,7 @@ async function miso(): Promise<IsoSnapshot> {
   const da = await step('MISO day-ahead hub prices', async () => parseMisoDaLmp(await get(`https://docs.misoenergy.org/marketreports/${ymd}_da_exante_lmp.csv`), y, mo, d), p.series.filter((x) => x.market === 'DA'))
   s.prices = rt.length ? withDa(rt, da) : p.prices
   s.series = [...da, ...rtSeries(p.series, rt)]
+  s.mix = await mixStep(p, 'MISO fuel mix', 'MISO', async () => [...(needsYesterday(p) ? await orNone(get(`${base}/FuelMix/Yesterday`).then(parseMisoFuelMix)) : []), ...(await orNone(get(`${base}/FuelMix/Today`).then(parseMisoFuelMix))), ...parseMisoFuelMix(await get(`${base}/FuelMix`))])
   s.constraints = await step('MISO binding constraints', async () => parseMisoConstraints(await get(`${base}/BindingConstraints/RealTime`)), p.constraints, true)
   s.updatedAt = iso(now)
   return s
@@ -92,6 +99,11 @@ async function ercot(): Promise<IsoSnapshot> {
   const da = await step('ERCOT day-ahead prices', async () => parseErcotDam(await get(`https://www.ercot.com/content/cdr/html/${ymd}_dam_spp.html`)), p.series.filter((x) => x.market === 'DA'))
   s.prices = rt.length ? withDa(rt, da) : p.prices
   s.series = [...da, ...rtSeries(p.series, rt.filter((r) => r.node.startsWith('HB_') && !/AVG/.test(r.node)))]
+  s.mix = await mixStep(p, 'ERCOT fuel mix', 'ERCOT', async () => parseErcotFuelMix(await get(`${base}/fuel-mix.json`)))
+  s.reserves = await step('ERCOT reserves', async () => parseErcotReserves(await get(`${base}/daily-prc.json`)), p.reserves)
+  const ws = await step('ERCOT wind + solar forecast', async () => parseErcotWindSolar(await get(`${base}/combine-wind-solar.json`)), { wind: p.windForecast ?? [], solar: p.solarForecast ?? [] })
+  s.windForecast = ws.wind
+  s.solarForecast = ws.solar
   const out = await step('ERCOT generation outages', async () => parseErcotOutages(await get(`${base}/generation-outages.json`)), { totals: p.outageTotals, series: p.outageSeries ?? [] })
   s.outageTotals = out.totals
   s.outageSeries = out.series
@@ -125,6 +137,34 @@ async function spp(): Promise<IsoSnapshot> {
     },
     p.load,
   )
+  s.mix = await mixStep(p, 'SPP fuel mix', 'SPP', async () => parseSppFuelMix(await get(`${fb}/generation-mix-historical?path=${encodeURIComponent('/SPP/GenMix2Hour_SPP.csv')}`)))
+  const rf = await step(
+    'SPP wind + solar forecast',
+    async () => {
+      for (let back = 1; back <= 4; back++) {
+        const t = new Date(now.getTime() - back * 3600e3)
+        const c = localDay('America/Chicago', t)
+        const h = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: '2-digit', hourCycle: 'h23' }).format(t)
+        const path = `/${c.y}/${String(c.m).padStart(2, '0')}/${String(c.d).padStart(2, '0')}/OP-MTRF-${c.ymd}${h}00.csv`
+        try {
+          return parseSppResourceForecast(await get(`${fb}/midterm-resource-forecast?path=${encodeURIComponent(path)}`))
+        } catch {
+          /* try the hour before */
+        }
+      }
+      throw new Error('no forecast file in the last 4 hours')
+    },
+    { wind: p.windForecast ?? [], solar: p.solarForecast ?? [] },
+  )
+  // keep the forecast as first seen for each hour: later files overwrite only hours still ahead
+  const firstSeen = (old: Point[] | undefined, fresh: Point[]) => {
+    const cut = iso(new Date(now.getTime() - 30 * 3600e3))
+    const m = new Map((old ?? []).filter((x) => x.t >= cut && x.t <= iso(now)).map((x) => [x.t, x.v]))
+    for (const x of fresh) if (!m.has(x.t) || x.t > iso(now)) m.set(x.t, x.v)
+    return [...m].map(([t, v]) => ({ t, v })).sort((a, b) => a.t.localeCompare(b.t))
+  }
+  s.windForecast = firstSeen(p.windForecast, rf.wind)
+  s.solarForecast = firstSeen(p.solarForecast, rf.solar)
   const rtc = await step('SPP real-time constraints', async () => parseSppConstraints(await get(`${fb}/rtbm-binding-constraints?path=%2FRTBM-BC-latestInterval.csv`), 'RT'), p.constraints.filter((c) => c.market === 'RT'), true)
   const c = localDay('America/Chicago')
   const dac = await step('SPP day-ahead constraints', async () => parseSppConstraints(await get(`${fb}/da-binding-constraints?path=${encodeURIComponent(`/${c.y}/${String(c.m).padStart(2, '0')}/By_Day/DA-BC-${c.ymd}0100.csv`)}`), 'DA'), p.constraints.filter((x) => x.market === 'DA'), true)
@@ -138,6 +178,11 @@ async function caiso(): Promise<IsoSnapshot> {
   const s: IsoSnapshot = { ...p, missing: [] }
   const c = localDay('America/Los_Angeles')
   s.load = await step('CAISO demand + forecasts', async () => parseCaisoDemand(await get('https://www.caiso.com/outlook/current/demand.csv'), c.y, c.m, c.d), p.load)
+  s.mix = await mixStep(p, 'CAISO fuel mix', 'CAISO', async () => {
+    const yd = localDay('America/Los_Angeles', new Date(now.getTime() - 864e5))
+    const old = needsYesterday(p) ? await orNone(get(`https://www.caiso.com/outlook/history/${yd.ymd}/fuelsource.csv`).then((t) => parseCaisoFuelMix(t, yd.y, yd.m, yd.d, zoned))) : []
+    return [...old, ...parseCaisoFuelMix(await get('https://www.caiso.com/outlook/current/fuelsource.csv'), c.y, c.m, c.d, zoned)]
+  })
   // OASIS: one request every few seconds, CSV inside a zip
   const dayStart = new Date(zoned(c.y, c.m, c.d, 0, 0, 'America/Los_Angeles'))
   const fmt = (d: Date) => `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}T${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}-0000`
@@ -158,6 +203,9 @@ async function caiso(): Promise<IsoSnapshot> {
     return [...pts].reverse().find((pt) => pt.t <= iso(now))?.v
   }
   s.prices = rt.length ? rt.map((x) => ({ node: x.label, label: x.label, rt: x.points.at(-1)?.v, da: daAt(x.label), at: x.points.at(-1)?.t })) : p.prices
+  const ren = await step('CAISO wind + solar forecast', async () => parseCaisoRenewables(await oasis('queryname=SLD_REN_FCST&version=1&market_run_id=DAM', dayStart, tomorrow)), { wind: p.windForecast ?? [], solar: p.solarForecast ?? [] })
+  s.windForecast = ren.wind
+  s.solarForecast = ren.solar
   s.constraints = await step('CAISO day-ahead constraints', async () => parseCaisoNomogram(await oasis('queryname=PRC_NOMOGRAM&version=1&market_run_id=DAM', dayStart, tomorrow)), p.constraints, true)
   s.updatedAt = iso(now)
   return s
@@ -197,6 +245,7 @@ async function nyiso(): Promise<IsoSnapshot> {
   const yday = `${y.y}/${String(y.m).padStart(2, '0')}/${String(y.d).padStart(2, '0')}`
   const dayAhead = await step('NYISO day-ahead forecast', async () => parseNyisoForecast(await get(`${op}/ISO_LF/CSV/${yday}/isolf-${y.ymd}.csv`)), p.load?.dayAhead ?? [])
   s.load = mergeLoad(p.load, { actual, latest, dayAhead })
+  s.mix = await mixStep(p, 'NYISO fuel mix', 'NYISO', async () => [...(needsYesterday(p) ? await orNone(get(`${op}/RT_FUEL_MIX/CSV/${yday}/rtfuelmix-${y.ymd}.csv`).then(parseNyisoFuelMix)) : []), ...parseNyisoFuelMix(await get(`${op}/RT_FUEL_MIX/CSV/${day}/rtfuelmix-${c.ymd}.csv`))])
   const rtc = await step('NYISO real-time constraints', async () => parseNyisoConstraints(await get(`${op}/LIMITING_CONSTRAINTS/CSV/current.csv`), 'RT'), p.constraints.filter((x) => x.market === 'RT'), true)
   const dac = await step('NYISO day-ahead constraints', async () => parseNyisoConstraints(await get(`${op}/DAM_LIMITING_CONSTRAINTS/CSV/${day}/DAMLimitingConstraints-${c.ymd}.csv`), 'DA'), p.constraints.filter((x) => x.market === 'DA'), true)
   s.constraints = [...rtc, ...dac]
@@ -220,6 +269,11 @@ async function isone(): Promise<IsoSnapshot> {
   const H = { Cookie: cookie }
   const ws = (body: string) => get('https://www.iso-ne.com/ws/wsclient', { method: 'POST', headers: { ...H, 'Content-Type': 'application/x-www-form-urlencoded' }, body })
   s.status = await step('ISO-NE system conditions', async () => parseIsoneCondition(await ws('_nstmp_requestType=systemconditions&_nstmp_requestUrl=/powersystemconditions/current')), p.status)
+  const morning = await step('ISO-NE morning report', async () => parseIsoneMorning(await ws('_nstmp_requestType=url&_nstmp_requestUrl=/morningreport/current')), null)
+  if (morning) {
+    s.reserves = morning.reserves
+    s.outageTotals = morning.outages
+  }
   const c = localDay('America/New_York')
   const md = `${String(c.m).padStart(2, '0')}/${String(c.d).padStart(2, '0')}/${c.y}`
   s.load = await step('ISO-NE load + forecasts', async () => parseIsoneLoad(await ws(`_nstmp_startDate=${md}&_nstmp_endDate=${md}&_nstmp_twodays=true&_nstmp_twodaysCheckbox=false&_nstmp_requestType=systemload&_nstmp_forecast=true&_nstmp_actual=true&_nstmp_cleared=true&_nstmp_priorDay=true&_nstmp_inclPumpLoad=true&_nstmp_inclBtmPv=true`)), p.load)
@@ -227,6 +281,11 @@ async function isone(): Promise<IsoSnapshot> {
   const da = await step('ISO-NE day-ahead prices', async () => parseIsoneDaLmp(await get(`https://www.iso-ne.com/static-transform/csv/histRpts/da-lmp/WW_DALMP_ISO_${c.ymd}.csv`, { headers: H })), p.series.filter((x) => x.market === 'DA'))
   s.prices = rt.length ? withDa(rt, da) : p.prices
   s.series = [...da, ...rtSeries(p.series, rt.filter((r) => ['4000', '4004', '4008', '4001'].includes(r.node)))]
+  s.mix = await mixStep(p, 'ISO-NE fuel mix', 'ISO-NE', async () => {
+    const yd = localDay('America/New_York', new Date(now.getTime() - 864e5))
+    const old = needsYesterday(p) ? await orNone(get(`https://www.iso-ne.com/transform/csv/genfuelmix?start=${yd.ymd}`, { headers: H }).then(parseIsoneFuelMix)) : []
+    return [...old, ...parseIsoneFuelMix(await get(`https://www.iso-ne.com/transform/csv/genfuelmix?start=${c.ymd}`, { headers: H }))]
+  })
   s.updatedAt = iso(now)
   return s
 }
@@ -290,6 +349,7 @@ async function pjm(): Promise<IsoSnapshot> {
     p.constraints,
     true,
   )
+  s.mix = await mixStep(p, 'PJM fuel mix', 'PJM', async () => parsePjmFuelMix(await api('gen_by_fuel', { datetime_beginning_utc: range(new Date(now.getTime() - 3 * 3600e3), now), fields: 'datetime_beginning_utc,fuel_type,mw' })))
   const outs = await step('PJM generation outages', async () => api('gen_outages_by_type', { forecast_execution_date_ept: range(new Date(now.getTime() - 3 * 864e5), now).replace(/ \d{2}:\d{2}/g, ''), fields: 'forecast_execution_date_ept,forecast_date,region,planned_outages_mw,maintenance_outages_mw,forced_outages_mw,total_outages_mw' }), [])
   if (outs.length) {
     const newest = outs.map((r) => String(r.forecast_execution_date_ept)).sort().at(-1)
@@ -348,6 +408,34 @@ const eia = eiaKey
 const eiaPjm = eia.find((e) => e.ba === 'PJM')
 if (eiaPjm && isos.PJM && !isos.PJM.load?.actual.length) isos.PJM = { ...isos.PJM, load: { actual: eiaPjm.demand, dayAhead: eiaPjm.forecast, latest: [], unit: 'MW' } }
 else if (eiaPjm && isos.PJM?.load) isos.PJM = { ...isos.PJM, load: { ...isos.PJM.load, dayAhead: eiaPjm.forecast } }
+
+// EIA's hourly grid monitor: the same fuel mix and interchange series for every operator.
+if (eiaKey) {
+  const start = new Date(now.getTime() - 36 * 3600e3).toISOString().slice(0, 13)
+  const q = (extra: [string, string][]) => {
+    const u = new URLSearchParams({ api_key: eiaKey, frequency: 'hourly', 'data[0]': 'value', start, 'sort[0][column]': 'period', 'sort[0][direction]': 'desc', length: '5000' })
+    for (const b of ['PJM', 'MISO', 'ERCO', 'SWPP', 'CISO', 'NYIS', 'ISNE']) u.append('facets[respondent][]', b)
+    for (const [k, v] of extra) u.append(k, v)
+    return u
+  }
+  const fuel = await step('EIA generation by fuel', async () => parseEiaFuel(await get(`https://api.eia.gov/v2/electricity/rto/fuel-type-data/data/?${q([])}`)), {} as ReturnType<typeof parseEiaFuel>)
+  const ti = await step('EIA interchange', async () => parseEiaInterchange(await get(`https://api.eia.gov/v2/electricity/rto/region-data/data/?${q([['facets[type][]', 'TI']])}`)), {} as ReturnType<typeof parseEiaInterchange>)
+  for (const id of Object.keys(isos) as IsoId[]) {
+    const s = isos[id]!
+    // The operator's own five-minute mix wins; EIA fills the hours it lacks (and PJM without a key).
+    const rows = fuel[id]
+    if (rows?.length) {
+      const have = new Set((s.mix?.rows ?? []).map((r) => r.t.slice(0, 13)))
+      const add = rows.filter((r) => !have.has(r.t.slice(0, 13)))
+      s.mix = keepMix(s.mix, add, s.mix?.rows.length ? `${s.mix.source.replace(/ \+ EIA$/, '')} + EIA` : 'EIA (hourly)', now.getTime())
+    }
+    if (ti[id]?.length) s.interchange = ti[id]
+  }
+}
+for (const s of Object.values(isos)) {
+  const cm = s ? capacityMargin(s) : undefined
+  if (s && cm && (!s.reserves || s.reserves.label === cm.label)) s.reserves = cm
+}
 
 // ---------- nuclear units and weather ----------
 const reactorsRaw = await step('NRC reactor status', async () => parseReactors(await get('https://www.nrc.gov/reading-rm/doc-collections/event-status/reactor-status/powerreactorstatusforlast365days.txt')), { date: prev.reactorDate ?? '', units: prev.reactors })

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Icon } from './components/Icon'
 import type { Story } from './data/types'
 import { tap, thump } from './lib/haptics'
@@ -66,6 +66,7 @@ import { StripMark } from './components/StripArt'
 import { StripAll, StripClassics, StripNews, StripRail, StripToday } from './screens/strip/Strip'
 import { CurrentsMark } from './screens/currents/parts'
 import { CurrentsRail, CurrentsToday } from './screens/currents/Today'
+const GridMapScreen = lazy(() => import('./screens/currents/GridMap'))
 import { Grid } from './screens/currents/Grid'
 import { Dockets } from './screens/currents/Dockets'
 import { Meetings } from './screens/currents/Meetings'
@@ -75,7 +76,7 @@ import { News } from './screens/currents/News'
 
 type Route =
   | 'search' | 'ufc-search' | 'golf-search' | 'nyg-search' | 'nyy-search' | 'reg-search' | 'cur-search'
-  | 'cur' | 'cur-grid' | 'cur-dockets' | 'cur-meetings' | 'cur-planning' | 'cur-brattle' | 'cur-news' | 'cur-beat' | 'cur-saved' | 'cur-sources'
+  | 'cur' | 'cur-map' | 'cur-grid' | 'cur-dockets' | 'cur-meetings' | 'cur-planning' | 'cur-brattle' | 'cur-news' | 'cur-beat' | 'cur-saved' | 'cur-sources'
   | 'today' | 'scores' | 'watch' | 'beat' | 'schedule' | 'league' | 'game' | 'team' | 'rumors' | 'saved' | 'sources'
   | 'ufc' | 'ufc-fight' | 'ufc-events' | 'ufc-beat' | 'ufc-watch' | 'ufc-rankings' | 'ufc-fighters' | 'ufc-picks' | 'ufc-rumors' | 'ufc-saved' | 'ufc-sources'
   | 'golf' | 'golf-board' | 'golf-schedule' | 'golf-standings' | 'golf-tgl' | 'golf-gear' | 'golf-watch' | 'golf-beat' | 'golf-mine' | 'golf-saved' | 'golf-sources'
@@ -176,6 +177,7 @@ const REGISTER_NAV: NavItem[] = [
 const CURRENTS_NAV: NavItem[] = [
   { id: 'cur', label: 'Today', icon: 'today', title: 'Today' },
   { id: 'cur-search', label: 'Search', icon: 'search', title: 'Search' },
+  { id: 'cur-map', label: 'Map', icon: 'globe', title: 'Live grid map' },
   { id: 'cur-grid', label: 'Grid', icon: 'bolt', title: 'Grid operations' },
   { id: 'cur-dockets', label: 'FERC dockets', short: 'Dockets', icon: 'gavel', title: 'FERC dockets & deadlines' },
   { id: 'cur-meetings', label: 'Meetings', icon: 'schedule', title: 'Stakeholder meetings' },
@@ -201,7 +203,7 @@ const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; ho
   ufc: { nav: UFC_NAV, tabs: ['ufc', 'ufc-search', 'ufc-fight', 'ufc-events', 'ufc-beat', 'ufc-watch'], reader: ['ufc', 'ufc-search', 'ufc-beat', 'ufc-saved', 'ufc-rumors'], home: 'ufc' },
   nyy: { nav: NYY_NAV, tabs: ['nyy', 'nyy-search', 'nyy-game', 'nyy-schedule', 'nyy-stats', 'nyy-stove'], reader: ['nyy', 'nyy-search', 'nyy-beat', 'nyy-saved', 'nyy-stove'], home: 'nyy' },
   register: { nav: REGISTER_NAV, tabs: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals'], reader: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections', 'reg-beat', 'reg-saved'], home: 'reg' },
-  currents: { nav: CURRENTS_NAV, tabs: ['cur', 'cur-search', 'cur-grid', 'cur-dockets', 'cur-meetings', 'cur-brattle'], reader: ['cur', 'cur-search', 'cur-dockets', 'cur-meetings', 'cur-planning', 'cur-brattle', 'cur-news', 'cur-beat', 'cur-saved'], home: 'cur' },
+  currents: { nav: CURRENTS_NAV, tabs: ['cur', 'cur-search', 'cur-map', 'cur-grid', 'cur-dockets', 'cur-brattle'], reader: ['cur', 'cur-search', 'cur-dockets', 'cur-meetings', 'cur-planning', 'cur-brattle', 'cur-news', 'cur-beat', 'cur-saved'], home: 'cur' },
   strip: { nav: STRIP_NAV, tabs: ['strip', 'strip-classics', 'strip-all', 'strip-news'], reader: ['strip', 'strip-news', 'strip-saved', 'strip-beat'], home: 'strip' },
   golf: { nav: GOLF_NAV, tabs: ['golf', 'golf-search', 'golf-board', 'golf-gear', 'golf-watch', 'golf-standings'], reader: ['golf', 'golf-search', 'golf-beat', 'golf-saved', 'golf-gear'], home: 'golf' },
   giants: { nav: GIANTS_NAV, tabs: ['nyg', 'nyg-search', 'nyg-game', 'nyg-scores', 'nyg-standings', 'nyg-schedule'], reader: ['nyg', 'nyg-search', 'nyg-saved', 'nyg-rumors'], home: 'nyg' },
@@ -275,7 +277,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   const { refresh, feed } = useApp()
   useBackToClose(story !== null, () => setStory(null))
   const contentEl = useCallback(() => document.querySelector<HTMLElement>('.content'), [])
-  const ptr = usePullToRefresh(contentEl, refresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'nyy-saved', 'nyy-sources', 'nyg-saved', 'nyg-sources', 'reg-saved', 'reg-sources', 'strip-saved', 'strip-sources', 'strip-all', 'cur-saved', 'cur-sources'].includes(route), tap)
+  const ptr = usePullToRefresh(contentEl, refresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'nyy-saved', 'nyy-sources', 'nyg-saved', 'nyg-sources', 'reg-saved', 'reg-sources', 'strip-saved', 'strip-sources', 'strip-all', 'cur-saved', 'cur-sources', 'cur-map'].includes(route), tap)
   // The logo: bing bong, then the app switcher.
   const onLogo = () => {
     bingBong()
@@ -361,8 +363,14 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         return <Sources sections={NAV} tabCount={L.tabs.length} onOrder={(ids) => setOrder(ids as Route[])} onReset={() => setOrder([])} />
       case 'cur':
         return <CurrentsToday open={open} activeId={story?.id} wide={posture === 'wide'} go={(r) => go(r as Route)} />
+      case 'cur-map':
+        return (
+          <Suspense fallback={<p className="empty">Loading the map…</p>}>
+            <GridMapScreen go={(r) => go(r as Route)} />
+          </Suspense>
+        )
       case 'cur-grid':
-        return <Grid />
+        return <Grid go={(r) => go(r as Route)} />
       case 'cur-dockets':
         return <Dockets open={open} activeId={story?.id} />
       case 'cur-meetings':

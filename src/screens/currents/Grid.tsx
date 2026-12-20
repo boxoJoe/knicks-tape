@@ -9,68 +9,12 @@ import { ISOS, isoById, type IsoId, type IsoSnapshot } from '../../data/currents
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { ExtLink, Mod } from '../register/parts'
-import { fmtClock, fmtDay, fmtGW, fmtMW, fmtPrice, fmtShadow, IsoChips, KeyNote, LEVEL_COLOR, nowValue, StatusPill, TimeChart, valueAt, type ChartSeries } from './parts'
+import { priceColor, sharedBy } from '../../data/currents-grid'
+import { DriverList, MixArea, MixBars, RenewablesChart, ReserveGauge, StressBadge, useDiagnosis } from './Diagnosis'
+import { fmtClock, fmtDay, fmtGW, fmtMW, fmtPrice, fmtShadow, IsoChips, KeyNote, nowValue, StatusPill, TimeChart, valueAt, type ChartSeries } from './parts'
 
 const PRICE_COLORS = ['#22d3ee', '#f59e0b', '#a78bfa', '#34d399', '#f472b6', '#60a5fa']
-/** A price on the map: cool to hot. */
-function heat(p?: number) {
-  if (p === undefined || !Number.isFinite(p)) return 'var(--surface2)'
-  if (p < 0) return '#1e3a8a'
-  const stops: [number, string][] = [
-    [0, '#0e7490'],
-    [25, '#0891b2'],
-    [40, '#16a34a'],
-    [60, '#ca8a04'],
-    [100, '#ea580c'],
-    [250, '#dc2626'],
-    [1000, '#7f1d1d'],
-  ]
-  for (let i = stops.length - 1; i >= 0; i--) if (p >= stops[i][0]) return stops[i][1]
-  return stops[0][1]
-}
-
-/** Schematic map: each operator a block placed roughly where it sits, filled by its lead hub's real-time price. */
-function GridMap({ pick, value }: { pick: (id: IsoId) => void; value: string }) {
-  const { cur } = useApp()
-  const cw = 84
-  const ch = 66
-  return (
-    <figure className="cur-map">
-      <svg viewBox={`0 0 ${6 * cw + 8} ${5 * ch + 8}`} role="img" aria-label="Grid operators by real-time price">
-        {ISOS.map((i) => {
-          const s = cur.isos[i.id]
-          const [cx, cy, w, h] = i.tile
-          const price = s?.prices[0]?.rt
-          const lvl = s?.status?.level
-          const x0 = 4 + cx * cw
-          const y0 = 4 + cy * ch
-          return (
-            <g key={i.id} className={[value === i.id ? 'on' : '', price === undefined ? 'nodata' : ''].join(' ').trim() || undefined} onClick={() => pick(i.id)} style={{ cursor: 'pointer' }}>
-              <rect x={x0} y={y0} width={w * cw - 6} height={h * ch - 6} rx="10" fill={heat(price)} style={{ stroke: value === i.id ? 'var(--ink)' : lvl && lvl !== 'normal' ? LEVEL_COLOR[lvl] : 'transparent' }} strokeWidth={value === i.id ? 3 : 2.5} />
-              <text x={x0 + 9} y={y0 + 21} className="map-name">
-                {i.short}
-              </text>
-              <text x={x0 + 9} y={y0 + 42} className="map-price">
-                {price !== undefined ? fmtPrice(price) : '—'}
-              </text>
-              {h > 1 && s?.load?.actual.length ? (
-                <text x={x0 + 9} y={y0 + 60} className="map-sub">
-                  {fmtGW(nowValue(s.load.actual))}
-                </text>
-              ) : null}
-            </g>
-          )
-        })}
-      </svg>
-      <figcaption className="cur-heat">
-        <span>Real-time $/MWh at each operator’s lead hub</span>
-        {[0, 25, 40, 60, 100, 250].map((p) => (
-          <i key={p} style={{ background: heat(p + 1) }}>{p}+</i>
-        ))}
-      </figcaption>
-    </figure>
-  )
-}
+const heat = priceColor
 
 /** All seven side by side: price now, load now, how far load is from the forecast. */
 function Compare() {
@@ -120,6 +64,9 @@ function Compare() {
 }
 
 function LoadPanel({ s }: { s: IsoSnapshot }) {
+  const { cur } = useApp()
+  const capShared = sharedBy(cur, (x) => !!x.load?.capacity?.length)
+  const clearedShared = sharedBy(cur, (x) => !!x.load?.cleared?.length)
   const L = s.load
   if (!L || (!L.actual.length && !L.latest.length && !L.dayAhead.length)) return <p className="empty sm">No load data from {isoById(s.id)!.short} yet.</p>
   // today in the operator's own zone, out to the end of tomorrow's forecast where there is one
@@ -129,8 +76,8 @@ function LoadPanel({ s }: { s: IsoSnapshot }) {
     { label: 'Actual', color: '#22d3ee', points: L.actual, width: 2.6, fill: true },
     { label: 'Day-ahead forecast', color: '#f59e0b', points: L.dayAhead, dash: true, step: true },
     { label: 'Latest forecast', color: '#a78bfa', points: L.latest, dash: true },
-    ...(L.cleared?.length ? [{ label: 'Day-ahead cleared', color: '#34d399', points: L.cleared, step: true, width: 1.4 }] : []),
-    ...(L.capacity?.length ? [{ label: 'Available capacity', color: '#64748b', points: L.capacity, width: 1.2 }] : []),
+    ...(L.cleared?.length && clearedShared ? [{ label: 'Day-ahead cleared', color: '#34d399', points: L.cleared, step: true, width: 1.4 }] : []),
+    ...(L.capacity?.length && capShared ? [{ label: 'Available capacity', color: '#64748b', points: L.capacity, width: 1.2 }] : []),
   ]
   const peakToday = Math.max(0, ...[...L.latest, ...L.dayAhead].filter((p) => new Date(p.t).toDateString() === new Date().toDateString()).map((p) => p.v))
   const peakAt = [...L.latest, ...L.dayAhead].find((p) => p.v === peakToday)
@@ -147,7 +94,7 @@ function LoadPanel({ s }: { s: IsoSnapshot }) {
           <b>{fmtMW(peakToday || undefined)}</b>
           <small>{peakAt ? `around ${fmtClock(peakAt.t)}` : ''}</small>
         </div>
-        {L.capacity?.length ? (
+        {L.capacity?.length && capShared ? (
           <div>
             <span>Capacity margin</span>
             <b>{fmtMW((nowValue(L.capacity) ?? 0) - (nowValue(L.actual) ?? 0))}</b>
@@ -156,7 +103,7 @@ function LoadPanel({ s }: { s: IsoSnapshot }) {
         ) : null}
       </div>
       <TimeChart series={series} unit="GW" fmt={(v) => fmtGW(v).replace(' GW', '')} from={start} to={end} label={`${s.id} load and forecasts`} />
-      <p className="cur-note">GW. Day-ahead forecast is the operator’s forecast made the day before{s.id === 'MISO' ? ' (MISO publishes the day-ahead cleared load and its medium-term forecast)' : ''}; latest forecast is its newest intraday run.</p>
+      <p className="cur-note">GW. Day-ahead forecast is the operator’s forecast made the day before; latest forecast is its newest intraday run.</p>
     </>
   )
 }
@@ -262,13 +209,16 @@ function ConstraintPanel({ s }: { s: IsoSnapshot }) {
 function OutagePanel({ s }: { s: IsoSnapshot }) {
   const { cur } = useApp()
   const reactors = cur.reactors.filter((r) => r.iso === s.id && r.power < 100)
-  const nothing = !s.outageTotals.length && !s.outages.length && !s.outageSeries?.length && !reactors.length
-  if (nothing) return <p className="empty sm">{s.id === 'PJM' ? '' : `No outage data from ${isoById(s.id)!.short} yet.`}</p>
+  const totals = sharedBy(cur, (x) => x.outageTotals.length > 0) ? s.outageTotals : []
+  const series = sharedBy(cur, (x) => !!x.outageSeries?.length) ? (s.outageSeries ?? []) : []
+  const lines = sharedBy(cur, (x) => x.outages.length > 0) ? s.outages : []
+  const nothing = !totals.length && !lines.length && !series.length && !reactors.length
+  if (nothing) return <p className="empty sm">No generation outage figures from {isoById(s.id)!.short} right now; every nuclear unit in its footprint is at full power.</p>
   return (
     <>
-      {s.outageTotals.length > 0 && (
+      {totals.length > 0 && (
         <div className="cur-kpis">
-          {s.outageTotals.map((o) => (
+          {totals.map((o) => (
             <div key={o.label}>
               <span>{o.label}</span>
               <b>{fmtMW(o.total)}</b>
@@ -277,7 +227,7 @@ function OutagePanel({ s }: { s: IsoSnapshot }) {
           ))}
         </div>
       )}
-      {s.outageSeries?.map((x) => <TimeChart key={x.label} series={[{ label: x.label, color: '#f97316', points: x.points, fill: true }]} unit="GW" fmt={(v) => fmtGW(v).replace(' GW', '')} label={x.label} zero />)}
+      {series.map((x) => <TimeChart key={x.label} series={[{ label: x.label, color: '#f97316', points: x.points, fill: true }]} unit="GW" fmt={(v) => fmtGW(v).replace(' GW', '')} label={x.label} zero />)}
       {reactors.length > 0 && (
         <>
           <h3 className="reg-h3">Nuclear units below full power ({cur.reactorDate ? fmtDay(cur.reactorDate + 'T12:00:00Z') : 'NRC'})</h3>
@@ -295,9 +245,9 @@ function OutagePanel({ s }: { s: IsoSnapshot }) {
           </ul>
         </>
       )}
-      {s.outages.length > 0 && (
+      {lines.length > 0 && (
         <>
-          <h3 className="reg-h3">Transmission outages, now and next 7 days ({s.outages.length})</h3>
+          <h3 className="reg-h3">Transmission outages, now and next 7 days ({lines.length})</h3>
           <div className="cur-table-wrap">
             <table className="cur-table">
               <thead>
@@ -310,7 +260,7 @@ function OutagePanel({ s }: { s: IsoSnapshot }) {
                 </tr>
               </thead>
               <tbody>
-                {s.outages.slice(0, 60).map((o, i) => (
+                {lines.slice(0, 60).map((o, i) => (
                   <tr key={i} className={o.start && o.start <= new Date().toISOString() ? 'now' : undefined}>
                     <td>{o.name}</td>
                     <td>{o.kind}</td>
@@ -330,6 +280,7 @@ function OutagePanel({ s }: { s: IsoSnapshot }) {
 
 function IsoPanel({ id }: { id: IsoId }) {
   const { cur } = useApp()
+  const diag = useDiagnosis()
   const info = isoById(id)!
   const s: IsoSnapshot = cur.isos[id] ?? { id, prices: [], series: [], constraints: [], outages: [], outageTotals: [], events: [] }
   const needsKey = id === 'PJM' && cur.notes.includes('PJM_API_KEY')
@@ -343,6 +294,25 @@ function IsoPanel({ id }: { id: IsoId }) {
       </header>
       {s.status?.note && <p className="cur-status-note">{s.status.note}</p>}
       {needsKey && <KeyNote name="PJM_API_KEY" what="PJM publishes its live data through Data Miner 2, which takes a free account. Until then PJM’s load and day-ahead forecast come from EIA (if that key is set)." />}
+      <Mod title="What is stressing it" note="The same questions for every grid" action={<StressBadge score={diag[id].score} />}>
+        <DriverList drivers={diag[id].drivers} />
+      </Mod>
+      {!!s.mix?.rows.length && sharedBy(cur, (x) => !!x.mix?.rows.length) && (
+        <Mod title="Generation by fuel" note={`Now against this time yesterday · ${s.mix.source}`}>
+          <MixBars s={s} />
+          <MixArea s={s} height={170} />
+        </Mod>
+      )}
+      {!!(s.windForecast?.length || s.solarForecast?.length) && sharedBy(cur, (x) => !!(x.windForecast?.length || x.solarForecast?.length)) && (
+        <Mod title="Wind and solar against forecast" note="The operator’s own forecast, dashed">
+          <RenewablesChart s={s} />
+        </Mod>
+      )}
+      {!!s.reserves && sharedBy(cur, (x) => !!x.reserves) && (
+        <Mod title="Reserves">
+          <ReserveGauge s={s} />
+        </Mod>
+      )}
       <Mod title="Load and forecasts">
         <LoadPanel s={s} />
       </Mod>
@@ -360,7 +330,7 @@ function IsoPanel({ id }: { id: IsoId }) {
           <WeatherList alerts={alerts} />
         </Mod>
       )}
-      {s.events.length > 0 && (
+      {s.events.length > 0 && sharedBy(cur, (x) => x.events.length > 0) && (
         <Mod title="Operator event log" note="As posted">
           <ul className="cur-events">
             {s.events.slice(0, 15).map((e, i) => (
@@ -414,7 +384,7 @@ function OutsideMarkets() {
   )
 }
 
-export function Grid() {
+export function Grid({ go }: { go: (r: string) => void }) {
   const app = useApp()
   const { cur } = app
   const pick = (ISOS.some((i) => i.id === app.isoPick) ? app.isoPick : 'PJM') as IsoId
@@ -422,8 +392,7 @@ export function Grid() {
   const offline = reactorsDown.filter((r) => r.power === 0).length
   return (
     <div className="screen cur-grid">
-      <Mod title="The grid now" note={cur.updatedAt ? `Updated ${ago(cur.updatedAt)} ago · rebuilt every 5 minutes` : undefined}>
-        <GridMap pick={app.setIsoPick} value={pick} />
+      <Mod title="The grid now" note={cur.updatedAt ? `Updated ${ago(cur.updatedAt)} ago · rebuilt every 5 minutes` : undefined} action={<button className="reg-more" onClick={() => go('cur-map')}>Open the live map</button>}>
         <Compare />
       </Mod>
       <IsoChips value={pick} onChange={app.setIsoPick} />

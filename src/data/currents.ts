@@ -105,10 +105,32 @@ export interface GridEvent {
   t: string
   text: string
 }
+export type Fuel = 'gas' | 'coal' | 'nuclear' | 'wind' | 'solar' | 'hydro' | 'storage' | 'imports' | 'other'
+export type MixRow = { t: string } & Partial<Record<Fuel, number>>
+/** Generation by fuel: the newest reading and the last day and a half, about one row every 15 minutes. */
+export interface FuelMix {
+  rows: MixRow[]
+  source: string
+}
+/** Operating reserves against the operator's own floor. */
+export interface Reserves {
+  mw: number
+  /** The level the operator starts emergency steps at, where it publishes one. */
+  floor?: number
+  label: string
+  at?: string
+}
 export interface IsoSnapshot {
   id: IsoId
   status?: GridStatus
   load?: LoadSeries
+  mix?: FuelMix
+  /** The operator's own wind and solar forecast, MW. */
+  windForecast?: Point[]
+  solarForecast?: Point[]
+  reserves?: Reserves
+  /** Net imports (+) or exports (−), MW, hourly, from EIA. */
+  interchange?: Point[]
   prices: PriceRow[]
   series: PriceSeries[]
   constraints: Constraint[]
@@ -253,7 +275,7 @@ export const PLANNING_REGIONS: PlanningRegion[] = [
 
 // ---------- small helpers ----------
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
-const num = (s: string | number | undefined | null) => {
+export const num = (s: string | number | undefined | null) => {
   if (s === undefined || s === null) return NaN
   const n = typeof s === 'number' ? s : parseFloat(String(s).replace(/[$,\s]/g, ''))
   return Number.isFinite(n) ? n : NaN
@@ -287,7 +309,7 @@ export function usStamp(s: string, tz: string): string | null {
   return m ? zoned(+m[3], +m[1], +m[2], +m[4], +m[5], tz) : null
 }
 /** A fixed UTC offset stamp: MISO publishes in Eastern Standard Time all year. */
-const est = (y: number, mo: number, d: number, h: number, mi: number) => new Date(Date.UTC(y, mo - 1, d, h + 5, mi)).toISOString()
+export const est = (y: number, mo: number, d: number, h: number, mi: number) => new Date(Date.UTC(y, mo - 1, d, h + 5, mi)).toISOString()
 
 /** RFC 4180-ish CSV: quoted fields, commas and doubled quotes inside them. */
 export function csv(text: string): string[][] {
@@ -345,7 +367,7 @@ export function htmlRows(html: string): string[][] {
   }
   return out
 }
-const pick = (o: Record<string, string>, ...names: RegExp[]) => {
+export const pick = (o: Record<string, string>, ...names: RegExp[]) => {
   for (const re of names) {
     const k = Object.keys(o).find((x) => re.test(x))
     if (k !== undefined) return o[k]
@@ -353,7 +375,7 @@ const pick = (o: Record<string, string>, ...names: RegExp[]) => {
   return undefined
 }
 /** Keep the last n points and drop NaNs. */
-const clean = (pts: Point[], n = 400) => pts.filter((p) => Number.isFinite(p.v) && p.t).sort((a, b) => a.t.localeCompare(b.t)).slice(-n)
+export const clean = (pts: Point[], n = 400) => pts.filter((p) => Number.isFinite(p.v) && p.t).sort((a, b) => a.t.localeCompare(b.t)).slice(-n)
 const sumBy = (pts: Point[]) => {
   const m = new Map<string, number>()
   for (const p of pts) m.set(p.t, (m.get(p.t) ?? 0) + p.v)
@@ -415,7 +437,7 @@ export function parseMisoConstraints(json: string): Constraint[] {
 }
 
 // ---------- ERCOT (www.ercot.com dashboards) ----------
-const ercotTime = (s: string) => {
+export const ercotTime = (s: string) => {
   // "2026-12-20 05:35:00-0600"
   const m = s.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})([+-]\d{2})(\d{2})$/)
   return m ? new Date(`${m[1]}T${m[2]}${m[3]}:${m[4]}`).toISOString() : new Date(s).toISOString()
@@ -475,7 +497,7 @@ export function parseErcotOutages(json: string): { totals: OutageTotal[]; series
 }
 
 // ---------- SPP (portal.spp.org file browser) ----------
-const gmt = (s: string) => {
+export const gmt = (s: string) => {
   // "12/20/2026 18:05:00" in GMT, or ISO-ish
   const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})/)
   return m ? new Date(Date.UTC(+m[3], +m[1] - 1, +m[2], +m[4], +m[5])).toISOString() : new Date(s.replace(' ', 'T') + (s.endsWith('Z') ? '' : 'Z')).toISOString()
@@ -571,7 +593,7 @@ export function parseCaisoNomogram(text: string): Constraint[] {
 }
 
 // ---------- NYISO (oasis-postings.prod.nysdi.com, mis.nyiso.com) ----------
-const NY = 'America/New_York'
+export const NY = 'America/New_York'
 const nyZone = (n: string) => ({ 'N.Y.C.': 'New York City', 'LONGIL': 'Long Island', 'CAPITL': 'Capital', 'HUD VL': 'Hudson Valley', 'MILLWD': 'Millwood', 'DUNWOD': 'Dunwoodie', 'CENTRL': 'Central', 'GENESE': 'Genesee', 'WEST': 'West', 'NORTH': 'North', 'MHK VL': 'Mohawk Valley' })[n.toUpperCase()] ?? n
 const NY_ZONES = new Set(['N.Y.C.', 'LONGIL', 'CAPITL', 'HUD VL', 'WEST', 'CENTRL', 'NORTH', 'GENESE', 'MHK VL', 'MILLWD', 'DUNWOD'])
 export function parseNyisoRtPrices(text: string): PriceRow[] {

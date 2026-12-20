@@ -258,6 +258,20 @@ pipeline (`BRAND=currents` in `snapshot-feeds.ts`, `keep-stories.ts`), plus
   (`PLANNING_REGIONS`), with filings and news per region.
 - **Brattle**: Google News, Bing and brattle.com news on the Brattle Group.
 
+- **Map** (`src/screens/currents/GridMap.tsx`, loaded on demand): MapLibre GL over
+  OpenFreeMap's OpenStreetMap tiles, with Open Infrastructure Map's power layer
+  (lines by voltage, substations, plants) and our own layers: footprints from
+  `src/data/currents-geo.json` (county-level, built once by
+  `scripts/geo/build-currents-geo.py` from NREL ReEDS zones and Census counties),
+  hub and zone prices, derated nuclear units, weather warnings. If the tiles
+  cannot load the grid layers still draw.
+- **Diagnosis** (`src/data/currents-grid.ts`): every operator is scored on the same
+  questions (congestion, demand against forecast, reserves, real-time against
+  day-ahead price, wind and solar against forecast, supply mix against
+  yesterday, nuclear fleet, imports, weather) from fuel mix, forecasts and
+  reserves each one publishes. A panel shows only when at least two operators
+  can fill it (`sharedBy`), so no region gets a view the others lack.
+
 Optional free repo secrets: `PJM_API_KEY` (PJM Data Miner 2: PJM's load,
 forecast, prices and constraints) and `EIA_API_KEY` (EIA hourly demand and
 day-ahead forecasts for utilities outside the RTO markets, and a backup for PJM).

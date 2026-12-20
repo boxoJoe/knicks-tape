@@ -7,14 +7,27 @@ import { useApp } from '../../state'
 import { useRegisterStories } from '../register/parts'
 import '../../currents.css'
 
+/** The mark: a drop of water with a lightning bolt through it, riding a wave. Current, both kinds. */
 export function CurrentsMark({ size = 40 }: { size?: number }) {
   return (
     <svg className="cur-mark" width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
-      <circle cx="24" cy="24" r="23" fill="#0b1220" />
-      <circle cx="24" cy="24" r="19.5" fill="none" stroke="#22d3ee" strokeWidth="1.2" opacity="0.7" />
-      {/* a sine wave through a lightning bolt */}
-      <path d="M7 27 C11 19, 15 19, 19 27 S27 35, 31 27 S39 19, 41 27" fill="none" stroke="#22d3ee" strokeWidth="2.2" strokeLinecap="round" />
-      <path d="M26.5 8 L17 26 H23.5 L20.5 40 L31 20.5 H24.5 Z" fill="#fbbf24" stroke="#0b1220" strokeWidth="1.2" strokeLinejoin="round" />
+      <defs>
+        <linearGradient id="cur-water" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#67e8f9" />
+          <stop offset="0.55" stopColor="#0ea5e9" />
+          <stop offset="1" stopColor="#1d4ed8" />
+        </linearGradient>
+        <clipPath id="cur-drop">
+          <path d="M24 5.5C24 5.5 10.5 20.5 10.5 29.5a13.5 13.5 0 0 0 27 0C37.5 20.5 24 5.5 24 5.5Z" />
+        </clipPath>
+      </defs>
+      <circle cx="24" cy="24" r="23.5" fill="#0b1220" />
+      <path d="M24 5.5C24 5.5 10.5 20.5 10.5 29.5a13.5 13.5 0 0 0 27 0C37.5 20.5 24 5.5 24 5.5Z" fill="url(#cur-water)" />
+      <g clipPath="url(#cur-drop)" fill="none" strokeLinecap="round">
+        <path d="M8 31.5q4-3.6 8 0t8 0 8 0 8 0" stroke="#e0f2fe" strokeWidth="1.6" opacity="0.75" />
+        <path d="M8 36.5q4-3.6 8 0t8 0 8 0 8 0" stroke="#e0f2fe" strokeWidth="1.4" opacity="0.45" />
+      </g>
+      <path d="M27.5 12.5 17.5 27.5H23.5L20.5 39.5 31 23.5H25Z" fill="#fbbf24" stroke="#0b1220" strokeWidth="1.3" strokeLinejoin="round" />
     </svg>
   )
 }
