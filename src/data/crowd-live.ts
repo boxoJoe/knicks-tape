@@ -8,10 +8,11 @@
 //   live game thread.
 //
 // YouTube watch-along chat (Knicks Fan TV, Knicks Film School, Talkin' Yanks,
-//   Talkin' Giants). Needs a YouTube Data API key restricted to
-//   boxojoe.github.io: repo variable YOUTUBE_API_KEY. Only used while a game is
-//   live, and the stream lookup is cached for 10 minutes, to stay inside the
-//   free 10,000 units a day.
+//   Talkin' Giants and more; see CROWD in crowd.ts). Needs a YouTube Data API key
+//   restricted to boxojoe.github.io: repo variable YOUTUBE_API_KEY. Only used
+//   while a game is live. Finding streams costs ~1 unit per channel every 5
+//   minutes; reading chat ~5 units a stream per refresh, up to the 5 busiest
+//   streams, which keeps a 3-hour game well inside the free 10,000 units a day.
 import type { Post } from './types'
 
 const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {}
@@ -119,7 +120,7 @@ export async function fetchRedditThread(cfg: { sub: string; live: RegExp; post?:
 
 // ---------- YouTube live chat ----------
 const YT = 'https://www.googleapis.com/youtube/v3'
-const liveCache = new Map<string, { at: number; chats: { chat: string; video: string; title: string }[] }>()
+const liveCache = new Map<string, { at: number; chats: { chat: string; video: string; title: string; viewers: number }[] }>()
 
 async function yt<T>(path: string): Promise<T> {
   const r = await fetch(`${YT}${path}&key=${YT_KEY}`)
@@ -127,20 +128,40 @@ async function yt<T>(path: string): Promise<T> {
   return r.json() as Promise<T>
 }
 
-/** Live streams on these channels right now (search costs 100 units, so cached 10 minutes). */
-async function liveChats(channels: string[]) {
-  const key = channels.join(',')
+/**
+ * Live streams on these channels right now. Cheap on quota: each channel's
+ * uploads list (1 unit; a live stream sits at the top while it runs), then one
+ * videos call for all of them (1 unit). Re-checked every 5 minutes. Keeps the
+ * busiest streams (by people watching), so the net is wide but the chat calls
+ * stay inside the free daily quota.
+ */
+type Channel = { id: string; name: string; match?: RegExp }
+async function liveChats(channels: Channel[]) {
+  const key = channels.map((c) => c.id).join(',')
   const c = liveCache.get(key)
-  if (c && Date.now() - c.at < 10 * 60e3) return c.chats
-  const found = await Promise.all(
-    channels.map((ch) => yt<{ items: { id: { videoId: string }; snippet: { title: string } }[] }>(`/search?part=snippet&channelId=${ch}&eventType=live&type=video&maxResults=1`).then((r) => r.items).catch(() => [])),
+  if (c && Date.now() - c.at < 5 * 60e3) return c.chats
+  const recent = await Promise.all(
+    channels.map((ch) =>
+      yt<{ items: { snippet: { publishedAt: string; resourceId: { videoId: string } } }[] }>(`/playlistItems?part=snippet&maxResults=5&playlistId=UU${ch.id.slice(2)}`)
+        .then((r) => r.items.filter((i) => Date.now() - new Date(i.snippet.publishedAt).getTime() < 2 * 864e5).map((i) => ({ ch, video: i.snippet.resourceId.videoId })))
+        .catch(() => []),
+    ),
   )
-  const vids = found.flat()
-  let chats: { chat: string; video: string; title: string }[] = []
-  if (vids.length) {
-    const v = await yt<{ items: { id: string; liveStreamingDetails?: { activeLiveChatId?: string } }[] }>(`/videos?part=liveStreamingDetails&id=${vids.map((x) => x.id.videoId).join(',')}`)
-    chats = v.items.filter((i) => i.liveStreamingDetails?.activeLiveChatId).map((i) => ({ chat: i.liveStreamingDetails!.activeLiveChatId!, video: i.id, title: vids.find((x) => x.id.videoId === i.id)?.snippet.title ?? '' }))
+  const cand = [...new Map(recent.flat().map((x) => [x.video, x])).values()]
+  let chats: { chat: string; video: string; title: string; viewers: number }[] = []
+  for (let i = 0; i < cand.length; i += 50) {
+    const part = cand.slice(i, i + 50)
+    const v = await yt<{ items: { id: string; snippet: { title: string; liveBroadcastContent: string }; liveStreamingDetails?: { activeLiveChatId?: string; concurrentViewers?: string } }[] }>(
+      `/videos?part=snippet,liveStreamingDetails&id=${part.map((x) => x.video).join(',')}`,
+    )
+    for (const it of v.items) {
+      const ch = part.find((x) => x.video === it.id)!.ch
+      const chat = it.liveStreamingDetails?.activeLiveChatId
+      if (it.snippet.liveBroadcastContent !== 'live' || !chat || (ch.match && !ch.match.test(it.snippet.title))) continue
+      chats.push({ chat, video: it.id, title: it.snippet.title, viewers: Number(it.liveStreamingDetails?.concurrentViewers ?? 0) })
+    }
   }
+  chats = chats.sort((a, b) => b.viewers - a.viewers).slice(0, 5)
   liveCache.set(key, { at: Date.now(), chats })
   return chats
 }
@@ -151,7 +172,7 @@ interface ChatMsg {
   authorDetails: { channelId: string; displayName: string; profileImageUrl?: string; isChatModerator?: boolean; isChatOwner?: boolean }
 }
 
-export async function fetchLiveChats(channels: string[]): Promise<Post[]> {
+export async function fetchLiveChats(channels: Channel[]): Promise<Post[]> {
   if (!YT_KEY || !channels.length) return []
   const chats = await liveChats(channels)
   const lists = await Promise.allSettled(chats.map((c) => yt<{ items: ChatMsg[] }>(`/liveChat/messages?liveChatId=${encodeURIComponent(c.chat)}&part=snippet,authorDetails&maxResults=200`).then((r) => r.items.map((m) => ({ m, c })))))

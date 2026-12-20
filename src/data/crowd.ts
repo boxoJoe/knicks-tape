@@ -20,7 +20,7 @@ export interface CrowdConfig {
   /** Reddit: the subreddit and how its live thread is titled (needs Joe's Reddit app ID). */
   reddit?: { sub: string; live: RegExp; post?: RegExp }
   /** YouTube channels that stream watch-alongs; their live chat joins in (needs Joe's YouTube key). */
-  youtube?: string[]
+  youtube?: { id: string; name: string; match?: RegExp }[]
 }
 
 // Picked 2026-12-20 by reading each feed: volume, how many distinct fans, spam.
@@ -33,7 +33,16 @@ export const CROWD: Partial<Record<Brand, CrowdConfig>> = {
       { uri: at('aeix5u7myob5u3yzlpxggxnu', 'nba-ny'), name: 'Knicks, 2nd Screen' },
     ],
     reddit: { sub: 'NYKnicks', live: /^\W*game thread/i, post: /post[- ]?game thread/i },
-    youtube: ['UC4w7Wl5Ptq4A10attECLflg', 'UCmKROtn7VeDZ6k6NIT8HdzA'], // Knicks Fan TV, Knicks Film School
+    youtube: [
+      { id: 'UC4w7Wl5Ptq4A10attECLflg', name: 'Knicks Fan TV' },
+      { id: 'UCmKROtn7VeDZ6k6NIT8HdzA', name: 'Knicks Film School' },
+      { id: 'UCJapf8MGSsZAH_fetq9o3jg', name: 'The Knicks Wall' },
+      { id: 'UCjuSAS6zindcyhPMu6EzEnw', name: 'Locked On Knicks' },
+      { id: 'UCcEIeG02IB5EurotNdpV33Q', name: 'Knicks Nation' },
+      { id: 'UCRG8WTYEujgMd_C_f2MflAg', name: 'Knicks Central' },
+      { id: 'UCIwcLAjjqbRdSmsQYs3fOUQ', name: 'SNY', match: /knick/i },
+      { id: 'UChU3XsRYdEqexby9F8dk2eg', name: 'MSG', match: /knick/i },
+    ],
   },
   nyy: {
     feeds: [
@@ -42,12 +51,23 @@ export const CROWD: Partial<Record<Brand, CrowdConfig>> = {
       { uri: at('s2lsrwxwgxgtc7otp7wwx5jv', 'newyorkyankees'), name: 'New York Yankees' },
     ],
     reddit: { sub: 'NYYankees', live: /^\W*game thread/i, post: /post[- ]?game thread/i },
-    youtube: ['UCzcaZfAmCJlCSoBOiNWx20Q'], // Talkin' Yanks
+    youtube: [
+      { id: 'UCzcaZfAmCJlCSoBOiNWx20Q', name: "Talkin' Yanks" },
+      { id: 'UCdK9C3TlqNQJWSx708Tu0SA', name: 'YankeesFanTV' },
+      { id: 'UCH5857VCyYLAzsWr9vHk4sQ', name: 'Locked On Yankees' },
+      { id: 'UCl9E4Zxa8CVr2LBLD0_TaNg', name: 'Jomboy Media', match: /yank/i },
+      { id: 'UCIwcLAjjqbRdSmsQYs3fOUQ', name: 'SNY', match: /yank/i },
+    ],
   },
   ufc: {
     feeds: [
       { uri: at('muf7q62o2yetqynzx66juk5v', 'aaanl4wevzpom'), name: 'MMA Sky' },
       { uri: at('r57v25jr2wydnwok62mc3qid', 'aaaddvzp7trk2'), name: 'UFC' },
+    ],
+    youtube: [
+      { id: 'UCE-gv6zO4Qo6AAZiLvuVN3w', name: 'The MMA Guru' },
+      { id: 'UCuxpZGa8UolIUplRe8AGWAw', name: 'The MMA Guru' },
+      { id: 'UCJwzYDWMjcrm49k7gmyE1tg', name: 'MMA Junkie', match: /ufc|live|fight/i },
     ],
     reddit: { sub: 'MMA', live: /live discussion|discussion thread/i, post: /post[- ]?fight|post[- ]?event/i },
     topic: /\bufc|\bmma\b|fight|knock ?out|\bko\b|tko|submission|choke|decision|judges|octagon|belt|dana white|rogan|cormier|anik|weigh-?in|main card|prelims/i,
@@ -57,6 +77,10 @@ export const CROWD: Partial<Record<Brand, CrowdConfig>> = {
       { uri: at('2cb5csiezndhoul7zjsusmyn', 'aaaf2lawpqvqg'), name: 'The Golf Feed' },
       { uri: at('ftfatua44z654sdlx65urvn4', 'aaad2mlgjxht2'), name: "Women's Golf" },
     ],
+    youtube: [
+      { id: 'UCZn1UAWT9W0pLTWCdt8CTBg', name: 'No Laying Up' },
+      { id: 'UC5igJFdBQVqg7hXFI7075OQ', name: 'Golf Channel', match: /live|round|watch/i },
+    ],
     reddit: { sub: 'golf', live: /discussion|round \d|final round|live thread/i },
     topic: /\bpga\b|lpga|liv\b|tgl|korn ferry|dp world|birdie|eagle|bogey|par\b|putt|leaderboard|tee shot|fairway|the green|cut line|masters|us open|the open|ryder|scheffler|mcilroy|rory|schauffele|morikawa|rahm|deChambeau|spieth|thomas|koepka|korda|tiger|woods/i,
   },
@@ -65,7 +89,13 @@ export const CROWD: Partial<Record<Brand, CrowdConfig>> = {
   giants: {
     feeds: [],
     reddit: { sub: 'NYGiants', live: /^\W*game thread/i, post: /post[- ]?game thread/i },
-    youtube: ['UC7ObcUyUnDoydrRpmwu4Uew'], // Talkin' Giants
+    youtube: [
+      { id: 'UC7ObcUyUnDoydrRpmwu4Uew', name: "Talkin' Giants" },
+      { id: 'UCF43vQxpAXznMX_UYPtqv8A', name: 'Giants Fan TV' },
+      { id: 'UC4XGArSg0rCTBUkn0MPyQtQ', name: 'Big Blue View' },
+      { id: 'UCVmzf-nD8oaTBShrW_zTeXA', name: 'Locked On Giants' },
+      { id: 'UCIwcLAjjqbRdSmsQYs3fOUQ', name: 'SNY', match: /giants/i },
+    ],
   },
 }
 
@@ -168,7 +198,6 @@ export async function fetchCrowd(cfg: CrowdConfig, since: number, words: string[
     for (const p of r.value) {
       if (seen.has(p.id) || new Date(p.createdAt).getTime() < since) continue
       seen.add(p.id)
-      if (p.via === 'youtube' && topic && !topic.test(p.text)) continue
       const key = p.text.toLowerCase().replace(/\W+/g, '')
       if (key.length > 3 && texts.has(key)) continue
       texts.add(key)
