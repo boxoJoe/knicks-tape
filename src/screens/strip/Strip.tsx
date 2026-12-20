@@ -234,7 +234,7 @@ export function StripAll() {
     <div className="screen ts-screen">
       <p className="ts-sub">Star a strip to put it on your page. {COMICS.length} strips; your page has {app.stripPage.length}.</p>
       <input className="ts-search" type="search" placeholder="Find a strip or cartoonist" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a strip" />
-      <Chips value={f} onChange={setF} options={[{ id: 'all', label: 'All' }, { id: 'page', label: 'Your page' }, { id: 'classic', label: 'Classics' }, { id: 'modern', label: 'Modern' }, { id: 'web', label: 'Webcomics' }, { id: 'paid', label: 'Subscription' }]} />
+      <Chips value={f} onChange={setF} options={[{ id: 'all', label: 'All' }, { id: 'page', label: 'Your page' }, { id: 'classic', label: 'Classics' }, { id: 'modern', label: 'Modern' }, { id: 'web', label: 'Webcomics' }]} />
       <ul className="ts-list">
         {list.map((c, i) => (
           <li key={c.id} style={{ ['--c' as string]: c.color }}>

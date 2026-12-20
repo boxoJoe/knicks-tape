@@ -22,7 +22,7 @@ export interface Comic {
   home: Home
   /** Path on the publisher's site (GoComics / Comics Kingdom slug). */
   slug?: string
-  /** Own site (webcomics, The Far Side, Dilbert). */
+  /** Own site (webcomics, The Far Side). */
   url?: string
   /** Only runs on these weekdays (0 = Sunday). */
   days?: number[]
@@ -73,7 +73,6 @@ export const COMICS: Comic[] = [
   ckv('little-king', 'The Little King', 'Otto Soglow', 'the-little-king', R, 'Vintage'),
 
   // ---- Modern: running now, new strips every day
-  { id: 'dilbert', name: 'Dilbert', by: 'Scott Adams', era: 'modern', home: 'paid', url: 'https://dilbert.com/', color: '#d9312b', note: 'Dilbert Reborn: subscription at dilbert.com (Locals or X)' },
   gc('garfield', 'Garfield', 'Jim Davis', 'modern', 'garfield', O),
   gc('pearls', 'Pearls Before Swine', 'Stephan Pastis', 'modern', 'pearlsbeforeswine', G),
   gc('nonsequitur', 'Non Sequitur', 'Wiley Miller', 'modern', 'nonsequitur', B),
@@ -158,7 +157,7 @@ export const COMICS: Comic[] = [
 ]
 
 /** On the reader's page until they pick their own. */
-export const DEFAULT_PAGE = ['calvin', 'peanuts', 'dilbert', 'farside', 'bloom', 'garfield', 'pearls', 'zits', 'nonsequitur', 'bizarro', 'foxtrot-classics', 'getfuzzy', 'wallace', 'inthebleachers', 'xkcd']
+export const DEFAULT_PAGE = ['calvin', 'peanuts', 'farside', 'bloom', 'garfield', 'pearls', 'zits', 'nonsequitur', 'bizarro', 'foxtrot-classics', 'getfuzzy', 'wallace', 'inthebleachers', 'xkcd']
 
 export const comicById = (id: string) => COMICS.find((c) => c.id === id)
 
