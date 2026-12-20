@@ -1,6 +1,6 @@
 // Fetches real scores, schedule, standings and stats and writes src/data/sports.json.
 //   node scripts/snapshot-sports.ts   (behind a proxy add NODE_USE_ENV_PROXY=1)
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { fetchSports } from '../src/data/espn.ts'
 
 const OUT = process.env.SPORTS_OUT ?? new URL('../src/data/sports.json', import.meta.url).pathname
@@ -9,22 +9,23 @@ const get = async (url: string) => {
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return r.text()
 }
+// The copy that is live right now fills in for any section ESPN turns away this run.
+let prev = null
+const [owner, repo] = (process.env.GITHUB_REPOSITORY ?? '').split('/')
+if (owner) {
+  try {
+    prev = JSON.parse(await get(`https://${owner.toLowerCase()}.github.io/${repo}/sports.json`))
+  } catch {
+    /* first deploy */
+  }
+}
+prev ??= JSON.parse(readFileSync(OUT, 'utf8'))
 let s
 try {
-  s = await fetchSports(get, console.log)
+  s = await fetchSports(get, console.log, prev)
 } catch (e) {
-  // Never break the site over a bad fetch: keep the copy that is already live.
   console.log(`sports fetch failed (${(e as Error).message}); keeping the last good copy`)
-  const [owner, repo] = (process.env.GITHUB_REPOSITORY ?? '').split('/')
-  if (owner) {
-    try {
-      const live = await get(`https://${owner.toLowerCase()}.github.io/${repo}/sports.json`)
-      JSON.parse(live)
-      writeFileSync(OUT, live)
-    } catch {
-      /* fall back to the committed file */
-    }
-  }
+  writeFileSync(OUT, JSON.stringify(prev))
   process.exit(0)
 }
 writeFileSync(OUT, JSON.stringify(s))

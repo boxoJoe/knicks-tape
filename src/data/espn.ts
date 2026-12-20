@@ -524,11 +524,11 @@ function polite(get: Fetcher, max = 3): Fetcher {
       for (let attempt = 0; ; attempt++) {
         try {
           const text = await get(url)
-          if (url.startsWith(ESPN) && !text.includes("window['__espnfitt__']=")) throw new Error('no page data')
+          if (url.startsWith(ESPN) && !text.includes("window['__espnfitt__']=")) throw new Error(`no page data (${text.length} bytes: ${text.slice(0, 80).replace(/\s+/g, ' ')})`)
           return text
         } catch (e) {
           if (attempt >= 2) throw e
-          await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)))
+          await new Promise((r) => setTimeout(r, 2500 * (attempt + 1)))
         }
       }
     } finally {
@@ -552,7 +552,7 @@ async function fetchWeek(get: Fetcher, days: string[], log: (s: string) => void)
   }
 }
 
-export async function fetchSports(rawGet: Fetcher, log: (s: string) => void = () => {}): Promise<Sports> {
+export async function fetchSports(rawGet: Fetcher, log: (s: string) => void = () => {}, prev?: Sports | null): Promise<Sports> {
   const get = polite(rawGet)
   const page = async (path: string) => fitt(await get(ESPN + path))
   const soft = async <T,>(label: string, p: Promise<T>, fallback: T) => {
@@ -564,28 +564,31 @@ export async function fetchSports(rawGet: Fetcher, log: (s: string) => void = ()
     }
   }
   const days = Array.from({ length: 8 }, (_, i) => etDate(i))
-  const [sched, stand, tstats, roster, lteam, lopp, sb, inj] = await Promise.all([
-    page(`/nba/team/schedule/_/name/${TEAM.slug}`),
-    page('/nba/standings'),
-    page(`/nba/team/stats/_/name/${TEAM.slug}`),
+  // Every section is optional: when ESPN turns one away, the last good copy (`prev`) fills in.
+  const [sched, stand, tstats, roster, lteam, lopp, inj] = await Promise.all([
+    soft('schedule', page(`/nba/team/schedule/_/name/${TEAM.slug}`), null),
+    soft('standings', page('/nba/standings'), null),
+    soft('knicks stats', page(`/nba/team/stats/_/name/${TEAM.slug}`), null),
     soft('roster', page(`/nba/team/roster/_/name/${TEAM.slug}`), null),
     soft('team stats', page('/nba/stats/team'), null),
     soft('opponent stats', page('/nba/stats/team/_/view/opponent'), null),
-    soft('scoreboard', page('/nba/scoreboard'), null),
     soft('injuries', page('/nba/injuries'), null),
   ])
-  const schedule = parseSchedule(sched)
-  const { players, coach } = parseTeamStats(tstats, roster)
-  const league = lteam ? parseLeagueTeams(lteam, lopp) : []
-  const injuries = inj ? parseInjuries(inj) : {}
-  for (const p of players) {
-    const i = injuries[TEAM.abbr.toUpperCase()]?.find((x) => x.name === p.name)
-    if (i) p.injury = { status: i.status, note: i.note, ret: i.ret }
-  }
+  if (!prev && (!sched || !stand || !tstats)) throw new Error('ESPN unavailable and no earlier copy')
+  const schedule = sched ? parseSchedule(sched) : prev!.schedule
+  const ps = tstats ? parseTeamStats(tstats, roster) : { players: prev!.players, coach: prev!.coach }
+  const players = ps.players
+  const league = lteam ? parseLeagueTeams(lteam, lopp) : (prev?.league ?? [])
+  const injuries = inj ? parseInjuries(inj) : (prev?.injuries ?? {})
+  if (tstats)
+    for (const p of players) {
+      const i = injuries[TEAM.abbr.toUpperCase()]?.find((x) => x.name === p.name)
+      if (i) p.injury = { status: i.status, note: i.note, ret: i.ret }
+    }
   const leaders: Sports['leaders'] = {}
   await Promise.all(
     LEADER_STATS.map(async ([k, stat]) => {
-      leaders[k] = await soft(`leaders ${k}`, page(`/nba/stats/player/_/table/${LEADER_TABLE[stat]}/sort/${stat}/dir/desc`).then((c) => parseLeaders(c, stat)), [])
+      leaders[k] = await soft(`leaders ${k}`, page(`/nba/stats/player/_/table/${LEADER_TABLE[stat]}/sort/${stat}/dir/desc`).then((c) => parseLeaders(c, stat)), prev?.leaders?.[k] ?? [])
     }),
   )
   // Box scores: the most recent final and any game in progress.
@@ -593,23 +596,24 @@ export async function fetchSports(rawGet: Fetcher, log: (s: string) => void = ()
   const want = [schedule.filter((g) => g.state === 'post').at(-1), schedule.find((g) => g.state === 'in')].filter(Boolean) as SchedGame[]
   await Promise.all(
     want.map(async (g) => {
-      const d = await soft(`game ${g.id}`, fetchGame(get, g.id), null)
+      const d = await soft(`game ${g.id}`, fetchGame(get, g.id), prev?.games?.[g.id] ?? null)
       if (d) games[g.id] = d
     }),
   )
-  const season = String(sched.scheduleData?.metadata?.pageHeading ?? '').match(/(\d{4}-\d{2})/)?.[1] ?? ''
+  const week = await fetchWeek(get, days, log)
+  const season = String(sched?.scheduleData?.metadata?.pageHeading ?? '').match(/(\d{4}-\d{2})/)?.[1] ?? prev?.season ?? ''
   return {
     updatedAt: new Date().toISOString(),
     season,
-    coach,
+    coach: ps.coach || prev?.coach || '',
     schedule,
-    standings: parseStandings(stand),
+    standings: stand ? parseStandings(stand) : prev!.standings,
     players,
-    team: teamRanks(league),
+    team: league.length ? teamRanks(league) : (prev?.team ?? []),
     league,
     leaders,
-    scoreboard: sb ? parseScoreboard(sb) : [],
-    week: await fetchWeek(get, days, log),
+    scoreboard: week[0]?.games ?? [],
+    week: week.some((d) => d.games.length) ? week : (prev?.week ?? week),
     games,
     injuries,
   }

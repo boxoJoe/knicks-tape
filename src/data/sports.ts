@@ -41,9 +41,9 @@ export const leagueTeam = (s: Sports, id: string) => s.league.find((t) => t.team
 // ---------- loading ----------
 const webBase = () => new URL('./', location.href).toString()
 
-async function loadRemote(): Promise<Sports | null> {
+async function loadRemote(prev: Sports): Promise<Sports | null> {
   const get = fetcher()
-  if (get) return fetchSports(get)
+  if (get) return fetchSports(get, undefined, prev)
   if (Capacitor.isNativePlatform() || import.meta.env.DEV) return null
   const r = await fetch(`${webBase()}sports.json?t=${Date.now()}`, { cache: 'no-store' })
   return r.ok ? r.json() : null
@@ -74,6 +74,8 @@ async function webLive(game: SchedGame, prev?: GameDetail): Promise<Partial<Game
 
 export function useSportsState() {
   const [sports, setSports] = useState<Sports>(SNAP)
+  const latest = useRef(sports)
+  latest.current = sports
   const [liveTick, setLiveTick] = useState(0)
   const busy = useRef(false)
 
@@ -81,7 +83,7 @@ export function useSportsState() {
     if (busy.current) return
     busy.current = true
     try {
-      const s = await loadRemote()
+      const s = await loadRemote(latest.current)
       if (s?.schedule?.length) {
         setSports((cur) => (s.updatedAt >= cur.updatedAt ? s : cur))
         save('sportsCache', s)
