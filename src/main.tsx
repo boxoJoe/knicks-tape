@@ -3,6 +3,15 @@ import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import './theme.css'
 
+// The app fills the screen exactly: track the real window height so turning or
+// unfolding the iPhone Duo never leaves a gap or cuts off the bottom bar (iOS
+// can keep a stale 100dvh after rotating a Home Screen app).
+const fit = () => document.documentElement.style.setProperty('--app-h', `${window.innerHeight}px`)
+fit()
+addEventListener('resize', fit)
+addEventListener('orientationchange', () => setTimeout(fit, 250))
+window.visualViewport?.addEventListener('resize', fit)
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
