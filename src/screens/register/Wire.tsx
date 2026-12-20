@@ -19,7 +19,7 @@ export function Wire({ open, activeId }: { open: (s: Story) => void; activeId?: 
     const breaking = /\bbreaking\b|just in|developing|live updates/i
     let list: Item[] = [
       // Congress.gov's feed is on the Congress tab; it crowds the wire.
-      ...stories.filter((s) => s.sourceId !== 'r-congress-floor' && !/\/\/(www\.)?congress\.gov\//.test(s.url)).map((s) => ({ t: s.publishedAt, story: s })),
+      ...stories.filter((s) => s.sourceId !== 'r-congress-floor' && !/\/\/(www\.)?congress\.gov\//.test(s.url) && !/congress\.gov/i.test(outletOf(s))).map((s) => ({ t: s.publishedAt, story: s })),
       ...posts.map((p) => ({ t: p.createdAt, post: p })),
     ].filter((i) => new Date(i.t).getTime() > cutoff && new Date(i.t).getTime() < Date.now() + 5 * 60e3)
     if (f === 'breaking') list = list.filter((i) => (i.story ? i.story.tags.includes('breaking') : breaking.test(i.post!.text)))
