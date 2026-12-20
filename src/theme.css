@@ -753,3 +753,4 @@ button.f-side:hover { background: var(--surface2); }
 .pick-score b.w { color: var(--win); }
 .pick-score b.l { color: var(--loss); }
 .pick-score small { color: var(--muted); font-size: 12px; }
+.bouts, .events, .ufc-board { max-width: 820px; }

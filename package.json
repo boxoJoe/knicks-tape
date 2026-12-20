@@ -11,7 +11,8 @@
     "build:preview": "tsc -b && vite build --mode preview",
     "ios": "npm run build && npx cap sync ios && npx cap open ios",
     "feeds:snapshot": "node scripts/snapshot-feeds.ts",
-    "build:web": "PUBLIC=1 node scripts/snapshot-feeds.ts && node scripts/snapshot-sports.ts && tsc -b && vite build --mode web && cp src/data/snapshot.json dist/data.json && cp src/data/sports.json dist/sports.json && (cp full.enc.json dist/full.enc.json 2>/dev/null || true)",
+    "build:web": "PUBLIC=1 node scripts/snapshot-feeds.ts && node scripts/snapshot-sports.ts && (BRAND=ufc PUBLIC=1 node scripts/snapshot-feeds.ts || echo 'UFC feeds failed, keeping last copy') && (node scripts/snapshot-ufc.ts || echo 'UFC data failed, keeping last copy') && tsc -b && vite build --mode web && cp src/data/snapshot.json dist/data.json && cp src/data/sports.json dist/sports.json && cp src/data/ufc-snapshot.json dist/ufc-data.json && cp src/data/ufc.json dist/ufc.json && (cp full.enc.json dist/full.enc.json 2>/dev/null || true) && (cp ufc-full.enc.json dist/ufc-full.enc.json 2>/dev/null || true)",
+    "ufc:snapshot": "BRAND=ufc node scripts/snapshot-feeds.ts && node scripts/snapshot-ufc.ts",
     "sports:snapshot": "node scripts/snapshot-sports.ts"
   },
   "dependencies": {

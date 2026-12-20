@@ -160,7 +160,7 @@ function resultOf(c: ECompetition, a: Corner, b: Corner): BoutResult | undefined
   else if (/draw/i.test(notes)) method = 'Draw'
   else if (a.scores?.length) method = decisionType(a.scores, b.scores)
   const winner = a.winner ? 'a' : b.winner ? 'b' : 'none'
-  if (winner === 'none' && !method) method = 'No contest'
+  if (winner === 'none' && !method) method = 'No winner listed'
   return { winner, method: method || 'Win', round: c.status.period, time: c.status.displayClock }
 }
 

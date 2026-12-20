@@ -7,6 +7,7 @@ import { rankOf, resultLine, upcoming, type Bout, type Corner, type UfcEvent } f
 import { tap } from '../../lib/haptics'
 import { gameDay } from '../../lib/time'
 import { useApp } from '../../state'
+import { useBackToClose } from '../../lib/backSwipe'
 import { Flag, RankBadge } from './parts'
 
 interface Entry {
@@ -36,6 +37,7 @@ export function Fighters() {
   const list = q ? all.filter((x) => x.c.name.toLowerCase().includes(q.toLowerCase())) : all
   const cur = sel ? all.find((x) => x.c.id === sel) : null
   const { wantFighter } = app
+  useBackToClose(sel !== null, () => setSel(null))
   useEffect(() => {
     if (sel) wantFighter(sel)
   }, [sel, wantFighter])

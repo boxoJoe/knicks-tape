@@ -13,18 +13,18 @@ const oct = (cx: number, cy: number, r: number, squash = 1) =>
     return `${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a) * squash).toFixed(1)}`
   }).join(' ')
 
-export function Arena({ height = 150, tape = 60 }: { height?: number; tape?: number }) {
+export function Arena({ height = 150, tape = 56 }: { height?: number; tape?: number }) {
   const pieces = useMemo(() => {
     const r = rand(11)
     return Array.from({ length: tape }, (_, i) => ({
       x: r() * 400,
       y: r() * 110 - 10,
-      w: 1.6 + r() * 2.4,
-      h: 4 + r() * 8,
+      w: 1.8 + r() * 1.6,
+      h: 1.8 + r() * 2.6,
       rot: r() * 180,
       c: ['#d20a0a', '#ffffff', '#e8b43a', '#d20a0a'][i % 4],
-      d: 5 + r() * 6,
-      delay: -r() * 10,
+      d: 9 + r() * 8,
+      delay: -r() * 16,
     }))
   }, [tape])
   const crowd = useMemo(() => {
@@ -49,7 +49,7 @@ export function Arena({ height = 150, tape = 60 }: { height?: number; tape?: num
       <path d="M60 0 L20 150 L120 150 z" fill="url(#ufc-spot)" opacity="0.4" />
       <path d="M340 0 L280 150 L380 150 z" fill="url(#ufc-spot)" opacity="0.4" />
       {pieces.slice(0, tape / 2).map((p, i) => (
-        <rect key={`b${i}`} className="tape" x={p.x} y={p.y} width={p.w} height={p.h} fill={p.c} opacity="0.5" transform={`rotate(${p.rot} ${p.x} ${p.y})`} style={{ animationDuration: `${p.d}s`, animationDelay: `${p.delay}s` }} />
+        <rect key={`b${i}`} className="cf" x={p.x} y={p.y} width={p.w} height={p.h} rx="0.4" fill={p.c} opacity="0.4" transform={`rotate(${p.rot} ${p.x} ${p.y})`} style={{ animationDuration: `${p.d}s`, animationDelay: `${p.delay}s` }} />
       ))}
       {crowd.map((c, i) => (
         <circle key={i} cx={c.x} cy={c.y} r={3.2 * c.s} fill="#050505" />
@@ -68,7 +68,7 @@ export function Arena({ height = 150, tape = 60 }: { height?: number; tape?: num
       <polygon points={oct(200, 116, 120, 0.22)} fill="none" stroke="#6a6a6a" strokeWidth="0.6" strokeDasharray="2 2" />
       <text x="200" y="133" textAnchor="middle" fontSize="9" fontWeight="800" fill="#d20a0a" letterSpacing="2" fontFamily="Barlow Condensed, system-ui">UFC TAPE</text>
       {pieces.slice(tape / 2).map((p, i) => (
-        <rect key={`f${i}`} className="tape" x={p.x} y={p.y} width={p.w} height={p.h} fill={p.c} transform={`rotate(${p.rot} ${p.x} ${p.y})`} style={{ animationDuration: `${p.d}s`, animationDelay: `${p.delay}s` }} />
+        <rect key={`f${i}`} className="cf" x={p.x} y={p.y} width={p.w} height={p.h} rx="0.4" fill={p.c} opacity="0.85" transform={`rotate(${p.rot} ${p.x} ${p.y})`} style={{ animationDuration: `${p.d}s`, animationDelay: `${p.delay}s` }} />
       ))}
     </svg>
   )

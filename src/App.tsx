@@ -238,7 +238,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         {screen}
       </main>
 
-      {split && <aside className="pane">{!story && route === 'today' ? <Rail /> : <Reader story={story} onClose={() => setStory(null)} asSheet={false} />}</aside>}
+      {split && <aside className="pane">{!story && route === L.home ? <Rail /> : <Reader story={story} onClose={() => setStory(null)} asSheet={false} />}</aside>}
 
       {sheet && (
         <>

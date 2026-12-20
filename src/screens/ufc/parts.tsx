@@ -45,7 +45,7 @@ export function TaleOfTape({ a, b, fa, fb }: { a: Corner; b: Corner; fa?: Fighte
     return [NaN, NaN]
   }
   return (
-    <table className="tape fight-tape">
+    <table className="tot fight-tape">
       <tbody>
         {rows.map(([label, x, y]) => {
           if (x === undefined && y === undefined) return null
