@@ -1,0 +1,110 @@
+// The crowd: what fans are saying about the game right now. Pull down to
+// refresh (and it checks on its own every 45 seconds while the game is live).
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Brand } from '../brand'
+import { CROWD, fetchCrowd, loudness, onCrowdRefresh } from '../data/crowd'
+import type { Post } from '../data/types'
+import { PostRow } from './Social'
+import { Chips, Section } from './ui'
+
+const cache = new Map<string, { at: number; posts: Post[] }>()
+
+export function Crowd({ brand, live, start, words = [], title }: { brand: Brand; live: boolean; start?: string; words?: string[]; title?: string }) {
+  const cfg = CROWD[brand]
+  // Live or just finished: everything since a little before the start. Otherwise the last 12 hours.
+  const t0 = start ? new Date(start).getTime() : 0
+  const recent = t0 && Date.now() - t0 < 6 * 36e5 && Date.now() > t0 - 30 * 60e3
+  const since = live || recent ? t0 - 20 * 60e3 : Date.now() - 12 * 36e5
+  const key = `${brand}:${live || recent ? t0 : 'chatter'}`
+  const [posts, setPosts] = useState<Post[] | null>(() => cache.get(key)?.posts ?? null)
+  const [fresh, setFresh] = useState<Set<string>>(new Set())
+  const [mode, setMode] = useState<'new' | 'loud'>('new')
+  const [shown, setShown] = useState(25)
+  const [updated, setUpdated] = useState<number>(() => cache.get(key)?.at ?? 0)
+  const [failed, setFailed] = useState(false)
+  const prev = useRef<Set<string>>(new Set((cache.get(key)?.posts ?? []).map((p) => p.id)))
+  const wordKey = words.join('|')
+  // Rounded to 10 minutes so the window doesn't refetch on every clock tick.
+  const sinceMin = Math.floor(since / 600e3) * 600e3
+
+  const load = useCallback(async () => {
+    if (!cfg) return
+    try {
+      const got = await fetchCrowd(cfg, sinceMin, wordKey ? wordKey.split('|') : [])
+      const before = prev.current
+      setFresh(before.size ? new Set(got.filter((p) => !before.has(p.id)).map((p) => p.id)) : new Set())
+      prev.current = new Set(got.map((p) => p.id))
+      cache.set(key, { at: Date.now(), posts: got })
+      setPosts(got)
+      setUpdated(Date.now())
+      setFailed(false)
+    } catch {
+      setFailed(true)
+    }
+  }, [cfg, sinceMin, wordKey, key])
+
+  useEffect(() => {
+    const c = cache.get(key)
+    if (!c || Date.now() - c.at > 30e3) load()
+  }, [load, key])
+  useEffect(() => onCrowdRefresh(load), [load])
+  useEffect(() => {
+    if (!live) return
+    const id = setInterval(() => document.visibilityState === 'visible' && load(), 45e3)
+    return () => clearInterval(id)
+  }, [live, load])
+
+  if (!cfg) return null
+  const list = posts ? (mode === 'loud' ? [...posts].sort((a, b) => loudness(b) - loudness(a)) : posts) : []
+  const people = new Set(list.map((p) => p.handle)).size
+  const heading = title ?? (live ? 'The crowd · live' : recent ? 'The crowd' : 'Fan chatter')
+
+  return (
+    <Section
+      title={heading}
+      action={
+        <Chips
+          value={mode}
+          onChange={setMode}
+          options={[
+            { id: 'new', label: 'Latest' },
+            { id: 'loud', label: 'Loudest' },
+          ]}
+        />
+      }
+    >
+      <p className="crowd-m">
+        {live && <span className="live-dot">Live</span>}
+        {posts ? `${list.length} posts from ${people} fans` : 'Loading…'}
+        {updated > 0 && ` · updated ${new Date(updated).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}
+        {' · pull down for more'}
+      </p>
+      {failed && !posts && <p className="empty">Couldn't reach Bluesky. Pull down to try again.</p>}
+      {posts && !list.length && <p className="empty">{live ? 'Quiet so far. Pull down to check again.' : 'No fan posts in the last few hours.'}</p>}
+      <div className="crowd">
+        {list.slice(0, shown).map((p) => (
+          <div key={p.id} className={fresh.has(p.id) ? 'crowd-i new' : 'crowd-i'}>
+            <PostRow p={p} />
+          </div>
+        ))}
+      </div>
+      {list.length > shown && (
+        <button className="crowd-more" onClick={() => setShown((n) => n + 25)}>
+          Show {Math.min(25, list.length - shown)} more
+        </button>
+      )}
+      <p className="crowd-src">
+        From Bluesky fan feeds:{' '}
+        {cfg.feeds.map((f, i) => (
+          <span key={f.uri}>
+            {i > 0 && ', '}
+            <a href={`https://bsky.app/profile/did:plc:${f.uri.split('did:plc:')[1].replace('/app.bsky.feed.generator/', '/feed/')}`} target="_blank" rel="noreferrer">
+              {f.name}
+            </a>
+          </span>
+        ))}
+        . Links, reposts, replies and spam are left out.
+      </p>
+    </Section>
+  )
+}

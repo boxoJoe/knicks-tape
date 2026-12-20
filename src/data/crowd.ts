@@ -1,0 +1,166 @@
+// The crowd: live fan reactions on Game Day, from public Bluesky community
+// feeds (custom feeds fans built for each team or sport). Read straight from
+// Bluesky's public AppView in the browser and the iOS app (CORS open, no login,
+// no key), so it keeps working on GitHub Pages without anything else running.
+// Bluesky's keyword search needs a login now (403 without one), which is why
+// this reads curated feeds instead.
+import type { Brand } from '../brand'
+import type { Post } from './types'
+
+const BSKY = 'https://public.api.bsky.app/xrpc'
+const at = (did: string, rkey: string) => `at://did:plc:${did}/app.bsky.feed.generator/${rkey}`
+
+export interface CrowdConfig {
+  /** Community feeds, best first. */
+  feeds: { uri: string; name: string }[]
+  /** Posts must match this (plus the game's own words) when set; for feeds that wander off topic. */
+  topic?: RegExp
+}
+
+// Picked 2026-12-20 by reading each feed: volume, how many distinct fans, spam.
+export const CROWD: Partial<Record<Brand, CrowdConfig>> = {
+  knicks: {
+    feeds: [
+      { uri: at('mdcqnpzmagixmunf4l6xpihq', 'aaan4i3i4qawu'), name: 'New York Knicks (#KnicksSky)' },
+      { uri: at('hiir25vfvvwa6dmti5mu2gah', 'nba-knicks-li'), name: 'New York Knicks (Live)' },
+      { uri: at('befmqee65snuf5sbe6j3gkqj', 'new-york-knicks'), name: 'New York Knicks' },
+      { uri: at('aeix5u7myob5u3yzlpxggxnu', 'nba-ny'), name: 'Knicks, 2nd Screen' },
+    ],
+  },
+  nyy: {
+    feeds: [
+      { uri: at('alahutph4eo3m26opigl5uym', 'yankees'), name: 'Yankees' },
+      { uri: at('hiir25vfvvwa6dmti5mu2gah', 'yankees-live'), name: 'Yankees Live' },
+      { uri: at('s2lsrwxwgxgtc7otp7wwx5jv', 'newyorkyankees'), name: 'New York Yankees' },
+    ],
+  },
+  ufc: {
+    feeds: [
+      { uri: at('muf7q62o2yetqynzx66juk5v', 'aaanl4wevzpom'), name: 'MMA Sky' },
+      { uri: at('r57v25jr2wydnwok62mc3qid', 'aaaddvzp7trk2'), name: 'UFC' },
+    ],
+    topic: /\bufc|\bmma\b|fight|knock ?out|\bko\b|tko|submission|choke|decision|judges|octagon|belt|dana white|rogan|cormier|anik|weigh-?in|main card|prelims/i,
+  },
+  golf: {
+    feeds: [
+      { uri: at('2cb5csiezndhoul7zjsusmyn', 'aaaf2lawpqvqg'), name: 'The Golf Feed' },
+      { uri: at('ftfatua44z654sdlx65urvn4', 'aaad2mlgjxht2'), name: "Women's Golf" },
+    ],
+    topic: /\bpga\b|lpga|liv\b|tgl|korn ferry|dp world|birdie|eagle|bogey|par\b|putt|leaderboard|tee shot|fairway|the green|cut line|masters|us open|the open|ryder|scheffler|mcilroy|rory|schauffele|morikawa|rahm|deChambeau|spieth|thomas|koepka|korda|tiger|woods/i,
+  },
+  // Royal Blue: Joe took Bluesky out of the Giants app, so no crowd there.
+}
+
+interface FeedItem {
+  post: {
+    uri: string
+    author: { handle: string; displayName?: string; avatar?: string; labels?: { val: string }[] }
+    record: { text?: string; createdAt: string; reply?: unknown; langs?: string[] }
+    embed?: { $type?: string; images?: { thumb: string }[]; external?: { uri?: string }; media?: { images?: { thumb: string }[] } }
+    indexedAt: string
+    likeCount?: number
+    repostCount?: number
+    replyCount?: number
+    labels?: { val: string }[]
+  }
+  reason?: unknown
+}
+
+// Reactions are people talking, not links: anything carrying a link card or a
+// URL is a story share or (on the sport-wide feeds) one of the link-farm bots.
+const LINKY = /https?:\/\/|www\.|\b[\w-]+\.(com|net|org|io|ua|co|me|ly|tv|news|games)\/\S*/i
+const SPAMMY = /link in (bio|profile)|use code|promo|giveaway|subscribe|onlyfans|betting tips|free picks|\bpicks?\b.*\bdm\b|【広告】|#ad\b|sponsored/i
+const NSFW = new Set(['porn', 'sexual', 'nudity', 'graphic-media', 'spam'])
+
+export function toReaction(i: FeedItem): Post | null {
+  const p = i.post
+  const text = (p.record.text ?? '').replace(/\s*[\n\u2028]+\s*/g, ' ').trim()
+  if (i.reason || p.record.reply) return null // reposts and replies (out of context on their own)
+  if (text.length < 2 || LINKY.test(text) || SPAMMY.test(text)) return null
+  if (p.embed?.external || p.embed?.$type?.includes('external')) return null
+  if (p.record.langs?.length && !p.record.langs.some((l) => l.startsWith('en'))) return null
+  if ([...(p.labels ?? []), ...(p.author.labels ?? [])].some((l) => NSFW.has(l.val))) return null
+  return {
+    id: p.uri,
+    handle: p.author.handle,
+    name: p.author.displayName || p.author.handle,
+    text,
+    createdAt: p.record.createdAt < p.indexedAt ? p.record.createdAt : p.indexedAt, // some clients backdate
+    url: `https://bsky.app/profile/${p.author.handle}/post/${p.uri.split('/').pop()}`,
+    likes: p.likeCount ?? 0,
+    reposts: p.repostCount ?? 0,
+    replies: p.replyCount ?? 0,
+    avatar: p.author.avatar,
+    image: p.embed?.images?.[0]?.thumb ?? p.embed?.media?.images?.[0]?.thumb,
+  }
+}
+
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * Everything the crowd said since `since`, newest first, across the brand's
+ * feeds: no reposts, replies, links, spam or non-English; one post per text;
+ * at most 4 per person so one loud fan can't take over the column.
+ * `words` (opponent, fighters, players on the leaderboard) widen a topic filter.
+ */
+export async function fetchCrowd(cfg: CrowdConfig, since: number, words: string[] = [], get: (u: string) => Promise<unknown> = getJson): Promise<Post[]> {
+  const extra = words.filter((w) => w.length > 2).map(esc)
+  const topic = cfg.topic ? new RegExp(`${cfg.topic.source}${extra.length ? '|' + extra.join('|') : ''}`, 'i') : null
+  const pages = await Promise.allSettled(
+    cfg.feeds.map(async (f) => {
+      const out: FeedItem[] = []
+      let cursor: string | undefined
+      // Up to 3 pages a feed, stopping once posts are older than the window.
+      for (let n = 0; n < 3; n++) {
+        const d = (await get(`${BSKY}/app.bsky.feed.getFeed?feed=${encodeURIComponent(f.uri)}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)) as { feed?: FeedItem[]; cursor?: string }
+        const items = d.feed ?? []
+        out.push(...items)
+        cursor = d.cursor
+        const oldest = items.at(-1)?.post.indexedAt
+        if (!cursor || !items.length || (oldest && new Date(oldest).getTime() < since)) break
+      }
+      return out
+    }),
+  )
+  const seen = new Set<string>()
+  const texts = new Set<string>()
+  const per = new Map<string, number>()
+  const posts: Post[] = []
+  for (const r of pages) {
+    if (r.status !== 'fulfilled') continue
+    for (const item of r.value) {
+      if (seen.has(item.post.uri)) continue
+      seen.add(item.post.uri)
+      const p = toReaction(item)
+      if (!p || new Date(p.createdAt).getTime() < since || new Date(p.createdAt).getTime() > Date.now() + 120e3) continue
+      if (topic && !topic.test(p.text)) continue
+      const key = p.text.toLowerCase().replace(/\W+/g, '')
+      if (texts.has(key)) continue
+      texts.add(key)
+      posts.push(p)
+    }
+  }
+  posts.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  return posts.filter((p) => {
+    const n = (per.get(p.handle) ?? 0) + 1
+    per.set(p.handle, n)
+    return n <= 4
+  })
+}
+
+async function getJson(u: string) {
+  const r = await fetch(u)
+  if (!r.ok) throw new Error(`${r.status}`)
+  return r.json()
+}
+
+/** Loudest first: likes, reposts and replies, with a nudge toward the newest. */
+export const loudness = (p: Post) => (p.likes + 2 * p.reposts + 1.5 * p.replies + 1) / Math.pow((Date.now() - new Date(p.createdAt).getTime()) / 36e5 + 1, 0.6)
+
+// Pull to refresh: mounted crowd panels register here and the app's refresh calls them.
+const refreshers = new Set<() => Promise<void>>()
+export const onCrowdRefresh = (fn: () => Promise<void>) => {
+  refreshers.add(fn)
+  return () => void refreshers.delete(fn)
+}
+export const refreshCrowd = () => Promise.allSettled([...refreshers].map((f) => f()))

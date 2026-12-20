@@ -9,8 +9,13 @@ import { isLive, lastEvent, mainEvent, nextEvent, resultLine, winnerName, type U
 import { countdown, gameDay, gameTime } from '../../lib/time'
 import { useApp } from '../../state'
 import { BoutRow, Card } from './parts'
+import { Crowd } from '../../components/Crowd'
 
 const segStart = (e: UfcEvent, seg: string) => e.bouts.find((b) => b.segment === seg)?.start
+
+/** Fighters' last names, so the crowd column keeps posts about tonight's card. */
+const fighterWords = (e: { bouts: { a: { name: string }; b: { name: string } }[] }) =>
+  e.bouts.flatMap((b) => [b.a.name, b.b.name]).map((n) => n.split(' ').at(-1) ?? n)
 
 export function FightNight({ tabletop, setTabletop, go }: { tabletop: boolean; setTabletop: (v: boolean) => void; go: (r: string) => void }) {
   const { ufc, picks } = useApp()
@@ -113,7 +118,9 @@ export function FightNight({ tabletop, setTabletop, go }: { tabletop: boolean; s
         </p>
       )}
       {live && now && <BoutRow b={now} open />}
+      {live && <Crowd brand="ufc" live start={ev.date} words={fighterWords(ev)} />}
       <Card bouts={ev.bouts} openMain={!live} />
+      {!live && <Crowd brand="ufc" live={false} start={last?.date} words={fighterWords(last ?? ev)} />}
       {!live && last && (
         <section className="sec">
           <h2 className="h2">Last event · {last.short}</h2>

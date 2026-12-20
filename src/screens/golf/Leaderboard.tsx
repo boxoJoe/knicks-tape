@@ -9,6 +9,7 @@ import { gameTime } from '../../lib/time'
 import { tap } from '../../lib/haptics'
 import { useApp } from '../../state'
 import { EventHead, PlayerRow, TourChips, useBoard, usePlayerCard } from './parts'
+import { Crowd } from '../../components/Crowd'
 
 export function Leaderboard({ wide }: { wide: boolean }) {
   const app = useApp()
@@ -120,6 +121,14 @@ export function Leaderboard({ wide }: { wide: boolean }) {
           <a className="link out-link" href={ev.link} target="_blank" rel="noreferrer">
             Full leaderboard and shot tracker on ESPN <Icon name="out" size={14} />
           </a>
+          <Crowd
+            brand="golf"
+            live={ev.state === 'in'}
+            // A tournament runs for days: during play, the crowd covers the last 8 hours.
+            start={ev.state === 'in' ? new Date(Math.floor((Date.now() - 8 * 36e5) / 36e5) * 36e5).toISOString() : undefined}
+            words={[ev.name.replace(/^(the|\d{4})\s+/i, '').split(/\s+/).slice(0, 2).join(' '), ...(board ?? []).slice(0, 15).map((p) => p.name.split(' ').at(-1) ?? p.name)]}
+            title={ev.state === 'in' ? 'The gallery · live' : 'Golf chatter'}
+          />
         </>
       )}
       {card}
