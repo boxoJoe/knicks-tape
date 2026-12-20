@@ -43,7 +43,7 @@ export function VideoRow({ v, compact }: { v: Video; compact?: boolean }) {
       <span className="video-b">
         <span className="video-t">{v.title}</span>
         <span className="video-m">
-          <Monogram sourceId={s.id} size={16} /> {s.name} · {ago(v.publishedAt)}
+          <Monogram sourceId={s.id} size={16} /> {s.name}{v.publishedAt ? ` · ${ago(v.publishedAt)}` : ''}
           {v.views ? ` · ${k(v.views)} views` : ''}
         </span>
         {!compact && v.description && <span className="video-d">{v.description}</span>}

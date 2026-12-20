@@ -11,6 +11,7 @@ import { gameDay, gameTime } from '../lib/time'
 import { useApp } from '../state'
 import { UfcHero } from './ufc/UfcHero'
 import { GolfHero } from './golf/GolfHero'
+import { FullRounds, WatchGuide } from './golf/WatchNow'
 
 type Filter = 'all' | 'news' | 'blog' | 'rumor' | 'injury' | 'highlight' | 'result' | 'gear'
 const FILTERS: { id: Filter; label: string }[] = [
@@ -31,10 +32,10 @@ const UFC_FILTERS: { id: Filter; label: string }[] = [
   { id: 'highlight', label: 'Highlights' },
 ]
 
-// GolfGrip: no Reddit pane; highlights (tour and major channels) instead.
+// GolfGrip: no Reddit pane. Watch = where to watch live, full rounds, then highlights.
 const GOLF_FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'Top' },
-  { id: 'highlight', label: 'Highlights' },
+  { id: 'highlight', label: 'Watch' },
   { id: 'result', label: 'Results' },
   { id: 'rumor', label: 'Tour moves' },
   { id: 'injury', label: 'WDs' },
@@ -166,6 +167,12 @@ export function Rail() {
         <h2 className="h2">The beat</h2>
         {app.feed.posts.length ? <div className="posts">{app.feed.posts.slice(0, 12).map((p) => <PostRow key={p.id} p={p} />)}</div> : <p className="empty sm">Bluesky posts load in the app.</p>}
       </section>
+      {app.brand === 'golf' && (
+        <section className="module">
+          <h2 className="h2">Watch</h2>
+          <WatchGuide limit={3} />
+        </section>
+      )}
       <section className="module">
         <h2 className="h2">Highlights</h2>
         {hl.length ? <div className="videos">{hl.slice(0, 6).map((v) => <VideoRow key={v.id} v={v} compact />)}</div> : <p className="empty sm">Videos load in the app.</p>}
@@ -204,11 +211,20 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
       <div className="posts">{posts.map((p) => <PostRow key={p.id} p={p} />)}</div>
     </section>
   )
-  const watch = videos.length > 0 && (
+  const golf = app.brand === 'golf'
+  const watch = golf ? (
     <section className="module">
-      <h2 className="h2">Highlights</h2>
-      <div className="videos">{videos.map((v) => <VideoRow key={v.id} v={v} compact />)}</div>
+      <h2 className="h2">Watch</h2>
+      <WatchGuide limit={2} />
+      {videos.length > 0 && <div className="videos">{videos.slice(0, 3).map((v) => <VideoRow key={v.id} v={v} compact />)}</div>}
     </section>
+  ) : (
+    videos.length > 0 && (
+      <section className="module">
+        <h2 className="h2">Highlights</h2>
+        <div className="videos">{videos.map((v) => <VideoRow key={v.id} v={v} compact />)}</div>
+      </section>
+    )
   )
 
   return (
@@ -219,6 +235,16 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
         <Chips value={filter} options={app.brand === 'ufc' ? UFC_FILTERS : app.brand === 'golf' ? GOLF_FILTERS : FILTERS} onChange={(f) => { setFilter(f); setSrc('all') }} />
         {filter !== 'highlight' && <SourceBar value={src} options={sourceOpts} total={byType.length} onChange={setSrc} />}
       </div>
+      {filter === 'highlight' && golf && (
+        <>
+          <section className="module">
+            <h2 className="h2">Where to watch</h2>
+            <WatchGuide />
+          </section>
+          <FullRounds />
+          <h2 className="h2">Highlights</h2>
+        </>
+      )}
       {filter === 'highlight' && (highlights.length ? <div className="videos">{highlights.map((v) => <VideoRow key={v.id} v={v} />)}</div> : <Empty>No highlight videos right now.</Empty>)}
       <div className="feed">
           {filter !== 'highlight' && feed.length === 0 && <Empty>Nothing here yet. Turn on more sources in Sources.</Empty>}

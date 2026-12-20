@@ -15,7 +15,7 @@ const apiGet = async (url: string) => {
 }
 
 function mergeEvent(g: Golf, ev: GolfEvent, board: Golf['boards'][string]): Golf {
-  const events = g.events.some((e) => e.id === ev.id && e.tour === ev.tour) ? g.events.map((e) => (e.id === ev.id && e.tour === ev.tour ? { ...e, ...ev, start: e.start, end: e.end } : e)) : [...g.events, ev].sort((a, b) => a.start.localeCompare(b.start))
+  const events = g.events.some((e) => e.id === ev.id && e.tour === ev.tour) ? g.events.map((e) => (e.id === ev.id && e.tour === ev.tour ? { ...e, ...ev, tv: ev.tv || e.tv, start: e.start, end: e.end } : e)) : [...g.events, ev].sort((a, b) => a.start.localeCompare(b.start))
   return { ...g, events, boards: board.length ? { ...g.boards, [ev.id]: board } : g.boards }
 }
 function mergeMatches(base: TeamMatch[], fresh: TeamMatch[]) {

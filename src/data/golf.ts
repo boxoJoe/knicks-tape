@@ -149,6 +149,14 @@ export interface Golf {
   owgrAt?: string
   wwgr: OwgrRow[] // women: Rolex Women's World Golf Rankings
   wwgrAt?: string
+  /** Full rounds, full broadcasts and full matches: YouTube playlists the tours and creators keep. */
+  replays?: Replay[]
+}
+export interface Replay {
+  list: string // YouTube playlist id
+  title: string
+  sourceId: string // the channel's source (yt-…)
+  videos: { id: string; title: string }[]
 }
 export const EMPTY_GOLF: Golf = { updatedAt: '', events: [], boards: {}, matches: [], season: {}, owgr: [], wwgr: [] }
 

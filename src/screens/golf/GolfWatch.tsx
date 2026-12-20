@@ -1,4 +1,4 @@
-// Watch: tour highlights, the YouTube creator scene (matches, Break 50,
+// Watch: where to watch live, full rounds and matches, tour highlights, the YouTube creator scene (matches, Break 50,
 // creator events), gear testers, and podcasts.
 import { useState } from 'react'
 import { Icon } from '../../components/Icon'
@@ -6,8 +6,9 @@ import { VideoRow } from '../../components/Social'
 import { Chips, Monogram } from '../../components/ui'
 import { SourceBar } from '../../components/SourceBar'
 import { useApp } from '../../state'
+import { FullRounds, WatchGuide, useFullRounds } from './WatchNow'
 
-type Group = 'all' | 'tours' | 'creators' | 'events' | 'gear'
+type Group = 'all' | 'full' | 'tours' | 'creators' | 'events' | 'gear'
 const TOURS = /^yt-(pgatour|dpwt|kft|lpga|liv|tgl|wtgl|golfchannel|ryder|masters|pgachamp|usga|olympicgolf|nly|friedegg|golfdigest)$/
 const CREATORS = /^yt-(goodgood|bryson|bob|grant|rick|finch|wesley|bryanbros|garrett|zac|midhcp)$/
 /** Creator events and matches: Break 50, scrambles, creator classics, vs matches. */
@@ -16,9 +17,11 @@ const EVENT = /break \d+|scramble|creator|classic|invitational|championship|tour
 export function GolfWatch() {
   const { feed, sources } = useApp()
   const [group, setGroup] = useState<Group>('all')
+  const full = useFullRounds()
   const [ch, setCh] = useState('all')
   const inGroup = (id: string, title: string) =>
     group === 'all' ||
+    (group === 'full' && full.some((v) => v.sourceId === id && v.title === title)) ||
     (group === 'tours' && TOURS.test(id)) ||
     (group === 'creators' && CREATORS.test(id)) ||
     (group === 'events' && CREATORS.test(id) && EVENT.test(title)) ||
@@ -28,10 +31,15 @@ export function GolfWatch() {
   const channels = sources.filter((s) => s.kind === 'video' && byGroup.some((v) => v.sourceId === s.id))
   return (
     <div className="screen">
+      <section className="module">
+        <h2 className="h2">Where to watch</h2>
+        <WatchGuide limit={4} />
+      </section>
       <Chips
         value={group}
         options={[
           { id: 'all', label: 'All' },
+          { id: 'full', label: 'Full rounds' },
           { id: 'tours', label: 'Tours & TV' },
           { id: 'creators', label: 'Creators' },
           { id: 'events', label: 'Creator events' },
@@ -42,8 +50,10 @@ export function GolfWatch() {
           setCh('all')
         }}
       />
-      <SourceBar value={ch} total={byGroup.length} options={channels.map((c) => ({ id: c.id, label: c.name, sourceId: c.id, count: byGroup.filter((v) => v.sourceId === c.id).length }))} onChange={setCh} />
-      {videos.length ? (
+      {group !== 'full' && <SourceBar value={ch} total={byGroup.length} options={channels.map((c) => ({ id: c.id, label: c.name, sourceId: c.id, count: byGroup.filter((v) => v.sourceId === c.id).length }))} onChange={setCh} />}
+      {group === 'full' ? (
+        <FullRounds />
+      ) : videos.length ? (
         <div className="videos">
           {videos.map((v) => (
             <VideoRow key={v.id} v={v} />

@@ -7,6 +7,7 @@
 // (restored between runs by actions/cache) and fetched only once.
 // Each section falls back to the last good copy, so one bad fetch never blanks the app.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { parseLockups, recentList, REPLAY_CHANNELS, REPLAY_LIST, replayVideo, scoreboardTv } from '../src/data/golf-watch.ts'
 import {
   EMPTY_GOLF,
   STROKE_TOURS,
@@ -57,6 +58,8 @@ const y = new Date().getUTCFullYear()
 const compact = (b: GolfPlayer[]): ResultRow[] => b.map((p) => ({ id: p.id, name: p.name, flag: p.flag, pos: p.pos, points: p.points, earnings: p.earnings, out: p.out }))
 
 // 1. Schedules: the current season (ESPN's default) and next year's, for every stroke-play tour and the Olympics.
+// Where each current event airs (ESPN lists it on the scoreboard, not the calendar).
+const tvById: Record<string, string> = {}
 const events = new Map<string, GolfEvent>(prev.events.map((e) => [`${e.tour}:${e.id}`, e]))
 const seasonIds: Partial<Record<TourId, string[]>> = {}
 const seasonYear: Partial<Record<TourId, string>> = { ...prev.seasonYear }
@@ -65,6 +68,7 @@ for (const tour of [...STROKE_TOURS, 'mens-olympics-golf', 'womens-olympics-golf
     const oly = tour.includes('olympics')
     const raw = await get(`${SITE}/${tour}/scoreboard${oly ? '?dates=2024' : ''}`)
     const cur = parseCalendar(raw, tour)
+    Object.assign(tvById, scoreboardTv(raw))
     seasonIds[tour] = cur.map((e) => e.id)
     seasonYear[tour] = (JSON.parse(raw) as { leagues?: { season?: { displayName?: string } }[] }).leagues?.[0]?.season?.displayName
     const next = oly ? [] : parseCalendar(await get(`${SITE}/${tour}/scoreboard?dates=${y + 1}`), tour).filter((e) => !cur.some((c) => c.id === e.id))
@@ -167,7 +171,33 @@ try {
   report.push(`FAIL women's rank ${(e as Error).message} (kept last copy; the app falls back to the LPGA points list)`)
 }
 
-const out: Golf = { updatedAt: new Date().toISOString(), events: [...events.values()].sort((a, b) => a.start.localeCompare(b.start)), boards, matches, season, seasonYear, owgr, owgrAt, wwgr, wwgrAt }
+// 6. Full rounds and matches: playlists from the tours' and creators' YouTube channels.
+let replays = prev.replays ?? []
+try {
+  const yt = (url: string) => fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0', Cookie: 'CONSENT=YES+1; SOCS=CAI', 'Accept-Language': 'en-US' }, signal: AbortSignal.timeout(20000) }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
+  const found: NonNullable<Golf['replays']> = []
+  await pool(REPLAY_CHANNELS, 4, async (c) => {
+    try {
+      const lists = parseLockups(await yt(`https://www.youtube.com/@${c.handle}/playlists`)).filter((l) => /^PL[\w-]{16,}$/.test(l.id) && REPLAY_LIST.test(l.title) && recentList(l.title, y))
+      for (const l of lists.slice(0, 4)) {
+        const videos = parseLockups(await yt(`https://www.youtube.com/playlist?list=${l.id}`)).filter((v) => /^[\w-]{11}$/.test(v.id) && replayVideo(v.title)).slice(0, 24)
+        if (videos.length) found.push({ list: l.id, title: l.title, sourceId: c.sourceId, videos })
+      }
+    } catch {
+      /* keep going */
+    }
+  })
+  if (found.length >= 3) replays = REPLAY_CHANNELS.flatMap((c) => found.filter((r) => r.sourceId === c.sourceId))
+  report.push(`ok   replays      ${found.length} full-round playlists (${found.reduce((n, r) => n + r.videos.length, 0)} videos)`)
+} catch (e) {
+  report.push(`FAIL replays      ${(e as Error).message} (kept last copy)`)
+}
+
+for (const [k, e] of events) {
+  const tv = tvById[e.id] || e.tv || prev.events.find((p) => p.id === e.id)?.tv
+  if (tv) events.set(k, { ...e, tv })
+}
+const out: Golf = { updatedAt: new Date().toISOString(), events: [...events.values()].sort((a, b) => a.start.localeCompare(b.start)), boards, matches, season, seasonYear, owgr, owgrAt, wwgr, wwgrAt, replays }
 writeFileSync(OUT, JSON.stringify(out))
 mkdirSync(new URL('../.cache/', import.meta.url).pathname, { recursive: true })
 writeFileSync(CACHE, JSON.stringify(cache))

@@ -902,7 +902,6 @@ button.lb-row:hover { background: var(--surface2); }
 .mine-add .chip { display: inline-flex; gap: 6px; align-items: center; }
 
 /* ask */
-.ask { max-width: 760px; }
 .starters { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; }
 .starter { background: var(--surface); border-radius: 14px; padding: 10px 12px; font-size: 14px; font-weight: 600; text-align: start; }
 .starter:hover { background: var(--surface2); }
@@ -912,9 +911,30 @@ button.lb-row:hover { background: var(--surface2); }
 .bubble.assistant { justify-self: start; background: var(--surface); border-bottom-left-radius: 4px; }
 .bubble.err { background: color-mix(in srgb, var(--loss) 14%, var(--surface)); }
 .searching, .typing { display: block; font-size: 12px; font-weight: 700; color: var(--accent-ink); }
-.ask-form { display: flex; gap: 8px; align-items: flex-end; position: sticky; bottom: 0; padding: 8px 0; background: var(--bg); }
-.ask-form textarea { flex: 1; resize: none; min-height: 48px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 16px/1.35 var(--text); }
-.ask-form .primary { min-height: 48px; padding: 0 16px; border-radius: 14px; border: 0; font-weight: 700; }
-.ask-form .primary:disabled { opacity: 0.5; }
-.ask-settings summary { cursor: pointer; font-size: 13px; color: var(--muted); font-weight: 600; padding: 6px 0; }
 .lb-h > span, .lb-h .par { font-size: 11px; color: var(--muted); }
+
+/* GolfGrip Watch: where to watch + full rounds */
+.watch-guide { display: grid; gap: 10px; }
+.watch-ev { padding: 12px 14px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); display: grid; gap: 6px; }
+.watch-ev.live { border-color: color-mix(in srgb, var(--loss) 50%, var(--line)); }
+.watch-ev-h { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: baseline; }
+.watch-ev-h small { grid-column: 2; color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+.watch-ev-h .live-dot { display: inline-flex; }
+.watch-tour { font-size: 12px; font-weight: 800; color: var(--muted); white-space: nowrap; }
+.watch-tv { margin: 0; font-size: 14px; font-weight: 600; }
+.watch-tv em { font-style: normal; font-weight: 500; color: var(--muted); font-size: 12px; }
+.watch-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.watch-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px; border-radius: 17px; font-size: 13px; font-weight: 700; background: var(--surface2); color: var(--ink); }
+.watch-btn.yttv, .watch-btn.yt { background: #c00; color: #fff; }
+.watch-btn.peacock { background: #111; color: #fff; }
+.watch-btn.paramount { background: #0064ff; color: #fff; }
+.watch-btn.espn, .watch-btn.espnplus { background: #d00; color: #fff; }
+.watch-btn.espn { background: #1a1a1a; }
+.watch-btn.foxone { background: #002b5c; color: #fff; }
+.watch-btn.livplus { background: #000; color: #fff; }
+.replay-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.replay-all { font-size: 13px; font-weight: 600; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.replay-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 46%); gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
+.replay-row > .video { scroll-snap-align: start; display: grid; grid-template-columns: 1fr; }
+.replay-row > .video .thumb { width: 100%; aspect-ratio: 16 / 9; height: auto; }
+.empty.sm { padding: 12px 0; }
