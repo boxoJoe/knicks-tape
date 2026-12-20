@@ -508,7 +508,52 @@ export async function fetchGame(get: Fetcher, id: string) {
   return parseGame(fitt(await get(`${ESPN}/nba/game/_/gameId/${id}`)))
 }
 
-export async function fetchSports(get: Fetcher, log: (s: string) => void = () => {}): Promise<Sports> {
+// ESPN turns away bursts of requests: run at most 3 at a time and retry twice.
+function polite(get: Fetcher, max = 3): Fetcher {
+  let active = 0
+  const queue: (() => void)[] = []
+  const slot = () => (active < max ? (active++, Promise.resolve()) : new Promise<void>((r) => queue.push(r)))
+  const done = () => {
+    const next = queue.shift()
+    if (next) next()
+    else active--
+  }
+  return async (url) => {
+    await slot()
+    try {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const text = await get(url)
+          if (url.startsWith(ESPN) && !text.includes("window['__espnfitt__']=")) throw new Error('no page data')
+          return text
+        } catch (e) {
+          if (attempt >= 2) throw e
+          await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)))
+        }
+      }
+    } finally {
+      done()
+    }
+  }
+}
+
+const SCORE_API = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard'
+/** The week of scores in one request from ESPN's JSON API, falling back to one page per day. */
+async function fetchWeek(get: Fetcher, days: string[], log: (s: string) => void): Promise<ScoreDay[]> {
+  try {
+    const all = parseScoreApi(JSON.parse(await get(`${SCORE_API}?dates=${days[0]}-${days[days.length - 1]}&limit=300`)))
+    if (!all.length) throw new Error('empty')
+    return days.map((d) => ({ date: d, games: all.filter((g) => etDate(0, new Date(g.tipoff).getTime()) === d) }))
+  } catch (e) {
+    log(`scores API unavailable (${(e as Error).message}), reading pages`)
+    const out: ScoreDay[] = []
+    for (const d of days) out.push(await fetchScoreDay(get, d).catch(() => ({ date: d, games: [] })))
+    return out
+  }
+}
+
+export async function fetchSports(rawGet: Fetcher, log: (s: string) => void = () => {}): Promise<Sports> {
+  const get = polite(rawGet)
   const page = async (path: string) => fitt(await get(ESPN + path))
   const soft = async <T,>(label: string, p: Promise<T>, fallback: T) => {
     try {
@@ -519,7 +564,6 @@ export async function fetchSports(get: Fetcher, log: (s: string) => void = () =>
     }
   }
   const days = Array.from({ length: 8 }, (_, i) => etDate(i))
-  const weekP = Promise.all(days.map((d) => soft(`scores ${d}`, fetchScoreDay(get, d), { date: d, games: [] } as ScoreDay)))
   const [sched, stand, tstats, roster, lteam, lopp, sb, inj] = await Promise.all([
     page(`/nba/team/schedule/_/name/${TEAM.slug}`),
     page('/nba/standings'),
@@ -565,7 +609,7 @@ export async function fetchSports(get: Fetcher, log: (s: string) => void = () =>
     league,
     leaders,
     scoreboard: sb ? parseScoreboard(sb) : [],
-    week: await weekP,
+    week: await fetchWeek(get, days, log),
     games,
     injuries,
   }

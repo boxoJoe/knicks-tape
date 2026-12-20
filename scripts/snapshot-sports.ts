@@ -9,7 +9,24 @@ const get = async (url: string) => {
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return r.text()
 }
-const s = await fetchSports(get, console.log)
+let s
+try {
+  s = await fetchSports(get, console.log)
+} catch (e) {
+  // Never break the site over a bad fetch: keep the copy that is already live.
+  console.log(`sports fetch failed (${(e as Error).message}); keeping the last good copy`)
+  const [owner, repo] = (process.env.GITHUB_REPOSITORY ?? '').split('/')
+  if (owner) {
+    try {
+      const live = await get(`https://${owner.toLowerCase()}.github.io/${repo}/sports.json`)
+      JSON.parse(live)
+      writeFileSync(OUT, live)
+    } catch {
+      /* fall back to the committed file */
+    }
+  }
+  process.exit(0)
+}
 writeFileSync(OUT, JSON.stringify(s))
 const me = [...s.standings.east, ...s.standings.west].find((r) => r.team.id === '18')
-console.log(`sports: ${s.schedule.length} games, ${s.players.length} players, ${s.league.length} teams, record ${me?.w}-${me?.l} seed ${me?.seed}, ${Object.keys(s.games).length} box scores, ${s.scoreboard.length} games on the scoreboard`)
+console.log(`sports: ${s.schedule.length} games, ${s.players.length} players, ${s.league.length} teams, record ${me?.w}-${me?.l} seed ${me?.seed}, ${Object.keys(s.games).length} box scores, week ${s.week.map((d) => d.games.length).join("/")}`)
