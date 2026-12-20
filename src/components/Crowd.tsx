@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Brand } from '../brand'
 import { CROWD, fetchCrowd, loudness, onCrowdRefresh } from '../data/crowd'
+import { crowdKeys } from '../data/crowd-live'
 import type { Post } from '../data/types'
 import { PostRow } from './Social'
 import { Chips, Section } from './ui'
@@ -30,7 +31,7 @@ export function Crowd({ brand, live, start, words = [], title }: { brand: Brand;
   const load = useCallback(async () => {
     if (!cfg) return
     try {
-      const got = await fetchCrowd(cfg, sinceMin, wordKey ? wordKey.split('|') : [])
+      const got = await fetchCrowd(cfg, sinceMin, wordKey ? wordKey.split('|') : [], { live })
       const before = prev.current
       setFresh(before.size ? new Set(got.filter((p) => !before.has(p.id)).map((p) => p.id)) : new Set())
       prev.current = new Set(got.map((p) => p.id))
@@ -41,7 +42,7 @@ export function Crowd({ brand, live, start, words = [], title }: { brand: Brand;
     } catch {
       setFailed(true)
     }
-  }, [cfg, sinceMin, wordKey, key])
+  }, [cfg, sinceMin, wordKey, key, live])
 
   useEffect(() => {
     const c = cache.get(key)
@@ -54,7 +55,10 @@ export function Crowd({ brand, live, start, words = [], title }: { brand: Brand;
     return () => clearInterval(id)
   }, [live, load])
 
-  if (!cfg) return null
+  // Royal Blue has no Bluesky feeds: its crowd waits for the Reddit or YouTube key.
+  const hasReddit = !!cfg?.reddit && crowdKeys.reddit
+  const hasYt = !!cfg?.youtube?.length && crowdKeys.youtube
+  if (!cfg || (!cfg.feeds.length && !hasReddit && !hasYt)) return null
   const list = posts ? (mode === 'loud' ? [...posts].sort((a, b) => loudness(b) - loudness(a)) : posts) : []
   const people = new Set(list.map((p) => p.handle)).size
   const heading = title ?? (live ? 'The crowd · live' : recent ? 'The crowd' : 'Fan chatter')
@@ -83,8 +87,9 @@ export function Crowd({ brand, live, start, words = [], title }: { brand: Brand;
       {posts && !list.length && <p className="empty">{live ? 'Quiet so far. Pull down to check again.' : 'No fan posts in the last few hours.'}</p>}
       <div className="crowd">
         {list.slice(0, shown).map((p) => (
-          <div key={p.id} className={fresh.has(p.id) ? 'crowd-i new' : 'crowd-i'}>
+          <div key={p.id} className={`crowd-i via-${p.via ?? 'bluesky'}${fresh.has(p.id) ? ' new' : ''}`}>
             <PostRow p={p} />
+            <span className="crowd-via">{p.via === 'reddit' ? 'Reddit' : p.via === 'youtube' ? 'YouTube live chat' : 'Bluesky'}</span>
           </div>
         ))}
       </div>
@@ -94,16 +99,27 @@ export function Crowd({ brand, live, start, words = [], title }: { brand: Brand;
         </button>
       )}
       <p className="crowd-src">
-        From Bluesky fan feeds:{' '}
-        {cfg.feeds.map((f, i) => (
-          <span key={f.uri}>
-            {i > 0 && ', '}
-            <a href={`https://bsky.app/profile/did:plc:${f.uri.split('did:plc:')[1].replace('/app.bsky.feed.generator/', '/feed/')}`} target="_blank" rel="noreferrer">
-              {f.name}
-            </a>
-          </span>
-        ))}
-        . Links, reposts, replies and spam are left out.
+        {cfg.feeds.length > 0 && (
+          <>
+            From Bluesky fan feeds:{' '}
+            {cfg.feeds.map((f, i) => (
+              <span key={f.uri}>
+                {i > 0 && ', '}
+                <a href={`https://bsky.app/profile/did:plc:${f.uri.split('did:plc:')[1].replace('/app.bsky.feed.generator/', '/feed/')}`} target="_blank" rel="noreferrer">
+                  {f.name}
+                </a>
+              </span>
+            ))}
+            .{' '}
+          </>
+        )}
+        {hasReddit && (
+          <>
+            The <a href={`https://www.reddit.com/r/${cfg.reddit!.sub}`} target="_blank" rel="noreferrer">r/{cfg.reddit!.sub}</a> game thread.{' '}
+          </>
+        )}
+        {hasYt && 'Live chat from fan watch-along streams while the game is on. '}
+        Links, reposts and spam are left out.
       </p>
     </Section>
   )

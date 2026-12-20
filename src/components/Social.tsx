@@ -18,7 +18,7 @@ export function PostRow({ p, full }: { p: Post; full?: boolean }) {
       </span>
       <span className="post-b">
         <span className="post-m">
-          <b>{p.name}</b> <span>@{p.handle.replace('.bsky.social', '')}</span> <span>· {ago(p.createdAt)}</span>
+          <b>{p.name}</b> {p.via !== 'reddit' && p.via !== 'youtube' && <span>@{p.handle.replace('.bsky.social', '')}</span>} <span>· {ago(p.createdAt)}</span>
         </span>
         <span className="post-t">{full ? (p.long ?? p.text) : p.text}</span>
         {full && (p.linkTitle || p.linkText) && (

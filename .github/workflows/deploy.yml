@@ -54,6 +54,10 @@ jobs:
           GRIDSTATUS_API_KEY: ${{ secrets.GRIDSTATUS_API_KEY }}
           EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
           VITE_SHA: ${{ github.sha }}
+          # Optional: live fan reactions on Game Day. A Reddit "installed app" client ID (not secret) and a
+          # YouTube Data API key restricted to boxojoe.github.io. Set as repo VARIABLES (they ship in the page).
+          VITE_REDDIT_CLIENT_ID: ${{ vars.REDDIT_CLIENT_ID }}
+          VITE_YOUTUBE_API_KEY: ${{ vars.YOUTUBE_API_KEY }}
           REDDIT_USER_AGENT: ${{ vars.REDDIT_USER_AGENT || 'web:knicks-tape:v0.1' }}
       - uses: actions/upload-pages-artifact@v3
         with:
