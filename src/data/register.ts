@@ -4,7 +4,7 @@
 //
 // Pure parsing (no DOM), so the same code runs in the browser, the iOS app and
 // Node (scripts/snapshot-register.ts). The scheduled GitHub build fetches all
-// of it every 10 minutes into register.json; sources that let any web page
+// of it every 5 minutes into register.json; sources that let any web page
 // read them (USGS, NWS, Federal Register, Polymarket) are also refreshed
 // straight from the device while the app is open.
 import { decode, type Fetcher } from './adapters.ts'

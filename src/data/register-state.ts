@@ -1,14 +1,14 @@
 // The Register's live state. First paint from the bundled register.json, then
-// the device cache, then the website's copy (rebuilt by GitHub every 10
+// the device cache, then the website's copy (rebuilt by GitHub every 5
 // minutes), then the sources any device can read directly (USGS, NWS, the
-// Federal Register, Polymarket). Repeats every 10 minutes while the app is
+// Federal Register, Polymarket). Repeats every 5 minutes while the app is
 // open and whenever it comes back to the foreground.
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EMPTY_REGISTER, fetchLive, type RegisterData } from './register'
 import { load, save, usePersistent } from '../lib/storage'
 
-export const REGISTER_REFRESH_MS = 10 * 60 * 1000
+export const REGISTER_REFRESH_MS = 5 * 60 * 1000
 const offline = import.meta.env.MODE === 'preview'
 
 const webGet = async (url: string) => {

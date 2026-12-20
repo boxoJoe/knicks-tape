@@ -2,7 +2,7 @@
 // laws), presidential documents and major rules, election calendars,
 // prediction markets, markets and economic readings, earthquakes, severe weather,
 // global disasters, travel advisories and Wikipedia's daily current events.
-// Writes src/data/register.json. Run by the scheduled GitHub build every 10 minutes.
+// Writes src/data/register.json. Run by the scheduled GitHub build every 5 minutes.
 //   node scripts/snapshot-register.ts
 // Optional: FRED_API_KEY (free from fred.stlouisfed.org) fills the economy strip's markets,
 // oil, jobs and inflation tiles and the report dates through the St. Louis Fed's API.

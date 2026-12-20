@@ -23,7 +23,7 @@ export function Beat(_: { open: (s: Story) => void; activeId?: string }) {
         {posts.length ? (
           <div className="posts">
             {posts.map((p) => (
-              <PostRow key={p.id} p={p} />
+              <PostRow key={p.id} p={p} full={app.brand === 'register'} />
             ))}
           </div>
         ) : (

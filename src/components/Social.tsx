@@ -8,9 +8,10 @@ const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}
 const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 
 /** Super tight post row: one meta line, the text, one counts line. */
-export function PostRow({ p }: { p: Post }) {
+/** `full` (The Register's beat): the whole post with its line breaks, plus the headline and summary of the article it links to. */
+export function PostRow({ p, full }: { p: Post; full?: boolean }) {
   return (
-    <a className="post" href={p.url} target="_blank" rel="noreferrer">
+    <a className={full ? 'post full' : 'post'} href={p.url} target="_blank" rel="noreferrer">
       <span className="av">
         {initials(p.name)}
         {p.avatar && <img src={p.avatar} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.display = 'none')} />}
@@ -19,7 +20,13 @@ export function PostRow({ p }: { p: Post }) {
         <span className="post-m">
           <b>{p.name}</b> <span>@{p.handle.replace('.bsky.social', '')}</span> <span>· {ago(p.createdAt)}</span>
         </span>
-        <span className="post-t">{p.text}</span>
+        <span className="post-t">{full ? (p.long ?? p.text) : p.text}</span>
+        {full && (p.linkTitle || p.linkText) && (
+          <span className="post-link">
+            {p.linkTitle && <b>{p.linkTitle}</b>}
+            {p.linkText && <span>{p.linkText}</span>}
+          </span>
+        )}
         <span className="post-c">
           {p.replies > 0 && <span>{k(p.replies)} replies</span>}
           {p.reposts > 0 && <span>{k(p.reposts)} reposts</span>}
