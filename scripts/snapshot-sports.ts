@@ -5,7 +5,7 @@ import { fetchSports } from '../src/data/espn.ts'
 
 const OUT = process.env.SPORTS_OUT ?? new URL('../src/data/sports.json', import.meta.url).pathname
 const get = async (url: string) => {
-  const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; KnicksTape/0.1)', Accept: 'text/html,*/*' }, signal: AbortSignal.timeout(20000) })
+  const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; KnicksTape/0.1)', Accept: 'application/json,*/*' }, signal: AbortSignal.timeout(20000) })
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return r.text()
 }

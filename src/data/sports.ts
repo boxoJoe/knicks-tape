@@ -1,14 +1,11 @@
 // Scores, schedule, standings and stats for the UI, kept fresh by where the app runs:
-//   iOS app (Capacitor)  -> reads ESPN's pages directly (CapacitorHttp, no CORS)
-//   npm run dev          -> same, through the dev /feed-proxy
-//   web (GitHub Pages)   -> ./sports.json, rebuilt by the scheduled GitHub Action,
-//                           plus ESPN's public scoreboard API for live scores
+// Every platform reads ESPN's public data API directly (it allows any web page),
+// starting from the bundled sports.json so the first paint is instant.
 // During a Knicks game the live box score refreshes every 20 seconds.
 import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import snapshot from './sports.json'
-import { etDate, fetchGame, fetchScoreDay, fetchSports, parseScoreApi, TEAM, type GameDetail, type SchedGame, type ScoreDay, type Sports, type StandRow } from './espn'
-import { fetcher } from './feeds'
+import { etDate, fetchGame, fetchScoreDay, fetchSports, TEAM, type GameDetail, type SchedGame, type ScoreDay, type Sports, type StandRow } from './espn'
 import { load, save } from '../lib/storage'
 
 export type { Sports, SchedGame, StandRow, GameDetail, ScoreDay }
@@ -39,37 +36,27 @@ export const teamRow = (s: Sports, id: string) => [...s.standings.east, ...s.sta
 export const leagueTeam = (s: Sports, id: string) => s.league.find((t) => t.team.id === id)
 
 // ---------- loading ----------
-const webBase = () => new URL('./', location.href).toString()
+// ESPN's data API allows any page to read it, so every platform fetches it directly.
+const apiGet = async (url: string) => {
+  const r = await fetch(url, { cache: 'no-store' })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.text()
+}
+const offline = import.meta.env.MODE === 'preview' // the claude.ai preview can't reach the network
 
 async function loadRemote(prev: Sports): Promise<Sports | null> {
-  const get = fetcher()
-  if (get) return fetchSports(get, undefined, prev)
-  if (Capacitor.isNativePlatform() || import.meta.env.DEV) return null
-  const r = await fetch(`${webBase()}sports.json?t=${Date.now()}`, { cache: 'no-store' })
-  return r.ok ? r.json() : null
-}
-
-// ESPN's public scoreboard API, for the web build during a game. Gives score,
-// clock and quarter lines; the full box score comes from sports.json.
-async function webLive(game: SchedGame, prev?: GameDetail): Promise<Partial<GameDetail> | null> {
-  const r = await fetch('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard', { cache: 'no-store' })
-  if (!r.ok) return null
-  const j = await r.json()
-  const ev = (j.events ?? []).find((e: any) => e.id === game.id)
-  if (!ev) return null
-  const comp = ev.competitions[0]
-  const side = (c: any, base?: GameDetail['us']) => ({ ...(base ?? { record: undefined }), abbr: c.team.abbreviation, name: c.team.shortDisplayName, score: Number(c.score ?? 0), lines: (c.linescores ?? []).map((l: any) => Number(l.value ?? 0)), home: c.homeAway === 'home' })
-  const us = comp.competitors.find((c: any) => c.team.id === TEAM.id)
-  const them = comp.competitors.find((c: any) => c.team.id !== TEAM.id)
-  return {
-    id: game.id,
-    state: ev.status.type.state,
-    detail: ev.status.type.shortDetail ?? ev.status.type.detail,
-    period: ev.status.period,
-    clock: ev.status.displayClock,
-    us: side(us, prev?.us),
-    them: side(them, prev?.them),
+  if (offline) return null
+  // On the website, the scheduled rebuild's copy is a second source if ESPN can't be reached from this browser.
+  if (!Capacitor.isNativePlatform() && !import.meta.env.DEV) {
+    try {
+      const r = await fetch(`${new URL('./', location.href)}sports.json?t=${Date.now()}`, { cache: 'no-store' })
+      const built = r.ok ? ((await r.json()) as Sports) : null
+      if (built?.schedule?.length && built.updatedAt > prev.updatedAt) prev = built
+    } catch {
+      /* use what we have */
+    }
   }
+  return fetchSports(apiGet, undefined, prev)
 }
 
 export function useSportsState() {
@@ -116,10 +103,7 @@ export function useSportsState() {
     const poll = async () => {
       const g = sports.schedule.find((x) => x.id === gameId)!
       try {
-        const get = fetcher()
-        let detail: Partial<GameDetail> | null = null
-        if (get) detail = await fetchGame(get, gameId)
-        else detail = await webLive(g, sports.games[gameId])
+        const detail: GameDetail | null = offline ? null : await fetchGame(apiGet, gameId)
         if (stop || !detail) return
         setSports((cur) => {
           const prev = cur.games[gameId]
@@ -167,14 +151,8 @@ export const ageText = (s: Sports) => {
 }
 
 // ---------- NBA scores: tonight + the next 7 days, refreshed every 20 seconds ----------
-const SCORE_API = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard'
-
 async function loadDay(date: string): Promise<ScoreDay | null> {
-  const get = fetcher()
-  if (get) return fetchScoreDay(get, date)
-  if (import.meta.env.MODE === 'preview') return null
-  const r = await fetch(`${SCORE_API}?dates=${date}`, { cache: 'no-store' })
-  return r.ok ? { date, games: parseScoreApi(await r.json()) } : null
+  return offline ? null : fetchScoreDay(apiGet, date)
 }
 
 /**

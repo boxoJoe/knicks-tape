@@ -130,15 +130,15 @@ like `web:knicks-tape:v0.1 (by /u/yourname)`.
 
 ## Scores, schedule, standings and stats (real)
 
-`src/data/espn.ts` reads ESPN's public pages (each embeds its data as JSON) for the Knicks' full schedule with results and game leaders, both conferences' standings, Knicks player and team stats (with NBA ranks across all 30 teams), league leaders, tonight's scoreboard, injuries, and box scores with play-by-play.
+`src/data/espn.ts` reads ESPN's public data API (`site.api.espn.com`, JSON, readable from any web page): the Knicks' schedule with results and leaders, both conferences' standings, player and team stats (ranked against all 30 teams), league leaders, the scoreboard for today plus 7 days, and each game's box score, plays, win probability and injuries.
 
-- `npm run sports:snapshot` writes `src/data/sports.json` (bundled fallback). `build:web` also copies it to `dist/sports.json`, which the web app re-reads every 10 minutes and on pull to refresh.
-- Game Day shows a countdown and matchup until 30 minutes before tip, then switches to the live board. During a game it refreshes every 20 seconds: the iOS app reads ESPN's game page directly; the web app reads ESPN's public scoreboard API for score and clock, and the box score from the 20-minute rebuild.
-- Rumors are still a hand-built sample.
+- Every platform (website, iOS app, Node) calls the API directly. `npm run sports:snapshot` writes `src/data/sports.json` as the bundled starting copy; `build:web` also publishes it as `dist/sports.json`, a second source if the API can't be reached from a browser.
+- The app refreshes everything every 10 minutes and on pull to refresh; 30-team stats every 6 hours. During a Knicks game the box score refreshes every 20 seconds.
+- ESPN's regular web pages (www.espn.com) block GitHub's servers, so they are not used.
 
 ## NBA scores, no sample data, reader methods (2026-12-20)
 
-- **Scores** (`src/screens/Scores.tsx`, `useScores` in `src/data/sports.ts`): tonight plus the next 7 days. Tonight refreshes every 20 seconds while the page is open (web: ESPN's public scoreboard API; iOS/dev: ESPN's scoreboard page), other days every 10 minutes.
+- **Scores** (`src/screens/Scores.tsx`, `useScores` in `src/data/sports.ts`): tonight plus the next 7 days. Tonight refreshes every 20 seconds while the page is open (ESPN's scoreboard API), other days every 10 minutes.
 - **No sample data left.** `src/data/sample.ts` is gone. Rumor mill is built from real feed stories and beat-writer posts that mention trades/signings. The non-working Alerts toggles were removed until real push notifications exist.
 - **Reader mode** (`src/data/extract.ts`) tries, in order: Readability on the page, the embedded JSON-LD `articleBody`, the AMP page, then the site's WordPress API. In the iOS app this works for every free outlet. On the public website the browser can only read publishers that allow it (CORS): Elite Sports NY and CBS Sports work; NY Post, ESPN and Posting and Toasting stay excerpt + link, and the site never stores full articles.
 - Bing News was added as a second aggregator because its links resolve to the publisher's page (Google News links do not), so reader mode can work on those stories in the iOS app.
