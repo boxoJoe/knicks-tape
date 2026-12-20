@@ -24,8 +24,6 @@
 :root[data-brand='nyy'] .hero, :root[data-brand='nyy'] .strip { background: #030914; }
 :root[data-brand='nyy'] .strip { background: repeating-linear-gradient(90deg, transparent 0 12px, rgb(196 206 212 / 0.07) 12px 13px), #030914; }
 :root[data-brand='nyy'] .strip span { color: var(--silver); }
-:root[data-brand='nyy'] .ticker { background: var(--navy); color: #fff; }
-:root[data-brand='nyy'] .ticker b { color: var(--silver); }
 :root[data-brand='nyy'] .bingbong span { color: #fff; -webkit-text-stroke-color: var(--navy); }
 :root[data-brand='nyy'] .bingbong span + span { color: var(--navy); -webkit-text-stroke-color: #fff; }
 :root[data-brand='nyy'] .switch-app.on { box-shadow: inset 0 0 0 2px var(--navy); }

@@ -174,23 +174,6 @@ function KnicksHero() {
   )
 }
 
-function Ticker({ items }: { items: Story[] }) {
-  if (!items.length) return null
-  const line = items.map((s) => (
-    <span key={s.id}>
-      <b>{(s.outlet ?? sourceById(s.sourceId).short).toUpperCase()}</b> {s.title}
-    </span>
-  ))
-  return (
-    <div className="ticker" aria-label="Top headlines">
-      <div className="ticker-run">
-        {line}
-        {line}
-      </div>
-    </div>
-  )
-}
-
 /** Four or more outlets on the same story inside 45 minutes. */
 function BreakingBar({ items, open }: { items: Burst[]; open: (s: Story) => void }) {
   if (!items.length) return null
@@ -291,7 +274,6 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
     }
     return [...m.values()]
   }, [byType])
-  const top = useFeed('all')
   const posts = app.feed.posts.slice(0, 6)
   const highlights = useHighlights()
   const videos = highlights.slice(0, 4)
@@ -324,7 +306,6 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
   return (
     <div className="screen today">
       <Hero />
-      <Ticker items={top.slice(0, 10)} />
       <BreakingBar items={breaking} open={open} />
       <Following stories={everything} pick={(f) => searchFor(app.brand, f, app.setSearchQ)} />
       <div className="filters">
