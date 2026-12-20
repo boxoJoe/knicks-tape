@@ -36,6 +36,10 @@ const P: Record<string, string> = {
   gavel: 'M13 4l5 5M10 7l5 5M11.5 5.5l-5 5 3 3 5-5M8 12l-5 5 2 2 5-5M12 20h8', // hammer
   ballot: 'M4 10h16v10H4zM8 10V4h8v6M10 7l1.5 1.5L14 6', // checkmark.rectangle
   trophy: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6v4H9z',
+  bolt: 'M13 2 4 14h7l-1 8 9-12h-7z', // bolt
+  tower: 'M12 3 7 21M12 3l5 18M4 8h16M6 13h12M9.5 13 14 21M14.5 13 10 21', // transmission tower
+  route: 'M5 19a2 2 0 1 0 0-.01M19 7a2 2 0 1 0 0-.01M5 17V9a3 3 0 0 1 3-3h4M19 9v6a3 3 0 0 1-3 3h-4', // point.topleft.down.to.point.bottomright
+  briefcase: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16', // briefcase
 }
 
 export function Icon({ name, size = 22 }: { name: string; size?: number }) {

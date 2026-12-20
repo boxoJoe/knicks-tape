@@ -14,3 +14,5 @@ src/data/golf-more.json
 src/data/giants-more.json
 src/data/nyy-more.json
 strip-full.enc.json
+currents-full.enc.json
+src/data/currents-more.json

@@ -49,6 +49,9 @@ jobs:
           # Optional: free api.data.gov key for The Register's committee hearings + bill tracker
           CONGRESS_API_KEY: ${{ secrets.CONGRESS_API_KEY }}
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          # Optional, free: Currents' PJM data (Data Miner 2) and EIA's hourly demand for utilities outside the markets
+          PJM_API_KEY: ${{ secrets.PJM_API_KEY }}
+          EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
           VITE_SHA: ${{ github.sha }}
           REDDIT_USER_AGENT: ${{ vars.REDDIT_USER_AGENT || 'web:knicks-tape:v0.1' }}
       - uses: actions/upload-pages-artifact@v3

@@ -1,0 +1,91 @@
+// Currents' stakeholder calendar: RTO/ISO committee meetings (PJM, ISO-NE,
+// ERCOT, CAISO, SPP calendars, plus the MISO, PJM and SPP meetings FERC staff
+// say they will attend), FERC's open meeting, grouped by day; and what the
+// operators themselves are putting out.
+import { useMemo, useState } from 'react'
+import { ISOS, isoById } from '../../data/currents'
+import type { Story } from '../../data/types'
+import { useApp } from '../../state'
+import { ExtLink, Mod, StoryList } from '../register/parts'
+import { fmtClock, fmtDay, isoColor, untilLabel, useCurrentsStories } from './parts'
+
+const ORGS = [...ISOS.map((i) => ({ id: i.id, label: i.short })), { id: 'FERC', label: 'FERC' }, { id: 'NERC', label: 'NERC' }]
+const BIG = /board|members committee|markets? committee|markets and reliability|\bmrc\b|\bmc\b|participants committee|planning advisory|\bpac\b|teac|tac\b|\bmopc\b|regional state committee|\brsc\b|operating committee|transmission (expansion|committee)|reliability committee|open meeting|technical conference|stakeholder symposium|ipsac/i
+
+export function Meetings({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
+  const { cur } = useApp()
+  const [org, setOrg] = useState('all')
+  const [major, setMajor] = useState(false)
+  const list = useMemo(() => cur.meetings.filter((m) => (org === 'all' || m.org === org) && (!major || BIG.test(m.title)) && new Date(m.start).getTime() > Date.now() - 12 * 3600e3), [cur.meetings, org, major])
+  const byDay = useMemo(() => {
+    const m = new Map<string, typeof list>()
+    for (const x of list.slice(0, 250)) {
+      const k = new Date(x.start).toDateString()
+      if (!m.has(k)) m.set(k, [])
+      m.get(k)!.push(x)
+    }
+    return [...m]
+  }, [list])
+  const counts = useMemo(() => {
+    const c: Record<string, number> = {}
+    for (const m of cur.meetings) c[m.org] = (c[m.org] ?? 0) + 1
+    return c
+  }, [cur.meetings])
+  const week = cur.meetings.filter((m) => new Date(m.start).getTime() < Date.now() + 7 * 864e5 && new Date(m.start).getTime() > Date.now() - 12 * 3600e3)
+  const stories = useCurrentsStories()
+  const rtoNews = useMemo(() => stories.filter((s) => s.tags.includes('rto')), [stories])
+  return (
+    <div className="screen cur-meetings">
+      <Mod title="Stakeholder meetings" note={`${week.length} in the next 7 days · ${cur.meetings.length} on the calendar`}>
+        <div className="chips sm">
+          <button className={org === 'all' ? 'chip on' : 'chip'} onClick={() => setOrg('all')}>
+            All
+          </button>
+          {ORGS.filter((o) => counts[o.id]).map((o) => (
+            <button key={o.id} className={org === o.id ? 'chip on' : 'chip'} onClick={() => setOrg(o.id)}>
+              <i className="dot" style={{ background: isoColor(o.id) }} />
+              {o.label} ({counts[o.id]})
+            </button>
+          ))}
+          <button className={major ? 'chip on' : 'chip'} onClick={() => setMajor(!major)} aria-pressed={major}>
+            Boards & senior committees only
+          </button>
+        </div>
+        {!byDay.length ? (
+          <p className="empty sm">{cur.meetings.length ? 'Nothing matches.' : 'Waiting for the operators’ calendars.'}</p>
+        ) : (
+          <div className="cur-days">
+            {byDay.map(([day, ms]) => (
+              <section key={day}>
+                <h3 className="cur-day">
+                  {fmtDay(ms[0].start, { weekday: 'long', month: 'short', day: 'numeric' })} <small>{new Date(ms[0].start).toDateString() === new Date().toDateString() ? 'today' : untilLabel(ms[0].start)}</small>
+                </h3>
+                <ul className="cur-meets">
+                  {ms.map((m) => (
+                    <li key={m.id} className={BIG.test(m.title) ? 'big' : undefined}>
+                      <span className="cur-when">{m.allDay ? <small>all day</small> : <b>{fmtClock(m.start)}</b>}</span>
+                      <i className="cur-tag" style={{ background: isoColor(m.org) }}>
+                        {isoById(m.org)?.short ?? m.org}
+                      </i>
+                      <span className="cur-what">
+                        {m.url ? <ExtLink href={m.url}>{m.title}</ExtLink> : <strong>{m.title}</strong>}
+                        <small>
+                          {m.location ? `${m.location} · ` : ''}
+                          {m.source}
+                        </small>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        )}
+        <p className="cur-note">Sources: PJM’s published meetings calendar, ISO-NE committee calendars, ERCOT, CAISO and SPP calendar pages, FERC staff-attendance notices (MISO, SPP, PJM and others) and FERC’s Sunshine Act notices. Times are shown in your time zone.</p>
+      </Mod>
+      <Mod title="From the operators" note="RTO/ISO news and the coverage of their stakeholder processes">
+        <StoryList stories={rtoNews} open={open} activeId={activeId} limit={30} />
+      </Mod>
+    </div>
+  )
+}

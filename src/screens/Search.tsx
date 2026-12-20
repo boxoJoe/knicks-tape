@@ -18,10 +18,11 @@ const HINT: Record<string, string> = {
   giants: 'A player, a coach, a pick',
   nyy: 'A player, a free agent, a prospect',
   register: 'A topic, a person, a bill',
+  currents: 'A docket, an RTO, a utility',
 }
 
 /** The route of each app's Search tab. */
-export const SEARCH_ROUTE: Record<string, string> = { knicks: 'search', ufc: 'ufc-search', golf: 'golf-search', giants: 'nyg-search', nyy: 'nyy-search', register: 'reg-search' }
+export const SEARCH_ROUTE: Record<string, string> = { knicks: 'search', ufc: 'ufc-search', golf: 'golf-search', giants: 'nyg-search', nyy: 'nyy-search', register: 'reg-search', currents: 'cur-search' }
 
 /** Open the Search tab with a query already typed (from a Following row). */
 export function searchFor(brand: string, q: string, setQ: (q: string) => void) {
@@ -32,13 +33,15 @@ export function searchFor(brand: string, q: string, setQ: (q: string) => void) {
 export function Search({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
   const app = useApp()
   const reg = app.brand === 'register'
+  // Currents ranks and matches like The Register; its follows are kept per app like the sports apps'.
+  const regLike = reg || app.brand === 'currents'
   const sports = useRanked().list
   const regStories = useRegisterStories()
-  const all = reg ? regStories : sports
+  const all = regLike ? regStories : sports
   const follows = reg ? app.follows : app.teamFollows
   const toggle = reg ? app.toggleFollow : app.toggleTeamFollow
-  const match = reg ? registerMatcher : sportsMatcher
-  const outlet = reg ? registerOutlet : outletName
+  const match = regLike ? registerMatcher : sportsMatcher
+  const outlet = regLike ? registerOutlet : outletName
   const q = app.searchQ
   const setQ = app.setSearchQ
   const [src, setSrc] = useState('all')
