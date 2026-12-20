@@ -1,7 +1,7 @@
 // iPhone Duo layout logic.
 //   folded   : 5.4" outer display, one column, bottom tab bar
-//   open     : 7.6" inner display in portrait, sidebar + content
-//   wide     : inner display in landscape, sidebar + list + reader (three panes)
+//   open     : 7.6" inner display in portrait, content + labeled bottom bar with every section
+//   wide     : inner display in landscape, list + reader, same bottom bar
 //   tabletop : half-folded and posed like a tiny laptop; the top half shows the
 //              game, the bottom half the controls / feed. Uses the Viewport
 //              Segments API where the browser supports it, and a manual toggle
