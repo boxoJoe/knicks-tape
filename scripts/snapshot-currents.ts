@@ -14,7 +14,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { inflateRawSync } from 'node:zlib'
 import {
-  CAISO_HUBS, EIA_BAS, EMPTY_CURRENTS, frQuery, frResults, ISOS, localDay, parseCaisoDemand, parseCaisoLmp, parseCaisoNomogram, parseCaisoMeetings, parseCalendarLinks, parseCombinedNotice, parseEia, parseErcotCondition, parseErcotDam,
+  CAISO_HUBS, EIA_BAS, EMPTY_CURRENTS, frQuery, frResults, ISOS, localDay, parseCaisoDemand, parseCaisoLmp, parseCaisoNomogram, htmlRows, parseCaisoMeetings, parseCalendarLinks, parsePjmSnapForecast, parsePjmSnapLmp, parsePjmSnapLoad, parsePjmSnapReserves, pjmSnapTime, parseCombinedNotice, parseEia, parseErcotCondition, parseErcotDam,
   parseErcotOutages, parseErcotRtPrices, parseErcotSupplyDemand, parseGridWeather, parseIcs, parseIsoneCalendar, parseIsoneCondition, parseIsoneDaLmp, parseIsoneLoad, parseIsoneRtPrices, parseMisoConstraints, parseMisoDaLmp, parseMisoLoad,
   parseMisoRtPrices, parseNyisoConstraints, parseNyisoDaPrices, parseNyisoEvents, parseNyisoForecast, parseNyisoGenOutages, parseNyisoLoad, parseNyisoOutages, parseNyisoRtPrices, parseReactors, parseSppConstraints, parseSppMtlf, parseSppRtPrices,
   parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries,
@@ -290,13 +290,70 @@ async function isone(): Promise<IsoSnapshot> {
   return s
 }
 
+/**
+ * PJM without a Data Miner key: the public Data Snapshot pages give the footprint's load, hub prices,
+ * the load forecast and reserves. Constraints, outages and fuel mix still need the key (or EIA for the mix).
+ */
+async function pjmOpen(p: IsoSnapshot): Promise<IsoSnapshot> {
+  const s: IsoSnapshot = { ...p, missing: ['PJM_API_KEY'] }
+  const page = (name: string) => get(`https://datasnapshot.pjm.com/content/${name}.aspx`)
+  /** What a page held, for the build log, when nothing could be read from it. */
+  const hint = (html: string) => `nothing read: ${html.length} bytes, rows ${JSON.stringify(htmlRows(html).slice(0, 4)).slice(0, 80)}`
+  const actual = await step(
+    'PJM load (public page)',
+    async () => {
+      const html = await page('InstantaneousLoad')
+      const v = parsePjmSnapLoad(html)
+      if (!v) throw new Error(hint(html))
+      const t = pjmSnapTime(html) ?? iso(now)
+      return [...(p.load?.actual ?? []).filter((x) => x.t < t && x.t > iso(new Date(now.getTime() - 26 * 3600e3))), { t, v }]
+    },
+    p.load?.actual ?? [],
+  )
+  const latest = await step(
+    'PJM load forecast (public page)',
+    async () => {
+      const html = await page('ForecastedLoadHistory')
+      const rows = parsePjmSnapForecast(html)
+      if (!rows.length) throw new Error(hint(html))
+      return rows
+    },
+    p.load?.latest ?? [],
+  )
+  s.load = { actual, latest, dayAhead: p.load?.dayAhead, unit: 'MW' }
+  const rt = await step(
+    'PJM hub prices (public page)',
+    async () => {
+      const html = await page('ZonalAggregateLmp')
+      const rows = parsePjmSnapLmp(html, pjmSnapTime(html) ?? iso(now))
+      if (!rows.length) throw new Error(hint(html))
+      return rows
+    },
+    [] as PriceRow[],
+  )
+  if (rt.length) {
+    s.prices = rt
+    s.series = rtSeries(p.series, rt.slice(0, 5))
+  }
+  const res = await step(
+    'PJM reserves (public page)',
+    async () => {
+      const html = await page('OperationalReserves')
+      const r = parsePjmSnapReserves(html, pjmSnapTime(html) ?? iso(now))
+      if (!r) throw new Error(hint(html))
+      return [r]
+    },
+    [] as Reserves[],
+  )
+  if (res[0]) s.reserves = res[0]
+  if (actual.length || rt.length) s.updatedAt = iso(now)
+  return s
+}
+
 async function pjm(): Promise<IsoSnapshot> {
   const p = before('PJM')
   const key = process.env.PJM_API_KEY?.trim()
-  if (!key) {
-    report.push('skip PJM (add the free PJM_API_KEY secret for PJM load, prices, constraints and outages)')
-    return { ...p, missing: ['PJM_API_KEY'] }
-  }
+  if (!key) return pjmOpen(p)
   const s: IsoSnapshot = { ...p, missing: [] }
   const api = async (feed: string, params: Record<string, string>) => pjmItems(await get(`https://api.pjm.com/api/v1/${feed}?${new URLSearchParams({ rowCount: '5000', startRow: '1', ...params })}`, { headers: { 'Ocp-Apim-Subscription-Key': key } }))
   const f = (d: Date) => `${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}/${d.getUTCFullYear()} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`

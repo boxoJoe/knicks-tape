@@ -136,8 +136,11 @@ export const CURRENTS_DESK_RE: Partial<Record<StoryTag, RegExp>> = {
 // Currents: keep power stories only. "MISO" and "Brattle" both have lives outside the grid.
 const CUR_OFF_RE = /brattleboro|brattle (street|theat|square|book)|miso (soup|paste|ramen|glaze|butter|flavou?r|salmon|cod|dressing)|tsukemen|recipe|crimea|occupied|ukrain|gaza|your phone battery/i
 const CUR_POWER_RE = /\b(power|grid|electric|electricity|energy|utilit|ferc|nerc|transmission|megawatt|gigawatt|mw|gw|load|data cent|blackout|outage|nuclear|reactor|natural gas|solar|wind|batter|storage|interconnect|capacity|rto|iso|pjm|ercot|caiso|nyiso|spp|kwh|ratepayer|rate case|substation|reliab|generat)/i
+/** Investor tip sheets: stock picks and price charts, not industry news. */
+const CUR_STOCK_RE = /stocks? to (buy|watch|own|sell)|\((nasdaq|nyse|tsx)[:\s]|\([A-Z]{2,5}\) (gets|stock|shares)|price target|futures price history|\b(buy|sell) rating|shares (jump|soar|slide|surge|plunge|rall)|motley fool|simply wall st|barchart|is it (too late|time) to buy|massive power deal:/i
 function currentsKeep(text: string, desk?: StoryTag[]): boolean {
   if (CUR_OFF_RE.test(text)) return false
+  if (CUR_STOCK_RE.test(text)) return false
   // Brattle's own desk covers its economics and litigation work too.
   if (desk?.includes('brattle')) return true
   return CUR_POWER_RE.test(text)
@@ -284,7 +287,7 @@ export async function fetchSource(src: Source, get: Fetcher): Promise<Story[]> {
   // and nothing from another sport that a league-wide feed mixes in.
   if (src.topic === 'register') return list
   // Currents: Brattle searches also find Brattleboro, Vermont and Cambridge's Brattle Street.
-  if (src.topic === 'currents') return list.filter((s) => currentsKeep(`${s.title} ${s.dek ?? ''}`, src.desk))
+  if (src.topic === 'currents') return list.filter((s) => !/motley fool|simply wall st|barchart|tradingview|onebullex|seeking alpha|zacks|investing\.com|benzinga|marketbeat/i.test(s.outlet ?? '') && currentsKeep(`${s.title} ${s.dek ?? ''}`, src.desk))
   // The Strip: drop auction listings, film databases and shops that news searches mix in.
   if (src.topic === 'strip') return list.filter((s) => !/\b(IMDb|Artnet|eBay|Heritage Auctions|Amazon|Etsy|Walmart)\b/i.test(s.outlet ?? '') && !/\boriginal art\b|\bfor sale\b/i.test(s.title))
   return list
