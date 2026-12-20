@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 // Dev-only proxy so `npm run dev` can read RSS feeds that block browser CORS.
 // Only hosts in the source registry are allowed through. (The iOS app uses
 // native HTTP and never needs this.)
-const registry = ['sources', 'ufc-sources', 'golf-sources'].map((f) => readFileSync(new URL(`./src/data/${f}.ts`, import.meta.url), 'utf8')).join('\n')
+const registry = ['sources', 'ufc-sources', 'golf-sources', 'giants-sources', 'nyy-sources'].map((f) => readFileSync(new URL(`./src/data/${f}.ts`, import.meta.url), 'utf8')).join('\n')
 const feedHosts = new Set([...registry.matchAll(/feed: \{[^}]*url: '([^']+)'/g)].map((m) => new URL(m[1]).host))
 const feedProxy = (): Plugin => ({
   name: 'feed-proxy',

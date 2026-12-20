@@ -65,6 +65,17 @@ function golfTags(text: string, gear?: boolean): StoryTag[] {
   if (/press conference|presser|interview|said|says/i.test(text)) t.push('presser')
   return t
 }
+// Baseball: hot stove moves are the "rumors"; the injured list is "injuries".
+function baseballTags(text: string): StoryTag[] {
+  const t: StoryTag[] = []
+  if (/trade|rumou?r|target|interest(ed)? in|in talks|free agen|sign(s|ed|ing)?\b|agree(s|d)? to|contract|extension|deal\b|offer|waive|claim(s|ed)?|dfa|designated for|non-?tender|arbitration|rule 5|lockout|cba|hot stove|winter meetings|deadline|pursu|mystery team|finalist|posting|posted/i.test(text)) t.push('rumor')
+  if (/injur|injured list|\bil\b|10-day|15-day|60-day|surgery|tommy john|ucl|oblique|hamstring|strain|sprain|fracture|torn|sidelined|rehab|setback|day-to-day|mri|scratched/i.test(text)) t.push('injury')
+  if (/recap|takeaways|walk-?off|beat(s|en)?\b|top(s|ped)?\b|blank|shut ?out|sweep|split|rally|homer(s|ed)?\b|grand slam|fall to|loss to|win over|\bvs\.?|game \d|observations|series (win|loss)|clinch/i.test(text)) t.push('game')
+  if (/film|breakdown|analysis|deep dive|numbers|stats|statcast|projection|why |how |prospect|ranking|grades?\b/i.test(text)) t.push('analysis')
+  if (/highlight|watch:|video/i.test(text)) t.push('highlight')
+  if (/press conference|presser|boone said|cashman said|media availability/i.test(text)) t.push('presser')
+  return t
+}
 const GEAR_RE = /\b(driver|drivers|fairway woods?|hybrids?|irons|wedges?|putters?|golf balls?|shafts?|launch monitor|rangefinder|witb|what'?s in the bag|equipment|gear|club review|new clubs?|conforming list|prototype)\b/i
 
 // Football (Royal Blue): signings, cuts and trades are the "rumors"; the injury report is the "injuries".
@@ -83,6 +94,7 @@ function tagsFor(text: string, topic?: Source['topic'], gear?: boolean): StoryTa
   if (topic === 'ufc') return ufcTags(text)
   if (topic === 'giants') return nflTags(text)
   if (topic === 'golf') return golfTags(text, gear)
+  if (topic === 'nyy') return baseballTags(text)
   const t: StoryTag[] = []
   if (/trade|rumou?r|target|interest|deadline|free agen|sign(s|ed|ing)? |extension/i.test(text)) t.push('rumor')
   if (/injur|ankle|knee|hamstring|out for|questionable|day-to-day|sidelined|return(s)? from/i.test(text)) t.push('injury')
