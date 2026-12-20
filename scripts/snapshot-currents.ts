@@ -301,12 +301,23 @@ async function pjm(): Promise<IsoSnapshot> {
     return { ...p, missing: ['PJM_API_KEY'] }
   }
   const s: IsoSnapshot = { ...p, missing: [] }
-  const api = async (feed: string, params: Record<string, string>) => pjmItems(await get(`https://api.pjm.com/api/v1/${feed}?${new URLSearchParams({ rowCount: '5000', startRow: '1', ...params })}`, { headers: { 'Ocp-Apim-Subscription-Key': key } }))
+  // PJM allows a non-member account six data connections a minute, so calls are paced to five.
+  const calls: number[] = []
+  const api = async (feed: string, params: Record<string, string>) => {
+    const recent = calls.filter((t) => Date.now() - t < 61e3)
+    if (recent.length >= 5) await sleep(61e3 - (Date.now() - recent[recent.length - 5]))
+    calls.push(Date.now())
+    return pjmItems(await get(`https://api.pjm.com/api/v1/${feed}?${new URLSearchParams({ rowCount: '5000', startRow: '1', ...params })}`, { headers: { 'Ocp-Apim-Subscription-Key': key } }))
+  }
+  // Hourly data (forecast, day-ahead prices, outages) is read once an hour; five-minute data every run.
+  const hourly = now.getUTCMinutes() < 12 || !p.daTable?.length || !p.load?.latest.length
   const f = (d: Date) => `${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}/${d.getUTCFullYear()} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`
   const range = (from: Date, to: Date) => `${f(from)}to${f(to)}`
   const day0 = new Date(now.getTime() - 20 * 3600e3)
   const actual = await step('PJM load', async () => (await api('inst_load', { area: 'PJM RTO', datetime_beginning_utc: range(day0, now), fields: 'datetime_beginning_utc,instantaneous_load' })).map((r) => ({ t: pjmT(r.datetime_beginning_utc), v: Number(r.instantaneous_load) })), p.load?.actual ?? [])
-  const latest = await step(
+  const latest = !hourly
+    ? (p.load?.latest ?? [])
+    : await step(
     'PJM load forecast',
     async () => {
       const rows = await api('load_frcstd_7_day', { forecast_area: 'RTO_COMBINED', forecast_datetime_beginning_utc: range(day0, new Date(now.getTime() + 36 * 3600e3)), fields: 'evaluated_at_datetime_utc,forecast_datetime_beginning_utc,forecast_load_mw' })
@@ -316,26 +327,36 @@ async function pjm(): Promise<IsoSnapshot> {
     p.load?.latest ?? [],
   )
   s.load = mergeLoad(p.load, { actual: actual.sort((a, b) => a.t.localeCompare(b.t)), latest: latest.sort((a, b) => a.t.localeCompare(b.t)) })
-  const rtRows = await step('PJM hub prices', async () => api('rt_unverified_fivemin_lmps', { type: 'HUB', datetime_beginning_utc: range(new Date(now.getTime() - 40 * 60e3), now), fields: 'datetime_beginning_utc,pnode_name,total_lmp_rt,congestion_price_rt' }), [])
+  const rtFor = (type: string) => api('rt_unverified_fivemin_lmps', { type, datetime_beginning_utc: range(new Date(now.getTime() - 40 * 60e3), now), fields: 'datetime_beginning_utc,pnode_name,total_lmp_rt,congestion_price_rt' })
+  const rtRows = [...(await step('PJM hub prices', () => rtFor('HUB'), [])), ...(await step('PJM zone prices', () => rtFor('ZONE'), []))]
+  const pjmLabel = (n: string) => PJM_HUBS[n] ?? `${n} zone`
   const newestRt = new Map<string, PriceRow>()
   for (const r of rtRows) {
     const n = String(r.pnode_name)
-    if (!PJM_HUBS[n]) continue
     const at = pjmT(r.datetime_beginning_utc)
-    if ((newestRt.get(n)?.at ?? '') < at) newestRt.set(n, { node: n, label: PJM_HUBS[n], rt: Number(r.total_lmp_rt), congestion: Number(r.congestion_price_rt), at })
+    if ((newestRt.get(n)?.at ?? '') < at) newestRt.set(n, { node: n, label: pjmLabel(n), rt: Number(r.total_lmp_rt), congestion: Number(r.congestion_price_rt), at })
   }
-  const daRows = await step('PJM day-ahead hub prices', async () => api('da_hrl_lmps', { type: 'HUB', datetime_beginning_utc: range(new Date(now.getTime() - 12 * 3600e3), new Date(now.getTime() + 24 * 3600e3)), fields: 'datetime_beginning_utc,pnode_name,total_lmp_da' }), [])
-  const da: PriceSeries[] = []
-  for (const r of daRows) {
-    const n = String(r.pnode_name)
-    if (!['WESTERN HUB', 'EASTERN HUB', 'AEP-DAYTON HUB', 'DOMINION HUB', 'N ILLINOIS HUB'].includes(n)) continue
-    let ser = da.find((x) => x.label === PJM_HUBS[n])
-    if (!ser) da.push((ser = { label: PJM_HUBS[n], market: 'DA', points: [] }))
-    ser.points.push({ t: pjmT(r.datetime_beginning_utc), v: Number(r.total_lmp_da) })
+  // Day-ahead for every hub and zone (kept in daTable for the price table); the five main hubs are charted.
+  let daAll: PriceSeries[] = p.daTable ?? []
+  if (hourly) {
+    const daFor = (type: string) => api('da_hrl_lmps', { type, datetime_beginning_utc: range(new Date(now.getTime() - 12 * 3600e3), new Date(now.getTime() + 24 * 3600e3)), fields: 'datetime_beginning_utc,pnode_name,total_lmp_da' })
+    const daRows = [...(await step('PJM day-ahead hub prices', () => daFor('HUB'), [])), ...(await step('PJM day-ahead zone prices', () => daFor('ZONE'), []))]
+    const fresh: PriceSeries[] = []
+    for (const r of daRows) {
+      const label = pjmLabel(String(r.pnode_name))
+      let ser = fresh.find((x) => x.label === label)
+      if (!ser) fresh.push((ser = { label, market: 'DA', points: [] }))
+      ser.points.push({ t: pjmT(r.datetime_beginning_utc), v: Number(r.total_lmp_da) })
+    }
+    fresh.forEach((x) => x.points.sort((a, b) => a.t.localeCompare(b.t)))
+    if (fresh.length) daAll = fresh
   }
-  da.forEach((x) => x.points.sort((a, b) => a.t.localeCompare(b.t)))
-  const rt = [...newestRt.values()]
-  s.prices = rt.length ? withDa(rt, da) : p.prices
+  s.daTable = daAll
+  const charted = ['WESTERN HUB', 'EASTERN HUB', 'AEP-DAYTON HUB', 'DOMINION HUB', 'N ILLINOIS HUB'].map((n) => PJM_HUBS[n])
+  const da = daAll.filter((x) => charted.includes(x.label))
+  // hubs first, then the zones by name
+  const rt = [...newestRt.values()].sort((a, b) => Number(!!PJM_HUBS[b.node]) - Number(!!PJM_HUBS[a.node]) || a.node.localeCompare(b.node))
+  s.prices = rt.length ? withDa(rt, daAll) : p.prices
   s.series = [...(da.length ? da : p.series.filter((x) => x.market === 'DA')), ...rtSeries(p.series, rt.filter((r) => da.some((x) => x.label === r.label)))]
   s.constraints = await step(
     'PJM binding constraints',
@@ -353,7 +374,7 @@ async function pjm(): Promise<IsoSnapshot> {
     true,
   )
   s.mix = await mixStep(p, 'PJM fuel mix', 'PJM', async () => parsePjmFuelMix(await api('gen_by_fuel', { datetime_beginning_utc: range(new Date(now.getTime() - 3 * 3600e3), now), fields: 'datetime_beginning_utc,fuel_type,mw' })))
-  const outs = await step('PJM generation outages', async () => api('gen_outages_by_type', { forecast_execution_date_ept: range(new Date(now.getTime() - 3 * 864e5), now).replace(/ \d{2}:\d{2}/g, ''), fields: 'forecast_execution_date_ept,forecast_date,region,planned_outages_mw,maintenance_outages_mw,forced_outages_mw,total_outages_mw' }), [])
+  const outs = !hourly && p.outageTotals.length ? [] : await step('PJM generation outages', async () => api('gen_outages_by_type', { forecast_execution_date_ept: range(new Date(now.getTime() - 3 * 864e5), now).replace(/ \d{2}:\d{2}/g, ''), fields: 'forecast_execution_date_ept,forecast_date,region,planned_outages_mw,maintenance_outages_mw,forced_outages_mw,total_outages_mw' }), [])
   if (outs.length) {
     const newest = outs.map((r) => String(r.forecast_execution_date_ept)).sort().at(-1)
     const rows = outs.filter((r) => String(r.forecast_execution_date_ept) === newest && /PJM RTO/i.test(String(r.region))).sort((a, b) => String(a.forecast_date).localeCompare(String(b.forecast_date)))
