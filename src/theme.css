@@ -70,8 +70,9 @@ h1, h2, h3 { margin: 0; }
 .pane { border-inline-start: 1px solid var(--line); overflow-y: auto; background: var(--surface); }
 
 /* bottom tabs (folded) */
-.tabs { position: fixed; inset-inline: 10px; bottom: calc(var(--safe-b) + 10px); display: grid; grid-template-columns: repeat(6, 1fr); height: 64px; border-radius: 26px; background: color-mix(in srgb, var(--surface) 82%, transparent); backdrop-filter: blur(22px) saturate(1.6); -webkit-backdrop-filter: blur(22px) saturate(1.6); border: 1px solid var(--line); box-shadow: 0 10px 30px rgb(0 0 0 / 0.25); z-index: 20; }
-.tab { display: grid; place-items: center; align-content: center; gap: 2px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.tabs { position: fixed; inset-inline: 10px; bottom: calc(var(--safe-b) + 10px); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 64px; border-radius: 26px; background: color-mix(in srgb, var(--surface) 82%, transparent); backdrop-filter: blur(22px) saturate(1.6); -webkit-backdrop-filter: blur(22px) saturate(1.6); border: 1px solid var(--line); box-shadow: 0 10px 30px rgb(0 0 0 / 0.25); z-index: 20; }
+.tab { display: grid; place-items: center; align-content: center; gap: 2px; color: var(--muted); font-size: 10px; letter-spacing: -0.01em; font-weight: 600; min-width: 0; }
+.tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 1px; }
 .tab.on { color: var(--orange); }
 
 .scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.45); z-index: 30; animation: fade 0.2s; }
@@ -972,3 +973,5 @@ button.lb-row:hover { background: var(--surface2); }
 .follow-row b { font-size: 12px; font-weight: 800; background: var(--orange); color: #050505; padding: 2px 7px; border-radius: 999px; }
 .follow-row small { color: var(--muted); font-size: 13px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .unfollow { font-size: 20px; color: var(--muted); padding: 6px 10px; min-width: 44px; min-height: 44px; }
+
+.search-screen { display: grid; gap: 10px; align-content: start; }
