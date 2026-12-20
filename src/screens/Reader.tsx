@@ -10,6 +10,7 @@ import { sourceById } from '../data/sources'
 import type { Story } from '../data/types'
 import { agoText } from '../lib/time'
 import { useApp } from '../state'
+import { routedUrl, type ReadOnRoute } from '../lib/readOn'
 
 const CTA: Record<string, string> = { video: 'Watch on', podcast: 'Listen on', social: 'Open on' }
 
@@ -63,7 +64,14 @@ function UnlockHere() {
   )
 }
 
-function openOriginal(e: React.MouseEvent, url: string) {
+function openOriginal(e: React.MouseEvent, url: string, route: ReadOnRoute) {
+  // Shortcuts: a shortcuts:// link. Leaving the page for it hands it to iOS, which opens the Shortcuts app
+  // (in the iOS app, Capacitor passes non-web links to the system the same way).
+  if (route === 'shortcut') {
+    e.preventDefault()
+    window.location.href = url
+    return
+  }
   // In the iOS app, open in SFSafariViewController (has Safari Reader + your logins).
   if (Capacitor.isNativePlatform()) {
     e.preventDefault()
@@ -94,6 +102,10 @@ export function Reader({ story, onClose, asSheet }: { story: Story | null; onClo
   const vaultLocked = app.vaultState === 'locked' || app.vaultState === 'wrong'
   // Why there is only an excerpt, in plain words.
   const why = s.agg === 'gnews' ? `This headline comes from Google News, which hides the article's address, so only ${story.outlet ?? 'the publisher'} can show the text.` : s.access !== 'free' ? '' : `${story.outlet ?? s.name} did not give its text to the reader for this story.`
+  // "Read on" for articles goes where Settings says (videos, podcasts and posts open as usual,
+  // and so do sources marked "I subscribe", which open straight in the subscriber's account).
+  const route: ReadOnRoute = s.kind === 'video' || s.kind === 'podcast' || s.kind === 'social' || app.subscribed.has(s.id) ? 'off' : app.readOnRoute
+  const outUrl = routedUrl(story.url, route)
   const players = app.sports.players.filter((p) => story.players?.includes(p.key))
   return (
     <div className={asSheet ? 'reader sheet' : 'reader'} role={asSheet ? 'dialog' : undefined} aria-modal={asSheet || undefined} aria-label={story.title}>
@@ -146,7 +158,7 @@ export function Reader({ story, onClose, asSheet }: { story: Story | null; onClo
             ))}
           </div>
         )}
-        <a className={full ? 'primary ghost' : 'primary'} href={story.url} target="_blank" rel="noreferrer" onClick={(e) => openOriginal(e, story.url)}>
+        <a className={full ? 'primary ghost' : 'primary'} href={outUrl} target={route === 'shortcut' ? undefined : '_blank'} rel="noreferrer" onClick={(e) => openOriginal(e, outUrl, route)}>
           {full ? 'Open original on' : CTA[s.kind] ?? 'Read on'} {story.outlet ?? s.name} <Icon name="out" size={16} />
         </a>
       </div>

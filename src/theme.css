@@ -987,3 +987,7 @@ button.lb-row:hover { background: var(--surface2); }
 .crowd-via { position: absolute; right: 0; bottom: 9px; font-size: 10.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .crowd-i.via-reddit .crowd-via { color: #ff4500; }
 .crowd-i.via-youtube .crowd-via { color: #ff0000; }
+
+/* Settings: choice chips under a switch (Read on through Unwall) */
+.seg { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 4px; }
+.seg + .intro code, .intro code { font-size: 0.92em; background: var(--surface2); padding: 0 4px; border-radius: 4px; }

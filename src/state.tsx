@@ -13,6 +13,7 @@ import { useRegisterState } from './data/register-state'
 import { useStripState } from './data/strip-state'
 import { useCurrentsState } from './data/currents-state'
 import { stripDay } from './data/strip-catalog'
+import { READ_ON_KEY, type ReadOnRoute } from './lib/readOn'
 
 function useAppState(brand: Brand) {
   const cfg = BRANDS[brand]
@@ -22,6 +23,8 @@ function useAppState(brand: Brand) {
   const [subscribed, setSubscribed] = usePersistent<string[]>(`${k}subscribed`, [])
   const [saved, setSaved] = usePersistent<string[]>(`${k}saved`, [])
   const [hidePaywalled, setHidePaywalled] = usePersistent(`${k}hidePaywalled`, false)
+  // One setting for every app on this device: where "Read on …" links go.
+  const [readOnRoute, setReadOnRoute] = usePersistent<ReadOnRoute>(READ_ON_KEY, 'off')
   // Sports apps: players, fighters, golfers or topics the reader follows, each with its own row on Today.
   // (The Register keeps its own list under register.follows.)
   const [teamFollows, setTeamFollows] = usePersistent<string[]>(`${k}followTopics`, [])
@@ -56,6 +59,8 @@ function useAppState(brand: Brand) {
     toggleSaved: toggle(saved, setSaved),
     hidePaywalled,
     setHidePaywalled,
+    readOnRoute,
+    setReadOnRoute,
     potg,
     setPotg,
     searchQ,
