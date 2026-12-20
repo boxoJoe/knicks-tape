@@ -10,11 +10,12 @@ import { useApp } from '../../state'
 import { burstIds, ExtLink, Mod, outletOf, StoryList } from '../register/parts'
 import { searchFor } from '../Search'
 import { useDiagnosis } from './Diagnosis'
-import { fmtClock, fmtDay, fmtGW, MastArt, nowValue, untilLabel, useCurrentsStories, valueAt } from './parts'
+import { fmtClock, fmtDay, fmtGW, MastArt, nowValue, useCurrentsStories, valueAt } from './parts'
 
 export const CUR_DESKS: { id: 'all' | StoryTag; label: string }[] = [
   { id: 'all', label: 'Top' },
   { id: 'breaking', label: 'Breaking' },
+  { id: 'rules', label: 'Rule changes' },
   { id: 'ferc', label: 'FERC' },
   { id: 'rto', label: 'RTOs & ISOs' },
   { id: 'reliability', label: 'Reliability' },
@@ -249,7 +250,7 @@ function Breaking({ stories, open }: { stories: Story[]; open: (s: Story) => voi
 
 interface AgendaItem {
   t: string
-  kind: 'deadline' | 'meeting' | 'ferc'
+  kind: 'meeting' | 'ferc'
   title: string
   sub: string
   url?: string
@@ -261,18 +262,7 @@ function useAgenda(days: number): AgendaItem[] {
     const start = new Date().setHours(0, 0, 0, 0)
     const end = start + days * DAY
     const out: AgendaItem[] = []
-    // the dockets the market follows most: anything filed by an RTO/ISO, and rulemakings
-    for (const f of cur.filings) {
-      if (!f.comment) continue
-      const t = new Date(f.comment).getTime()
-      if (t < Date.now() || t > end) continue
-      if (!f.iso && !/^(RM|AD|EL)/.test(f.docket)) continue
-      out.push({ t: f.comment, kind: 'deadline', title: `${f.docket}: ${f.applicant}`, sub: f.description, url: f.url })
-    }
-    for (const d of cur.ferc) {
-      const t = d.commentsClose ? new Date(`${d.commentsClose}T22:00:00Z`).getTime() : 0
-      if (t > Date.now() && t < end) out.push({ t: `${d.commentsClose}T22:00:00Z`, kind: 'deadline', title: `Comments due: ${d.title}`, sub: d.dockets.join(', '), url: d.url })
-    }
+    // meetings only: docket comment deadlines live on the FERC dockets tab
     for (const m of cur.meetings) {
       const t = new Date(m.start).getTime()
       if (t < start || t > end) continue
@@ -290,7 +280,7 @@ export function Agenda({ go, limit = 5 }: { go: (r: string) => void; limit?: num
     return Array.from({ length: 7 }, (_, n) => {
       const d0 = start + n * DAY
       const list = items.filter((x) => new Date(x.t).getTime() >= d0 && new Date(x.t).getTime() < d0 + DAY)
-      return { d0, list, due: list.filter((x) => x.kind === 'deadline').length, meet: list.filter((x) => x.kind !== 'deadline').length }
+      return { d0, list, due: list.filter((x) => x.kind === 'ferc').length, meet: list.filter((x) => x.kind !== 'ferc').length }
     })
   }, [items])
   const first = Math.max(0, days.findIndex((d) => d.list.length))
@@ -299,8 +289,8 @@ export function Agenda({ go, limit = 5 }: { go: (r: string) => void; limit?: num
   const sel = days[pick ?? first]
   const max = Math.max(1, ...days.map((d) => d.list.length))
   if (!items.length) return null
-  // deadlines lead, then FERC's own meetings, then the rest in time order
-  const ranked = [...sel.list].sort((a, b) => Number(b.kind === 'deadline') - Number(a.kind === 'deadline') || Number(b.kind === 'ferc') - Number(a.kind === 'ferc') || a.t.localeCompare(b.t))
+  // FERC's own meetings lead, then the rest in time order
+  const ranked = [...sel.list].sort((a, b) => Number(b.kind === 'ferc') - Number(a.kind === 'ferc') || a.t.localeCompare(b.t))
   const shown = all ? ranked : ranked.slice(0, limit)
   return (
     <Mod title="This week" className="cur-week-mod" action={<button className="reg-more" onClick={() => go('cur-meetings')}>Full calendar</button>}>
@@ -318,19 +308,18 @@ export function Agenda({ go, limit = 5 }: { go: (r: string) => void; limit?: num
       </div>
       <p className="cur-week-sum">
         <strong>{sel === days[0] ? 'Today' : fmtDay(new Date(sel.d0).toISOString(), { weekday: 'long', month: 'short', day: 'numeric' })}</strong>
-        <span className="due"><i /> {sel.due} due</span>
-        <span className="meet"><i /> {sel.meet} meeting{sel.meet === 1 ? '' : 's'}</span>
+        {sel.due > 0 && <span className="due"><i /> {sel.due} at FERC</span>}
+        <span className="meet"><i /> {sel.meet} stakeholder meeting{sel.meet === 1 ? '' : 's'}</span>
       </p>
       <ul className="cur-agenda compact">
         {shown.map((x, i) => (
           <li key={i} className={x.kind}>
             <span className="cur-when">
-              <b>{x.kind === 'deadline' ? 'Due' : x.allDay ? 'All day' : fmtClock(x.t)}</b>
-              <small>{x.kind === 'deadline' ? untilLabel(x.t) : x.sub}</small>
+              <b>{x.allDay ? 'All day' : fmtClock(x.t)}</b>
+              <small>{x.sub}</small>
             </span>
             <span className="cur-what">
               {x.url ? <ExtLink href={x.url}>{x.title}</ExtLink> : <strong>{x.title}</strong>}
-              {x.kind === 'deadline' && x.sub && <small>{x.sub}</small>}
             </span>
           </li>
         ))}

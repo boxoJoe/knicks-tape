@@ -5,15 +5,14 @@
 // outages, and the operator's own event log. Below: nuclear units below full
 // power, weather straining the grid, and (with a key) the utilities outside the markets.
 import { useMemo, useState } from 'react'
-import { ISOS, isoById, type IsoId, type IsoSnapshot } from '../../data/currents'
+import { ISOS, isoById, trackPoints, type IsoId, type IsoSnapshot } from '../../data/currents'
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { ExtLink, Mod } from '../register/parts'
-import { sharedBy } from '../../data/currents-grid'
+import { capacityMargin, priceColor, sharedBy } from '../../data/currents-grid'
 import { DriverList, MixArea, MixBars, PriceLadder, RenewablesChart, ReserveGauge, StressBadge, useDiagnosis } from './Diagnosis'
 import { fmtClock, fmtDay, fmtGW, fmtMW, fmtPrice, fmtShadow, IsoChips, KeyNote, nowValue, StatusPill, TimeChart, valueAt, type ChartSeries } from './parts'
 
-const PRICE_COLORS = ['#22d3ee', '#f59e0b', '#a78bfa', '#34d399', '#f472b6', '#60a5fa']
 
 /** All seven side by side: price now, load now, how far load is from the forecast. */
 function Compare() {
@@ -25,7 +24,8 @@ function Compare() {
     const t = s?.load?.actual.at(-1)?.t
     const fc = t ? valueAt(s?.load?.dayAhead?.length ? s.load.dayAhead : s?.load?.latest, t) : undefined
     const peak = Math.max(0, ...(s?.load?.latest ?? []).filter((p) => p.t.slice(0, 10) === new Date().toISOString().slice(0, 10)).map((p) => p.v))
-    return { i, s, load, miss: load && fc ? ((load - fc) / fc) * 100 : undefined, peak: peak || undefined, rt: s?.prices[0]?.rt, da: s?.prices[0]?.da }
+    const res = s ? (s.reserves ?? capacityMargin(s)) : undefined
+    return { i, s, load, res, miss: load && fc ? ((load - fc) / fc) * 100 : undefined, peak: peak || undefined, rt: s?.prices[0]?.rt, da: s?.prices[0]?.da }
   })
   return (
     <div className="cur-table-wrap">
@@ -37,12 +37,13 @@ function Compare() {
             <th className="n">Load now</th>
             <th className="n">vs forecast</th>
             <th className="n">Peak forecast</th>
+            <th className="n">Reserves</th>
             <th className="n">RT price</th>
             <th className="n">DA price</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ i, s, load, miss, peak, rt, da }) => (
+          {rows.map(({ i, s, load, res, miss, peak, rt, da }) => (
             <tr key={i.id}>
               <td>
                 <i className="dot" style={{ background: i.color }} /> {i.short}
@@ -53,6 +54,10 @@ function Compare() {
               <td className="n">{fmtGW(load)}</td>
               <td className={`n ${miss !== undefined && Math.abs(miss) > 3 ? 'warn' : ''}`}>{miss !== undefined ? `${miss >= 0 ? '+' : '−'}${Math.abs(miss).toFixed(1)}%` : '—'}</td>
               <td className="n">{fmtGW(peak)}</td>
+              <td className={`n ${res && res.floor && res.mw < res.floor * 1.5 ? 'warn' : ''}`} title={res?.label}>
+                {res && Number.isFinite(res.mw) ? fmtMW(res.mw) : '—'}
+                {res && load ? <small> {((res.mw / load) * 100).toFixed(0)}%</small> : null}
+              </td>
               <td className="n" style={{ color: rt !== undefined && rt > 100 ? '#f97316' : undefined }}>{fmtPrice(rt)}</td>
               <td className="n">{fmtPrice(da)}</td>
             </tr>
@@ -108,35 +113,72 @@ function LoadPanel({ s }: { s: IsoSnapshot }) {
   )
 }
 
+/** One priced place at a time: its real-time and day-ahead price now, and both through the day. */
 function PricePanel({ s }: { s: IsoSnapshot }) {
-  const [market, setMarket] = useState<'both' | 'DA' | 'RT'>('both')
-  const labels = [...new Set(s.series.map((x) => x.label))].slice(0, 5)
-  const color = (l: string) => PRICE_COLORS[labels.indexOf(l) % PRICE_COLORS.length]
-  const series: ChartSeries[] = s.series
-    .filter((x) => labels.includes(x.label) && (market === 'both' || x.market === market))
-    .map((x) => ({ label: `${x.label} ${x.market}`, color: color(x.label), points: x.points, dash: x.market === 'DA', step: x.market === 'DA', width: x.market === 'RT' ? 2 : 1.6 }))
-  const start = new Date(Date.now() - 20 * 3600e3).toISOString()
-  const end = new Date(Date.now() + 12 * 3600e3).toISOString()
+  const rows = s.prices.filter((p) => Number.isFinite(p.rt))
+  const [node, setNode] = useState(rows[0]?.node ?? '')
+  const [all, setAll] = useState(false)
+  const p = rows.find((x) => x.node === node) ?? rows[0]
+  if (!p) return <p className="empty sm">No price data from {isoById(s.id)!.short} yet.</p>
+  const rt5 = s.series.find((x) => x.market === 'RT' && x.label === p.label)?.points ?? []
+  const track = trackPoints(s.rtTable?.find((x) => x.label === p.label))
+  // five-minute points where they are kept, the 15-minute track for every other place
+  const rt = rt5.length > track.length ? rt5 : track
+  const da = (s.daTable?.find((x) => x.label === p.label) ?? s.series.find((x) => x.market === 'DA' && x.label === p.label))?.points ?? []
+  const gap = Number.isFinite(p.da) ? p.rt! - p.da! : undefined
+  const series: ChartSeries[] = [
+    { label: 'Real-time', color: '#22d3ee', points: rt, width: 2.4, fill: true },
+    { label: 'Day-ahead', color: '#f59e0b', points: da, dash: true, step: true, width: 1.8 },
+  ]
+  const start = new Date(Date.now() - 24 * 3600e3).toISOString()
+  const end = new Date(Date.now() + 24 * 3600e3).toISOString()
+  const hubs = rows.filter((x) => !/zone/i.test(x.label))
+  const zones = rows.filter((x) => /zone/i.test(x.label))
+  const opt = (x: (typeof rows)[number]) => (
+    <option key={x.node} value={x.node}>
+      {x.label} · {fmtPrice(x.rt)}
+    </option>
+  )
   return (
     <>
-      {s.prices.length ? (
-        <PriceLadder s={s} />
-      ) : (
-        <p className="empty sm">No price data from {isoById(s.id)!.short} yet.</p>
-      )}
-      {series.length > 0 && (
-        <>
-          <div className="chips sm">
-            {(['both', 'DA', 'RT'] as const).map((m) => (
-              <button key={m} className={market === m ? 'chip on' : 'chip'} onClick={() => setMarket(m)}>
-                {m === 'both' ? 'Day-ahead + real-time' : m === 'DA' ? 'Day-ahead' : 'Real-time'}
-              </button>
-            ))}
+      <label className="cur-pick wide">
+        Location
+        <select value={p.node} onChange={(e) => setNode(e.target.value)} aria-label="Price location">
+          {zones.length > 0 && hubs.length > 0 ? (
+            <>
+              <optgroup label="Hubs">{hubs.map(opt)}</optgroup>
+              <optgroup label="Zones">{zones.map(opt)}</optgroup>
+            </>
+          ) : (
+            rows.map(opt)
+          )}
+        </select>
+      </label>
+      <div className="cur-kpis">
+        <div>
+          <span>Real-time</span>
+          <b style={{ color: priceColor(p.rt) }}>{fmtPrice(p.rt)}</b>
+          <small>{p.at ? `as of ${fmtClock(p.at)}` : '$/MWh'}</small>
+        </div>
+        <div>
+          <span>Day-ahead, this hour</span>
+          <b>{fmtPrice(p.da)}</b>
+          <small>{gap === undefined ? 'not posted for this place' : `real time is ${gap >= 0 ? '+' : '−'}$${Math.abs(gap).toFixed(2)}`}</small>
+        </div>
+        {p.congestion !== undefined && Number.isFinite(p.congestion) && (
+          <div>
+            <span>Congestion part</span>
+            <b>{fmtPrice(p.congestion)}</b>
+            <small>of the real-time price</small>
           </div>
-          <TimeChart series={series} unit="$/MWh" fmt={(v) => `$${Math.round(v)}`} from={start} to={end} label={`${s.id} hub prices`} />
-          <p className="cur-note">Dashed steps: day-ahead hourly prices. Solid: real-time five-minute prices, collected every five minutes.</p>
-        </>
-      )}
+        )}
+      </div>
+      <TimeChart series={series} unit="$/MWh" fmt={(v) => `$${Math.round(v)}`} from={start} to={end} label={`${p.label} prices`} />
+      <p className="cur-note">Solid: real-time, collected every five minutes{rt === track && rt.length ? ' and kept in 15-minute steps' : ''}. Dashed steps: day-ahead hourly prices{da.length ? ', through tomorrow once that market has cleared' : ' (not posted for this place)'}.</p>
+      <button className="reg-more" onClick={() => setAll(!all)} aria-expanded={all}>
+        {all ? 'Hide the comparison' : `Compare all ${rows.length} locations`}
+      </button>
+      {all && <PriceLadder s={s} />}
     </>
   )
 }
@@ -146,7 +188,7 @@ function ConstraintPanel({ s }: { s: IsoSnapshot }) {
   const list = s.constraints.filter((c) => c.market === m).sort((a, b) => Math.abs(b.shadow) - Math.abs(a.shadow))
   const max = Math.max(1, ...list.map((c) => Math.abs(c.shadow)))
   const has = (x: 'RT' | 'DA') => s.constraints.some((c) => c.market === x)
-  if (!s.constraints.length) return <p className="empty sm">{s.id === 'ERCOT' ? 'ERCOT posts its shadow prices only through its registered API.' : s.id === 'ISONE' ? 'ISO-NE posts binding constraints only through its registered web services.' : `No binding constraints from ${isoById(s.id)!.short} right now.`}</p>
+  if (!s.constraints.length) return <p className="empty sm">No binding constraints from {isoById(s.id)!.short} right now.</p>
   return (
     <>
       <div className="chips sm">
@@ -171,7 +213,7 @@ function ConstraintPanel({ s }: { s: IsoSnapshot }) {
           </li>
         ))}
       </ol>
-      <p className="cur-note">Shadow price ($/MWh): what one more megawatt of room on the facility would be worth. {m === 'DA' ? 'Day-ahead: the highest price across the hours it binds.' : 'Real-time: the latest interval.'}</p>
+      <p className="cur-note">{s.constraintSource ? `Read hourly through ${s.constraintSource}. ` : ''}Shadow price ($/MWh): what one more megawatt of room on the facility would be worth. {m === 'DA' ? 'Day-ahead: the highest price across the hours it binds.' : 'Real-time: the latest interval.'}</p>
     </>
   )
 }
@@ -248,6 +290,35 @@ function OutagePanel({ s }: { s: IsoSnapshot }) {
   )
 }
 
+/** Generation by fuel, for the operator being read or any other picked from the drop-down. */
+function MixPanel({ id }: { id: IsoId }) {
+  const { cur } = useApp()
+  const [pick, setPick] = useState<IsoId>(id)
+  const have = ISOS.filter((i) => !!cur.isos[i.id]?.mix?.rows.length)
+  if (have.length < 2) return null
+  const s = cur.isos[pick]?.mix?.rows.length ? cur.isos[pick]! : cur.isos[have[0].id]!
+  return (
+    <Mod
+      title="Generation by fuel"
+      note={`Now against this time yesterday · ${s.mix!.source}`}
+      action={
+        <label className="cur-pick">
+          <select value={s.id} onChange={(e) => setPick(e.target.value as IsoId)} aria-label="Operator for generation by fuel">
+            {have.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.short}
+              </option>
+            ))}
+          </select>
+        </label>
+      }
+    >
+      <MixBars s={s} />
+      <MixArea s={s} height={170} />
+    </Mod>
+  )
+}
+
 function IsoPanel({ id }: { id: IsoId }) {
   const { cur } = useApp()
   const diag = useDiagnosis()
@@ -265,14 +336,9 @@ function IsoPanel({ id }: { id: IsoId }) {
       {s.status?.note && <p className="cur-status-note">{s.status.note}</p>}
       {needsKey && <KeyNote name="GRIDSTATUS_API_KEY" what="PJM’s live zone and hub prices come through Grid Status, which takes a free account (gridstatus.io). Until then PJM’s load, forecast and fuel mix come hourly from EIA and its price is NYISO’s price at the PJM border." />}
       <Mod title="What is stressing it" note="The same questions for every grid" action={<StressBadge score={diag[id].score} />}>
-        <DriverList drivers={diag[id].drivers} />
+        <DriverList drivers={diag[id].drivers} s={cur.isos[id]} />
       </Mod>
-      {!!s.mix?.rows.length && sharedBy(cur, (x) => !!x.mix?.rows.length) && (
-        <Mod title="Generation by fuel" note={`Now against this time yesterday · ${s.mix.source}`}>
-          <MixBars s={s} />
-          <MixArea s={s} height={170} />
-        </Mod>
-      )}
+      <MixPanel id={id} key={`mix-${id}`} />
       {!!(s.windForecast?.length || s.solarForecast?.length) && sharedBy(cur, (x) => !!(x.windForecast?.length || x.solarForecast?.length)) && (
         <Mod title="Wind and solar against forecast" note="The operator’s own forecast, dashed">
           <RenewablesChart s={s} />
@@ -287,7 +353,7 @@ function IsoPanel({ id }: { id: IsoId }) {
         <LoadPanel s={s} />
       </Mod>
       <Mod title="Prices">
-        <PricePanel s={s} />
+        <PricePanel s={s} key={id} />
       </Mod>
       <Mod title="Transmission constraints">
         <ConstraintPanel s={s} />
@@ -334,22 +400,72 @@ function WeatherList({ alerts }: { alerts: { id: string; event: string; area: st
   )
 }
 
-function OutsideMarkets() {
+/** The utilities with no organized market: hourly demand against their own day-ahead forecast, side by side, then one in full. */
+function OutsideMarkets({ go }: { go: (r: string) => void }) {
   const { cur } = useApp()
-  const [ba, setBa] = useState('SOCO')
-  if (cur.notes.includes('EIA_API_KEY') && !cur.eia.length) return <KeyNote name="EIA_API_KEY" what="Hourly demand and day-ahead forecasts for Southern Company, TVA, Duke, FPL, Bonneville, PacifiCorp and other utilities outside the RTO markets come from EIA’s grid monitor, which takes a free key." />
-  const s = cur.eia.find((x) => x.ba === ba) ?? cur.eia[0]
-  if (!s) return null
+  const [ba, setBa] = useState('')
+  const list = cur.eia.filter((x) => x.ba !== 'PJM' && x.demand.length)
+  if (!list.length) return <p className="empty sm">Waiting for EIA’s hourly grid monitor.</p>
+  const rows = list
+    .map((x) => {
+      const last = x.demand.at(-1)!
+      const fc = valueAt(x.forecast, last.t)
+      const today = x.forecast.filter((p) => new Date(p.t).toDateString() === new Date().toDateString())
+      const peak = today.length ? today.reduce((a, b) => (b.v > a.v ? b : a)) : undefined
+      return { x, last, miss: fc ? ((last.v - fc) / fc) * 100 : undefined, peak }
+    })
+    .sort((a, b) => b.last.v - a.last.v)
+  const max = Math.max(...rows.map((r) => r.last.v), 1)
+  const sel = rows.find((r) => r.x.ba === ba) ?? rows[0]
+  const start = new Date(Date.now() - 30 * 3600e3).toISOString()
+  const end = new Date(Date.now() + 24 * 3600e3).toISOString()
   return (
     <>
-      <div className="chips sm">
-        {cur.eia.filter((x) => x.ba !== 'PJM').map((x) => (
-          <button key={x.ba} className={s.ba === x.ba ? 'chip on' : 'chip'} onClick={() => setBa(x.ba)}>
-            {x.name}
-          </button>
+      <p className="cur-sub">
+        Southeast and Western utilities run their own systems and trade bilaterally, so there are no market prices here. What can be compared is demand against each utility’s own forecast, hourly, from EIA’s grid monitor.
+      </p>
+      <ul className="cur-out">
+        {rows.map((r) => (
+          <li key={r.x.ba}>
+            <button className={r === sel ? 'on' : undefined} onClick={() => setBa(r.x.ba)} aria-pressed={r === sel}>
+              <span>{r.x.name}</span>
+              <span className="cur-c-bar">
+                <i style={{ width: `${(r.last.v / max) * 100}%` }} />
+              </span>
+              <b>{fmtGW(r.last.v)}</b>
+              <small className={r.miss !== undefined && Math.abs(r.miss) > 4 ? 'warn' : undefined}>{r.miss !== undefined ? `${r.miss >= 0 ? '+' : '−'}${Math.abs(r.miss).toFixed(1)}%` : '—'}</small>
+            </button>
+          </li>
         ))}
+      </ul>
+      <p className="cur-note">Demand in the latest hour reported, and how far it is from that utility’s day-ahead forecast.</p>
+      <label className="cur-pick wide">
+        Utility
+        <select value={sel.x.ba} onChange={(e) => setBa(e.target.value)} aria-label="Utility">
+          {rows.map((r) => (
+            <option key={r.x.ba} value={r.x.ba}>
+              {r.x.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="cur-kpis">
+        <div>
+          <span>Demand</span>
+          <b>{fmtMW(sel.last.v)}</b>
+          <small>hour ending {fmtClock(sel.last.t)}</small>
+        </div>
+        <div>
+          <span>Today’s forecast peak</span>
+          <b>{fmtMW(sel.peak?.v)}</b>
+          <small>{sel.peak ? `around ${fmtClock(sel.peak.t)}` : ''}</small>
+        </div>
       </div>
-      <TimeChart series={[{ label: 'Demand', color: '#22d3ee', points: s.demand, fill: true }, { label: 'Day-ahead forecast', color: '#f59e0b', points: s.forecast, dash: true, step: true }]} unit="MW, hourly (EIA)" fmt={(v) => fmtGW(v).replace(' GW', '')} label={`${s.name} demand`} />
+      <TimeChart series={[{ label: 'Demand', color: '#22d3ee', points: sel.x.demand, fill: true, width: 2.4 }, { label: 'Day-ahead forecast', color: '#f59e0b', points: sel.x.forecast, dash: true, step: true }]} unit="GW, hourly (EIA)" fmt={(v) => fmtGW(v).replace(' GW', '')} from={start} to={end} label={`${sel.x.name} demand`} />
+      <div className="cur-row">
+        <button className="reg-more" onClick={() => go('cur-planning')}>Planning regions and Order 1920 timelines</button>
+        <button className="reg-more" onClick={() => go('cur-map')}>See them on the map</button>
+      </div>
     </>
   )
 }
@@ -360,13 +476,32 @@ export function Grid({ go }: { go: (r: string) => void }) {
   const pick = (ISOS.some((i) => i.id === app.isoPick) ? app.isoPick : 'PJM') as IsoId
   const reactorsDown = useMemo(() => cur.reactors.filter((r) => r.power < 100).sort((a, b) => a.power - b.power), [cur.reactors])
   const offline = reactorsDown.filter((r) => r.power === 0).length
+  const [area, setArea] = useState<'markets' | 'outside'>('markets')
   return (
     <div className="screen cur-grid">
       <Mod title="The grid now" note={cur.updatedAt ? `Updated ${ago(cur.updatedAt)} ago · rebuilt every 5 minutes` : undefined} action={<button className="reg-more" onClick={() => go('cur-map')}>Open the live map</button>}>
         <Compare />
       </Mod>
-      <IsoChips value={pick} onChange={app.setIsoPick} />
-      <IsoPanel id={pick} />
+      <div className="cur-areas" role="tablist" aria-label="Part of the grid">
+        <button role="tab" aria-selected={area === 'markets'} className={area === 'markets' ? 'on' : undefined} onClick={() => setArea('markets')}>
+          <strong>Markets</strong>
+          <small>The seven RTOs and ISOs</small>
+        </button>
+        <button role="tab" aria-selected={area === 'outside'} className={area === 'outside' ? 'on' : undefined} onClick={() => setArea('outside')}>
+          <strong>Outside the markets</strong>
+          <small>Southeast and Western utilities</small>
+        </button>
+      </div>
+      {area === 'outside' ? (
+        <Mod title="Outside the markets" note="Demand and day-ahead forecast, hourly, from EIA">
+          <OutsideMarkets go={go} />
+        </Mod>
+      ) : (
+        <>
+          <IsoChips value={pick} onChange={app.setIsoPick} />
+          <IsoPanel id={pick} />
+        </>
+      )}
       <Mod title="Nuclear fleet" note={cur.reactorDate ? `NRC daily status, ${fmtDay(cur.reactorDate + 'T12:00:00Z')}` : 'NRC daily status'}>
         {cur.reactors.length ? (
           <>
@@ -393,9 +528,6 @@ export function Grid({ go }: { go: (r: string) => void }) {
       </Mod>
       <Mod title="Weather straining the grid" note="Heat, cold, winter storms, wind and fire warnings by operator">
         {cur.alerts.length ? <WeatherList alerts={cur.alerts} /> : <p className="empty sm">No grid-relevant weather warnings right now.</p>}
-      </Mod>
-      <Mod title="Outside the markets" note="Southeast and Western utilities: demand and day-ahead forecast">
-        <OutsideMarkets />
       </Mod>
     </div>
   )

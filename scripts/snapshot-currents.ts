@@ -20,9 +20,9 @@ import {
   CAISO_HUBS, EIA_BAS, EMPTY_CURRENTS, frQuery, frResults, ISOS, localDay, parseCaisoDemand, parseCaisoLmp, parseCaisoNomogram, htmlRows, parseCaisoMeetings, parseCalendarLinks, eia930Rows, parseNyisoPjmBorder, parseCombinedNotice, parseEia, parseErcotCondition, parseErcotDam,
   parseErcotOutages, parseErcotRtPrices, parseErcotSupplyDemand, parseGridWeather, parseIcs, parseIsoneCalendar, parseIsoneCondition, parseIsoneDaLmp, parseIsoneLoad, parseIsoneRtPrices, parseMisoConstraints, parseMisoDaLmp, parseMisoLoad,
   parseMisoRtPrices, parseNyisoConstraints, parseNyisoDaPrices, parseNyisoEvents, parseNyisoForecast, parseNyisoGenOutages, parseNyisoLoad, parseNyisoOutages, parseNyisoRtPrices, parseReactors, parseSppConstraints, parseSppMtlf, parseSppRtPrices,
-  parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries,
+  frParagraphs, keepTracks, parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries,
 } from '../src/data/currents.ts'
-import { capacityMargin, keepMix, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
+import { capacityMargin, keepMix, parseGsCatalog, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
 
 const OUT = new URL('../src/data/currents.json', import.meta.url).pathname
 const CACHE = new URL('../.cache/', import.meta.url).pathname
@@ -300,25 +300,34 @@ async function isone(): Promise<IsoSnapshot> {
  * day-ahead prices, load and fuel mix. The free plan allows 500,000 rows a month, so each run asks only
  * for the newest ten minutes and day-ahead is read only when the table on file runs short.
  */
-async function pjmGridStatus(p: IsoSnapshot, key: string): Promise<IsoSnapshot> {
-  const s: IsoSnapshot = { ...p, missing: [] }
-  // Grid Status limits calls per second and per minute. Calls are spaced from the end of the one before,
-  // and a "too many requests" answer is waited out (as long as the answer says, at most 20 s) and tried twice more.
-  let last = 0
-  let limited = false
-  const gs = async (path: string): Promise<string> => {
+// Grid Status limits calls per second and per minute. Calls are spaced from the end of the one before,
+// and a "too many requests" answer is waited out (as long as the answer says, at most 20 s) and tried twice more.
+const GS_KEY = process.env.GRIDSTATUS_API_KEY?.trim() ?? ''
+let gsLast = 0
+let gsLimited = false
+let gsTurn: Promise<unknown> = Promise.resolve()
+const gs = (path: string): Promise<string> => {
+  const run = async () => {
     for (let tries = 0; ; tries++) {
-      await sleep(Math.max(0, 2500 - (Date.now() - last)))
-      const r = await fetch(`https://api.gridstatus.io/v1/${path}`, { headers: { 'User-Agent': UA, Accept: 'application/json', 'x-api-key': key }, signal: AbortSignal.timeout(25000) })
+      await sleep(Math.max(0, 2500 - (Date.now() - gsLast)))
+      const r = await fetch(`https://api.gridstatus.io/v1/${path}`, { headers: { 'User-Agent': UA, Accept: 'application/json', 'x-api-key': GS_KEY }, signal: AbortSignal.timeout(25000) })
       const body = await r.text()
-      last = Date.now()
+      gsLast = Date.now()
       if (r.ok) return body
-      if (r.status === 429) limited = true
+      if (r.status === 429) gsLimited = true
       if (r.status !== 429 || tries >= 2) throw new Error(`HTTP ${r.status} ${body.replace(/\s+/g, ' ').slice(0, 160)}`)
       const wait = Number(r.headers.get('retry-after'))
       await sleep(Math.min(20, wait > 0 ? wait : 6 * (tries + 1)) * 1000)
     }
   }
+  // one call at a time, whoever asks
+  const mine = gsTurn.then(run, run)
+  gsTurn = mine.catch(() => {})
+  return mine
+}
+
+async function pjmGridStatus(p: IsoSnapshot): Promise<IsoSnapshot> {
+  const s: IsoSnapshot = { ...p, missing: [] }
   const q = (dataset: string, from: Date, to: Date, extra: Record<string, string> = {}) => gs(`datasets/${dataset}/query?${new URLSearchParams({ start_time: iso(from), end_time: iso(to), return_format: 'json', limit: '2000', ...extra })}`)
   const places = { filter_column: 'location_type', filter_value: 'HUB,ZONE', filter_operator: 'in', columns: 'interval_start_utc,location,location_type,lmp,congestion' }
   const label = (n: string, zone: boolean) => PJM_HUBS[n] ?? (zone ? `${n} zone` : n)
@@ -364,16 +373,6 @@ async function pjmGridStatus(p: IsoSnapshot, key: string): Promise<IsoSnapshot> 
   const mixFrom = new Date(Math.max(now.getTime() - 6 * 3600e3, mixLast ? new Date(mixLast).getTime() + 60e3 : 0))
   const mixNew = await step('PJM fuel mix (Grid Status)', async () => parseGsFuelMix(await q('pjm_fuel_mix', mixFrom, now)), [] as MixRow[], !!mixLast && now.getTime() - new Date(mixLast).getTime() < 3 * 3600e3)
   if (mixNew.length) s.mix = keepMix(p.mix, mixNew, 'Grid Status', now.getTime())
-  // Once an hour, or whenever a call was turned away, log the plan's allowance and its rate limits.
-  if (now.getUTCMinutes() < 6 || limited) {
-    try {
-      const u = JSON.parse(await gs('api_usage')) as { plan_name?: string; limits?: Record<string, number>; current_period_usage?: Record<string, number> }
-      const l = u.limits ?? {}
-      report.push(`note Grid Status usage (${u.plan_name ?? 'plan'}): ${u.current_period_usage?.total_api_rows_returned ?? '?'} of ${l.api_rows_returned_limit ?? '?'} rows, ${u.current_period_usage?.total_requests ?? '?'} of ${l.api_requests_limit ?? '?'} requests this period; rate limits ${l.per_second_api_rate_limit ?? '?'}/s, ${l.per_minute_api_rate_limit ?? '?'}/min, ${l.per_hour_api_rate_limit ?? '?'}/h, ${l.api_rows_per_response_limit ?? '?'} rows a response`)
-    } catch (e) {
-      report.push(`note Grid Status usage: ${(e as Error).message.slice(0, 200)}`)
-    }
-  }
   if (rt.length || load.length) s.updatedAt = iso(now)
   return s
 }
@@ -381,7 +380,7 @@ async function pjmGridStatus(p: IsoSnapshot, key: string): Promise<IsoSnapshot> 
 async function pjm(): Promise<IsoSnapshot> {
   const p = before('PJM')
   const key = process.env.PJM_API_KEY?.trim()
-  if (process.env.GRIDSTATUS_API_KEY?.trim()) return pjmGridStatus(p, process.env.GRIDSTATUS_API_KEY.trim())
+  if (process.env.GRIDSTATUS_API_KEY?.trim()) return pjmGridStatus(p)
   if (!key) {
     report.push('note PJM: no GRIDSTATUS_API_KEY, so load, forecast and fuel mix come from EIA and the price from NYISO\'s PJM border')
     return { ...p, missing: ['GRIDSTATUS_API_KEY'] }
@@ -541,6 +540,54 @@ if (isos.PJM && pjmKeyless && nyisoRtCsv) {
     if (ti[id]?.length) s.interchange = ti[id]
   }
 }
+
+// ---------- every priced place keeps a day of real-time history, so any one of them can be charted ----------
+for (const id of Object.keys(isos) as IsoId[]) {
+  const s = isos[id]!
+  s.rtTable = keepTracks(prev.isos[id]?.rtTable, s.prices, s.series, now.getTime())
+}
+
+// ---------- Grid Status: binding constraints for the operators whose own feed gives none ----------
+if (GS_KEY) {
+  type Cat = { at: string; sets: GsDataset[] }
+  let cat = cache<Cat>('currents-gs-catalog.json', { at: '', sets: [] })
+  if (!cat.sets.length || cat.at < iso(new Date(now.getTime() - 7 * 86400e3))) {
+    const sets = await step('Grid Status catalog', async () => parseGsCatalog(await gs('datasets')), [] as GsDataset[])
+    if (sets.length) {
+      cat = { at: iso(now), sets }
+      keep('currents-gs-catalog.json', cat)
+      // what the catalog offers for the pieces not yet read from it, for the build log
+      for (const d of sets.filter((x) => /^(pjm|ercot|miso|spp|caiso|nyiso|isone)_/.test(x.id) && /constraint|shadow|outage|load|reserve|_as_|ancillary|interface|transfer/.test(x.id)))
+        report.push(`note Grid Status has ${d.id} [${d.freq ?? '?'}]: ${d.cols.join(',').slice(0, 260)}`)
+    }
+  }
+  const seen = cache<Record<string, string>>('currents-gs-constraints.json', {})
+  // MISO, SPP, CAISO and NYISO post their binding constraints openly; these three do not
+  for (const id of ['PJM', 'ERCOT', 'ISONE'] as IsoId[]) {
+    const s = isos[id]
+    const pickSet = pickGsConstraints(cat.sets, id)
+    if (!s || !pickSet) continue
+    // read once an hour: a binding limit rarely comes and goes faster, and every row counts against the plan
+    if (seen[id] && seen[id] > iso(new Date(now.getTime() - 55 * 60e3)) && s.constraintSource) continue
+    const rows = await step(`${id} binding constraints (Grid Status ${pickSet.id})`, async () => parseGsConstraints(await gs(`datasets/${pickSet.id}/query?${new URLSearchParams({ time: 'latest', return_format: 'json', limit: '30' })}`), pickSet.market), null as Constraint[] | null, true)
+    if (rows) {
+      s.constraints = rows
+      s.constraintSource = 'Grid Status'
+      seen[id] = iso(now)
+    }
+  }
+  keep('currents-gs-constraints.json', seen)
+// Once an hour, or whenever a call was turned away, log the plan's allowance and its rate limits.
+if (now.getUTCMinutes() < 6 || gsLimited) {
+  try {
+    const u = JSON.parse(await gs('api_usage')) as { plan_name?: string; limits?: Record<string, number>; current_period_usage?: Record<string, number> }
+    const l = u.limits ?? {}
+    report.push(`note Grid Status usage (${u.plan_name ?? 'plan'}): ${u.current_period_usage?.total_api_rows_returned ?? '?'} of ${l.api_rows_returned_limit ?? '?'} rows, ${u.current_period_usage?.total_requests ?? '?'} of ${l.api_requests_limit ?? '?'} requests this period; rate limits ${l.per_second_api_rate_limit ?? '?'}/s, ${l.per_minute_api_rate_limit ?? '?'}/min, ${l.per_hour_api_rate_limit ?? '?'}/h, ${l.api_rows_per_response_limit ?? '?'} rows a response`)
+  } catch (e) {
+    report.push(`note Grid Status usage: ${(e as Error).message.slice(0, 200)}`)
+  }
+}
+}
 for (const s of Object.values(isos)) {
   const cm = s ? capacityMargin(s) : undefined
   if (s && cm && (!s.reserves || s.reserves.label === cm.label)) s.reserves = cm
@@ -575,10 +622,12 @@ const filings = await step(
   },
   prev.filings,
 )
+const frRaw = new Map<string, string>()
 const fercDocs = await step(
   'FERC rules, orders and notices',
   async () => {
     const [rules, props, notices] = await Promise.all([frQuery('', 15, 'RULE'), frQuery('', 15, 'PRORULE'), frQuery('', 60, 'NOTICE')].map(async (u) => frResults(await get(u))))
+    for (const d of [...rules, ...props, ...notices]) if (d.raw_text_url) frRaw.set(d.document_number, d.raw_text_url)
     const docs: FercDoc[] = [...rules, ...props, ...notices]
       .filter((d) => !/combined notice of filings/i.test(d.title))
       .map((d) => ({ id: d.document_number, title: d.title, type: d.type, published: d.publication_date, url: d.html_url, dockets: (d.docket_ids ?? []).filter((x) => /^[A-Z]{2}\d{2}-\d+/.test(x)), abstract: d.abstract ?? undefined, commentsClose: d.comments_close_on ?? undefined, effective: d.effective_on ?? undefined }))
@@ -586,6 +635,26 @@ const fercDocs = await step(
   },
   prev.ferc,
 )
+// The rules, proposed rules and notices with comment dates, in full: public-domain text, read once and kept.
+const FR_TEXT = new URL('../src/data/currents-ferc-text.json', import.meta.url).pathname
+{
+  const texts = cache<Record<string, string[]>>('currents-frtext.json', existsSync(FR_TEXT) ? (JSON.parse(readFileSync(FR_TEXT, 'utf8')) as Record<string, string[]>) : {})
+  const want = fercDocs.filter((d) => /rule/i.test(d.type) || d.commentsClose).slice(0, 40)
+  const need = want.filter((d) => !texts[d.id] && frRaw.has(d.id)).slice(0, 8)
+  let got = 0
+  for (const d of need) {
+    const body = await get(frRaw.get(d.id)!).then((t) => frParagraphs(t)).catch(() => [] as string[])
+    if (body.length > 2) {
+      texts[d.id] = body
+      got++
+    }
+  }
+  const kept = Object.fromEntries(want.filter((d) => texts[d.id]).map((d) => [d.id, texts[d.id]]))
+  for (const d of fercDocs) d.text = !!kept[d.id] || undefined
+  keep('currents-frtext.json', kept)
+  writeFileSync(FR_TEXT, JSON.stringify(kept))
+  report.push(`${need.length && !got ? 'FAIL' : 'ok  '} ${'FERC documents in full'.padEnd(30)} ${Object.keys(kept).length} on file, ${got} of ${need.length} read this run`)
+}
 const openMeeting = await step(
   'FERC open meeting agenda',
   async () => {

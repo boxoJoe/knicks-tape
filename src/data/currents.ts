@@ -70,6 +70,39 @@ export interface PriceSeries {
   market: 'DA' | 'RT'
   points: Point[]
 }
+/** A day of real-time prices for one place in 15-minute slots: small enough to keep for every hub and zone. */
+export interface PriceTrack {
+  label: string
+  /** Time of the first slot. */
+  start: string
+  v: (number | null)[]
+}
+export const TRACK_STEP = 900e3
+export const TRACK_SLOTS = 104
+export const trackPoints = (t?: PriceTrack): Point[] => {
+  if (!t) return []
+  const t0 = new Date(t.start).getTime()
+  const out: Point[] = []
+  t.v.forEach((v, i) => v !== null && out.push({ t: new Date(t0 + i * TRACK_STEP).toISOString(), v }))
+  return out
+}
+/** Carry every priced place's track forward one run. `seed` gives history for a place seen for the first time. */
+export function keepTracks(prev: PriceTrack[] | undefined, rows: PriceRow[], seed: PriceSeries[], now: number): PriceTrack[] {
+  const slot = (ms: number) => Math.floor(ms / TRACK_STEP) * TRACK_STEP
+  const start = slot(now) - (TRACK_SLOTS - 1) * TRACK_STEP
+  return rows
+    .filter((r) => Number.isFinite(r.rt))
+    .map((r) => {
+      const old = prev?.find((x) => x.label === r.label)
+      const pts = old ? trackPoints(old) : (seed.find((x) => x.market === 'RT' && x.label === r.label)?.points ?? [])
+      const v: (number | null)[] = Array(TRACK_SLOTS).fill(null)
+      for (const p of [...pts, { t: r.at ?? new Date(now).toISOString(), v: r.rt! }]) {
+        const i = (slot(new Date(p.t).getTime()) - start) / TRACK_STEP
+        if (i >= 0 && i < TRACK_SLOTS) v[i] = Math.round(p.v * 100) / 100
+      }
+      return { label: r.label, start: new Date(start).toISOString(), v }
+    })
+}
 export interface Constraint {
   name: string
   contingency?: string
@@ -142,6 +175,10 @@ export interface IsoSnapshot {
   /** Pieces that need an optional key, or that failed this run. */
   /** Day-ahead prices for every priced point, for the price table; `series` holds only what is charted. */
   daTable?: PriceSeries[]
+  /** Real-time history for every priced point, in 15-minute slots. */
+  rtTable?: PriceTrack[]
+  /** Where the binding constraints came from, when not the operator's own feed. */
+  constraintSource?: string
   missing?: string[]
 }
 
@@ -167,6 +204,8 @@ export interface FercDoc {
   abstract?: string
   commentsClose?: string
   effective?: string
+  /** The document's full text is on file (currents-ferc.json), so it can be read inside the app. */
+  text?: boolean
 }
 export interface AgendaItem {
   item: string
@@ -843,6 +882,32 @@ export interface FrDoc {
   comments_close_on?: string | null
   effective_on?: string | null
   document_number: string
+}
+/**
+ * A Federal Register document's plain text as paragraphs. The raw text comes wrapped at 72 columns inside
+ * a <pre>; lines are rejoined, page markers and the print header dropped. Federal Register text is a work
+ * of the U.S. government and in the public domain, so it may be shown in full.
+ */
+export function frParagraphs(raw: string, maxChars = 120000): string[] {
+  const text = raw
+    .replace(/<title>[\s\S]*?<\/title>/gi, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ')
+    .replace(/\r/g, '')
+    .replace(/\[\[Page \d+\]\]/g, '')
+  const out: string[] = []
+  let size = 0
+  for (const block of text.split(/\n\s*\n/)) {
+    const p = block.split('\n').map((l) => l.trim()).filter((l) => l && !/^[=\-_]{5,}$/.test(l)).join(' ').replace(/(\w)- (\w)/g, '$1-$2').replace(/\s+/g, ' ').trim()
+    if (!p || /^\[Federal Register Volume|^\[(Notices|Rules and Regulations|Proposed Rules)\]$|^\[Pages? [\d-]+\]$|^From the Federal Register Online|^\[FR Doc No:|^=+$|^-+$/.test(p)) continue
+    if (size + p.length > maxChars) {
+      out.push('The document continues at the Federal Register (link above).')
+      break
+    }
+    out.push(p)
+    size += p.length
+  }
+  return out
 }
 export const frResults = (json: string) => (JSON.parse(json).results ?? []) as FrDoc[]
 const RTO_APPLICANT: [RegExp, IsoId][] = [

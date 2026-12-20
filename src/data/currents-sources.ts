@@ -11,6 +11,9 @@ const C = 'currents' as const
 const gnews = (q: string) => `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`
 const bing = (q: string) => `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&qft=sortbydate%3d%221%22&format=rss`
 
+/** Mixed-practice blogs keep only their electricity and FERC posts. */
+const RULES = 'FERC|electric|power market|wholesale|transmission|interconnect|capacity market|\\bPJM\\b|\\bMISO\\b|ERCOT|CAISO|NYISO|ISO-NE|\\bSPP\\b|\\bRTO\\b|grid|utilit|large load|data center|resource adequacy|NERC'
+
 export const CURRENTS_SOURCES: Source[] = [
   // Trade press: FERC, markets and the grid
   { id: 'c-utilitydive', name: 'Utility Dive', short: 'UD', kind: 'news', access: 'free', url: 'https://www.utilitydive.com', feed: { type: 'rss', url: 'https://www.utilitydive.com/feeds/news/' }, topic: C, color: '#0b6ea8' },
@@ -24,6 +27,21 @@ export const CURRENTS_SOURCES: Source[] = [
   { id: 'c-ess', name: 'Energy-Storage.news', short: 'ESN', kind: 'news', access: 'free', url: 'https://www.energy-storage.news', feed: { type: 'rss', url: 'https://www.energy-storage.news/feed/' }, topic: C, color: '#00a19a' },
   { id: 'c-pvusa', name: 'pv magazine USA', short: 'PV', kind: 'news', access: 'free', url: 'https://pv-magazine-usa.com', feed: { type: 'rss', url: 'https://pv-magazine-usa.com/feed/' }, topic: C, color: '#e30613' },
   { id: 'c-spglobal', name: 'S&P Global Commodity Insights', short: 'S&P', kind: 'news', access: 'paid', agg: 'bing', url: 'https://www.spglobal.com/commodityinsights/en/market-insights/latest-news/electric-power', feed: { type: 'rss', url: bing('site:spglobal.com electric power') }, topic: C, desk: ['markets'], color: '#d6002a' },
+
+  // Rule changes, read closely: the firms that practice before FERC, and the academics who study the markets
+  { id: 'c-troutman', name: 'Troutman Pepper Locke: Energy Report', short: 'TPL', kind: 'blog', access: 'free', url: 'https://www.troutmanenergyreport.com', feed: { type: 'rss', url: 'https://www.troutmanenergyreport.com/feed/' }, topic: C, desk: ['rules', 'ferc'], color: '#7a1f3d' },
+  { id: 'c-covington', name: 'Covington: Inside Energy & Environment', short: 'COV', kind: 'blog', access: 'free', url: 'https://www.insideenergyandenvironment.com', feed: { type: 'rss', url: 'https://www.insideenergyandenvironment.com/feed/', match: RULES }, topic: C, desk: ['rules'], color: '#003a70' },
+  { id: 'c-latham', name: 'Latham: Environment, Land & Resources', short: 'LW', kind: 'blog', access: 'free', url: 'https://www.globalelr.com', feed: { type: 'rss', url: 'https://www.globalelr.com/feed/', match: RULES }, topic: C, desk: ['rules'], color: '#b3001b' },
+  { id: 'c-powerpipes', name: 'Morgan Lewis: Power & Pipes', short: 'P&P', kind: 'blog', access: 'free', agg: 'bing', url: 'https://www.morganlewis.com/blogs/powerandpipes', feed: { type: 'rss', url: bing('site:morganlewis.com/blogs/powerandpipes') }, topic: C, desk: ['rules', 'ferc'], color: '#00263e' },
+  { id: 'c-akin', name: 'Akin: Speaking Energy', short: 'AKN', kind: 'blog', access: 'free', agg: 'bing', url: 'https://www.akingump.com/en/insights/blogs/speaking-energy', feed: { type: 'rss', url: bing('site:akingump.com "Speaking Energy" FERC') }, topic: C, desk: ['rules', 'ferc'], color: '#5c2d91' },
+  { id: 'c-jdsupra', name: 'JD Supra: FERC client alerts', short: 'JDS', kind: 'blog', access: 'free', agg: 'bing', url: 'https://www.jdsupra.com/topics/ferc/', feed: { type: 'rss', url: bing('site:jdsupra.com FERC (electric OR transmission OR "capacity market" OR tariff OR PJM OR MISO)') }, topic: C, desk: ['rules'], color: '#0d6e6e' },
+  { id: 'c-eelp', name: 'Harvard Electricity Law Initiative', short: 'HLS', kind: 'blog', access: 'free', url: 'https://eelp.law.harvard.edu', feed: { type: 'rss', url: 'https://eelp.law.harvard.edu/feed/', match: RULES }, topic: C, desk: ['rules'], color: '#a51c30', fullText: true },
+  { id: 'c-haas', name: 'Energy Institute at Haas', short: 'EI', kind: 'blog', access: 'free', url: 'https://energyathaas.wordpress.com', feed: { type: 'rss', url: 'https://energyathaas.wordpress.com/feed/' }, topic: C, color: '#003262' },
+  { id: 'c-sferc', name: 'Sustainable FERC Project', short: 'SFP', kind: 'blog', access: 'free', url: 'https://sustainableferc.org', feed: { type: 'rss', url: 'https://sustainableferc.org/feed/' }, topic: C, desk: ['rules', 'ferc'], color: '#2e7d32' },
+  { id: 'c-ferc-news', name: 'FERC news releases', short: 'FERC', kind: 'gov', access: 'free', agg: 'bing', url: 'https://www.ferc.gov/news-events/news', feed: { type: 'rss', url: bing('site:ferc.gov/news-events/news') }, topic: C, desk: ['rules', 'ferc'], color: '#1f3a5f' },
+  { id: 'c-monitors', name: 'Market monitors', short: 'IMM', kind: 'gov', access: 'free', agg: 'bing', url: 'https://www.monitoringanalytics.com', feed: { type: 'rss', url: bing('"market monitor" (PJM OR MISO OR ERCOT OR "ISO New England" OR NYISO OR SPP OR CAISO) report') }, topic: C, desk: ['markets'], color: '#455a64' },
+  // The Federal Register's own text of FERC rules and notices (FERC dockets tab opens these in full)
+  { id: 'c-fedreg', name: 'Federal Register', short: 'FR', kind: 'gov', access: 'free', url: 'https://www.federalregister.gov/agencies/federal-energy-regulatory-commission', topic: C, desk: ['rules', 'ferc'], color: '#1f3a5f' },
 
   // Wires and business press, on power only
   { id: 'c-reuters', name: 'Reuters', short: 'R', kind: 'news', access: 'metered', agg: 'bing', url: 'https://www.reuters.com/business/energy/', feed: { type: 'rss', url: bing('site:reuters.com power grid OR electricity OR FERC OR utilities') }, topic: C, color: '#fa6400' },
