@@ -293,7 +293,7 @@ function IsoPanel({ id }: { id: IsoId }) {
         <small>{s.updatedAt ? `Updated ${ago(s.updatedAt)} ago` : 'Waiting for the first update'} · <ExtLink href={info.site}>{info.site.replace('https://www.', '')}</ExtLink></small>
       </header>
       {s.status?.note && <p className="cur-status-note">{s.status.note}</p>}
-      {needsKey && <KeyNote name="PJM_API_KEY" what="PJM publishes its live data through Data Miner 2, which takes a free account. Until then PJM’s load and day-ahead forecast come from EIA (if that key is set)." />}
+      {needsKey && <KeyNote name="PJM_API_KEY" what="PJM publishes its live data through Data Miner 2, which takes a free account. Until then PJM’s load, forecast and fuel mix come hourly from EIA and its price is NYISO’s price at the PJM border; hub prices, constraints and outages need the key." />}
       <Mod title="What is stressing it" note="The same questions for every grid" action={<StressBadge score={diag[id].score} />}>
         <DriverList drivers={diag[id].drivers} />
       </Mod>
