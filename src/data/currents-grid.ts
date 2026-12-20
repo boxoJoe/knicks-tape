@@ -212,14 +212,16 @@ export interface GsZoneSet {
   id: string
   key?: string
   val?: string
+  /** The dataset posts days late or in five-minute steps: ask for its newest interval only and build the day up hour by hour. */
+  latest?: boolean
 }
 export const GS_ZONE_LOAD: Partial<Record<IsoId, { actual: GsZoneSet; forecast?: GsZoneSet }>> = {
   PJM: { actual: { id: 'pjm_load' }, forecast: { id: 'pjm_load_forecast_hourly' } },
   NYISO: { actual: { id: 'nyiso_load' }, forecast: { id: 'nyiso_zonal_load_forecast_hourly' } },
   ERCOT: { actual: { id: 'ercot_load_by_weather_zone' }, forecast: { id: 'ercot_load_forecast_by_weather_zone' } },
   MISO: { actual: { id: 'miso_zonal_load_hourly' }, forecast: { id: 'miso_load_forecast_mid_term' } },
-  ISONE: { actual: { id: 'isone_zonal_load_real_time_hourly', key: 'location', val: 'load' }, forecast: { id: 'isone_reliability_region_load_forecast', key: 'location', val: 'load_forecast' } },
-  SPP: { actual: { id: 'spp_load_hourly', key: 'control_zone_name', val: 'load' } },
+  ISONE: { actual: { id: 'isone_zonal_load_estimated_5_min', key: 'load_zone_name', val: 'estimated_load', latest: true }, forecast: { id: 'isone_reliability_region_load_forecast', key: 'location', val: 'load_forecast' } },
+  SPP: { actual: { id: 'spp_load_hourly', key: 'control_zone_name', val: 'load', latest: true } },
   CAISO: { actual: { id: 'caiso_load_hourly', key: 'tac_area_name', val: 'load' }, forecast: { id: 'caiso_load_forecast_day_ahead', key: 'tac_area_name', val: 'load_forecast' } },
 }
 const ZONE_TOTAL = /^(load|load_forecast|total|system_total|pjm_rto|rto|miso|miso_mtlf|nyiso|caiso|ca_iso(_tac)?|spp|isone|iso_ne(_ca)?|.*_total)$/i

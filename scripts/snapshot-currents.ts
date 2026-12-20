@@ -593,8 +593,9 @@ if (GS_KEY) {
     if (!(seen[`za:${id}`] > hourAgo)) {
       const newest = (s.zones ?? []).map((z) => z.actual.at(-1)?.t ?? '').sort().at(-1)
       const from = new Date(Math.max(now.getTime() - 24 * 3600e3, newest ? new Date(newest).getTime() + 3600e3 : 0))
-      if (from.getTime() < now.getTime() - 50 * 60e3) {
-        const got = await step(`${id} load by zone (Grid Status ${spec.actual.id})`, async () => Object.fromEntries(parseGsZones(await gs(`datasets/${spec.actual.id}/query?${new URLSearchParams({ start_time: iso(from), end_time: iso(now), return_format: 'json', limit: '600' })}`), spec.actual, id)), null as Record<string, Point[]> | null, true)
+      if (spec.actual.latest || from.getTime() < now.getTime() - 50 * 60e3) {
+        const ask: Record<string, string> = spec.actual.latest ? { time: 'latest', return_format: 'json', limit: '80' } : { start_time: iso(from), end_time: iso(now), return_format: 'json', limit: '600' }
+        const got = await step(`${id} load by zone (Grid Status ${spec.actual.id})`, async () => Object.fromEntries(parseGsZones(await gs(`datasets/${spec.actual.id}/query?${new URLSearchParams(ask)}`), spec.actual, id)), null as Record<string, Point[]> | null, true)
         if (got) {
           actual = new Map(Object.entries(got))
           seen[`za:${id}`] = iso(now)
@@ -626,9 +627,9 @@ if (GS_KEY) {
 // Once an hour, or whenever a call was turned away, log the plan's allowance and its rate limits.
 if (now.getUTCMinutes() < 6 || gsLimited) {
   try {
-    const u = JSON.parse(await gs('api_usage')) as { plan_name?: string; limits?: Record<string, number>; current_period_usage?: Record<string, number> }
+    const u = JSON.parse(await gs('api_usage')) as { plan_name?: string; limits?: Record<string, number>; current_period_usage?: Record<string, number>; current_usage_period_start?: string; current_usage_period_end?: string }
     const l = u.limits ?? {}
-    report.push(`note Grid Status usage (${u.plan_name ?? 'plan'}): ${u.current_period_usage?.total_api_rows_returned ?? '?'} of ${l.api_rows_returned_limit ?? '?'} rows, ${u.current_period_usage?.total_requests ?? '?'} of ${l.api_requests_limit ?? '?'} requests this period; rate limits ${l.per_second_api_rate_limit ?? '?'}/s, ${l.per_minute_api_rate_limit ?? '?'}/min, ${l.per_hour_api_rate_limit ?? '?'}/h, ${l.api_rows_per_response_limit ?? '?'} rows a response`)
+    report.push(`note Grid Status usage (${u.plan_name ?? 'plan'}): ${u.current_period_usage?.total_api_rows_returned ?? '?'} of ${l.api_rows_returned_limit ?? '?'} rows, ${u.current_period_usage?.total_requests ?? '?'} of ${l.api_requests_limit ?? '?'} requests in the period ${u.current_usage_period_start ?? '?'} to ${u.current_usage_period_end ?? '?'}; rate limits ${l.per_second_api_rate_limit ?? '?'}/s, ${l.per_minute_api_rate_limit ?? '?'}/min, ${l.per_hour_api_rate_limit ?? '?'}/h, ${l.api_rows_per_response_limit ?? '?'} rows a response`)
   } catch (e) {
     report.push(`note Grid Status usage: ${(e as Error).message.slice(0, 200)}`)
   }
