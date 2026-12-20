@@ -26,14 +26,16 @@ const cache = <T,>(name: string, fallback: T): T => {
 const keep = (name: string, v: unknown) => writeFileSync(CACHE + name, JSON.stringify(v))
 
 const UA = 'TheRegister/0.1 (news monitor; https://github.com/boxoJoe/knicks-tape)'
-const get = async (url: string, accept = 'application/json, application/rss+xml, application/xml, */*') => {
-  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: accept }, signal: AbortSignal.timeout(20000) })
+const get = async (url: string, accept = 'application/json, application/rss+xml, application/xml, */*', ms = 20000) => {
+  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: accept }, signal: AbortSignal.timeout(ms) })
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return r.text()
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const report: string[] = []
-const prev: RegisterData = existsSync(OUT) ? { ...EMPTY_REGISTER, ...(JSON.parse(readFileSync(OUT, 'utf8')) as RegisterData) } : EMPTY_REGISTER
+// The last good copy lives in .cache/ (kept between GitHub runs); the committed file is only a seed.
+const LAST = CACHE + 'register-last.json'
+const prev: RegisterData = { ...EMPTY_REGISTER, ...cache<Partial<RegisterData>>('register-last.json', existsSync(OUT) ? (JSON.parse(readFileSync(OUT, 'utf8')) as RegisterData) : {}) }
 async function step<T>(name: string, fn: () => Promise<T>, fallback: T, count = (v: T) => (Array.isArray(v) ? v.length : Object.keys(v as object).length)): Promise<T> {
   try {
     const v = await fn()
@@ -187,7 +189,9 @@ const turn = Math.floor(Date.now() / 600e3) % Math.ceil(CONFLICTS.length / 2)
 const pulseErrs: string[] = []
 for (const c of CONFLICTS.slice(turn * 2, turn * 2 + 2)) {
   try {
-    const p = parseGdelt(await get(GDELT(c.gdelt)))
+    let raw = ''
+    for (let i = 0; i < 2 && !raw; i++) raw = await get(GDELT(c.gdelt), 'application/json', 40000).catch((e) => (i ? Promise.reject(e) : sleep(6000).then(() => '')))
+    const p = parseGdelt(raw)
     if (p.length) pulse[c.id] = p
     else pulseErrs.push(`${c.id}: empty`)
   } catch (e) {
@@ -218,4 +222,5 @@ const data: RegisterData = {
   report,
 }
 writeFileSync(OUT, JSON.stringify(data))
+writeFileSync(LAST, JSON.stringify(data))
 console.log(report.join('\n'))
