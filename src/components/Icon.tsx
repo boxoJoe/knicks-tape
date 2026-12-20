@@ -25,6 +25,7 @@ const P: Record<string, string> = {
   club: 'M15 3 8.5 17.5M8.5 17.5c-.6 1.6-2.4 2.5-4 2l-.5-.2M8.5 17.5l3.5 1.5', // golf club
   spark: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18', // sparkles
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  football: 'M5 19c-2-6 3-13 14-14 1 11-6 16-14 14zM5 19l14-14M10 11l3 3M12 9l3 3M8 13l3 3', // american football
   trophy: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6v4H9z',
 }
 
