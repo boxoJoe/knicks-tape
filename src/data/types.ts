@@ -1,7 +1,7 @@
 // Domain model. Kept framework-free so it can be reused by a native (Swift) port
 // or a backend aggregator later.
 
-export type SourceKind = 'news' | 'blog' | 'team' | 'social' | 'video' | 'podcast'
+export type SourceKind = 'news' | 'blog' | 'team' | 'social' | 'video' | 'podcast' | 'gov'
 export type Access = 'free' | 'paid' | 'metered'
 
 export interface Source {
@@ -15,7 +15,9 @@ export interface Source {
   /** knicksOnly: keep only Knicks items. match: keep only items matching this regex (case-insensitive). */
   feed?: { type: 'rss' | 'reddit' | 'youtube' | 'api' | 'espn'; url: string; knicksOnly?: boolean; match?: string; channelId?: string }
   /** Which app the source belongs to. Default: the Knicks. */
-  topic?: 'ufc' | 'golf'
+  topic?: 'ufc' | 'golf' | 'register'
+  /** The Register: the desk a source always files under (world, courts, congress…). */
+  desk?: StoryTag[]
   /** GolfGrip: equipment / gear outlet (feeds the Equipment tab). */
   gear?: boolean
   /** News aggregator: Google News (links can't be resolved) or Bing News (links unwrap). */
@@ -26,6 +28,8 @@ export interface Source {
 }
 
 export type StoryTag = 'game' | 'rumor' | 'injury' | 'analysis' | 'feature' | 'highlight' | 'presser' | 'gear'
+  // The Register's desks
+  | 'breaking' | 'us' | 'world' | 'congress' | 'whitehouse' | 'courts' | 'election' | 'war' | 'economy' | 'tech' | 'testimony' | 'opinion'
 
 export interface Story {
   id: string

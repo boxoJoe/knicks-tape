@@ -34,11 +34,20 @@ import { Tgl } from './screens/golf/Tgl'
 import { Equipment } from './screens/golf/Equipment'
 import { GolfWatch } from './screens/golf/GolfWatch'
 import { MyPlayers } from './screens/golf/MyPlayers'
+import { RegisterMark } from './screens/register/parts'
+import { Briefing, RegisterRail } from './screens/register/Briefing'
+import { Wire } from './screens/register/Wire'
+import { Congress } from './screens/register/Congress'
+import { Hearings } from './screens/register/Hearings'
+import { Elections } from './screens/register/Elections'
+import { World } from './screens/register/World'
+import { Signals } from './screens/register/Signals'
 
 type Route =
   | 'today' | 'scores' | 'watch' | 'beat' | 'schedule' | 'league' | 'game' | 'team' | 'rumors' | 'saved' | 'sources'
   | 'ufc' | 'ufc-fight' | 'ufc-events' | 'ufc-beat' | 'ufc-watch' | 'ufc-rankings' | 'ufc-fighters' | 'ufc-picks' | 'ufc-rumors' | 'ufc-saved' | 'ufc-sources'
   | 'golf' | 'golf-board' | 'golf-schedule' | 'golf-standings' | 'golf-tgl' | 'golf-gear' | 'golf-watch' | 'golf-beat' | 'golf-mine' | 'golf-saved' | 'golf-sources'
+  | 'reg' | 'reg-wire' | 'reg-congress' | 'reg-hearings' | 'reg-elections' | 'reg-world' | 'reg-signals' | 'reg-beat' | 'reg-saved' | 'reg-sources'
 type NavItem = { id: Route; label: string; icon: string; title: string }
 
 const KNICKS_NAV: NavItem[] = [
@@ -80,10 +89,24 @@ const GOLF_NAV: NavItem[] = [
   { id: 'golf-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
   { id: 'golf-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
 ]
+// The Register: news, politics and world affairs. Reading first, not video.
+const REGISTER_NAV: NavItem[] = [
+  { id: 'reg', label: 'Briefing', icon: 'today', title: 'Briefing' },
+  { id: 'reg-wire', label: 'Live wire', icon: 'wire', title: 'Live wire' },
+  { id: 'reg-congress', label: 'Congress', icon: 'capitol', title: 'Congress & White House' },
+  { id: 'reg-world', label: 'World', icon: 'globe', title: 'World' },
+  { id: 'reg-signals', label: 'Signals', icon: 'pulse', title: 'Signals' },
+  { id: 'reg-hearings', label: 'Hearings', icon: 'gavel', title: 'Hearings & testimony' },
+  { id: 'reg-elections', label: 'Elections', icon: 'ballot', title: 'Elections' },
+  { id: 'reg-beat', label: 'The beat', icon: 'chat', title: 'The beat' },
+  { id: 'reg-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
+  { id: 'reg-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
+]
 const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; home: Route }> = {
   knicks: { nav: KNICKS_NAV, tabs: ['today', 'scores', 'beat', 'watch', 'league'], reader: ['today', 'beat', 'saved', 'rumors'], home: 'today' },
   ufc: { nav: UFC_NAV, tabs: ['ufc', 'ufc-fight', 'ufc-events', 'ufc-beat', 'ufc-watch'], reader: ['ufc', 'ufc-beat', 'ufc-saved', 'ufc-rumors'], home: 'ufc' },
   golf: { nav: GOLF_NAV, tabs: ['golf', 'golf-board', 'golf-gear', 'golf-watch', 'golf-standings'], reader: ['golf', 'golf-beat', 'golf-saved', 'golf-gear'], home: 'golf' },
+  register: { nav: REGISTER_NAV, tabs: ['reg', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals'], reader: ['reg', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections', 'reg-beat', 'reg-saved'], home: 'reg' },
 }
 
 const fromHash = (brand: Brand): Route => {
@@ -93,7 +116,7 @@ const fromHash = (brand: Brand): Route => {
 }
 
 function BrandMark({ brand, size }: { brand: Brand; size: number }) {
-  return brand === 'ufc' ? <OctagonMark size={size} /> : brand === 'golf' ? <GripMark size={size} /> : <ParadeMark size={size} />
+  return brand === 'ufc' ? <OctagonMark size={size} /> : brand === 'golf' ? <GripMark size={size} /> : brand === 'register' ? <RegisterMark size={size} /> : <ParadeMark size={size} />
 }
 
 // "Bing bong" – two notes, high then low. Only ever runs from a tap.
@@ -134,7 +157,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   const { refresh, feed } = useApp()
   useBackToClose(story !== null, () => setStory(null))
   const contentEl = useCallback(() => document.querySelector<HTMLElement>('.content'), [])
-  const ptr = usePullToRefresh(contentEl, refresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine'].includes(route), tap)
+  const ptr = usePullToRefresh(contentEl, refresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'reg-saved', 'reg-sources'].includes(route), tap)
   // The logo: bing bong, then the app switcher.
   const onLogo = () => {
     bingBong()
@@ -204,7 +227,26 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'sources':
       case 'ufc-sources':
       case 'golf-sources':
+      case 'reg-sources':
         return <Sources />
+      case 'reg':
+        return <Briefing open={open} activeId={story?.id} wide={posture === 'wide'} go={(r) => go(r as Route)} />
+      case 'reg-wire':
+        return <Wire open={open} activeId={story?.id} />
+      case 'reg-congress':
+        return <Congress open={open} activeId={story?.id} />
+      case 'reg-hearings':
+        return <Hearings open={open} activeId={story?.id} />
+      case 'reg-elections':
+        return <Elections open={open} activeId={story?.id} />
+      case 'reg-world':
+        return <World open={open} activeId={story?.id} />
+      case 'reg-signals':
+        return <Signals open={open} activeId={story?.id} />
+      case 'reg-beat':
+        return <Beat open={open} activeId={story?.id} />
+      case 'reg-saved':
+        return <Saved open={open} activeId={story?.id} />
       case 'golf':
         return <Today open={open} activeId={story?.id} wide={posture === 'wide'} />
       case 'golf-board':
@@ -282,7 +324,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         {screen}
       </main>
 
-      {split && <aside className="pane">{!story && route === L.home ? <Rail /> : <Reader story={story} onClose={() => setStory(null)} asSheet={false} />}</aside>}
+      {split && <aside className="pane">{!story && route === L.home ? brand === 'register' ? <RegisterRail go={(r) => go(r as Route)} /> : <Rail /> : <Reader story={story} onClose={() => setStory(null)} asSheet={false} />}</aside>}
 
       {sheet && (
         <>
@@ -344,7 +386,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
                 <BrandMark brand={b} size={44} />
                 <span>
                   <strong>{BRANDS[b].name}</strong>
-                  <small>{b === 'ufc' ? 'Fight cards, results, rankings, MMA news' : b === 'golf' ? 'Leaderboards, every tour, gear, full events' : 'Knicks news, scores, Game Day'}</small>
+                  <small>{b === 'ufc' ? 'Fight cards, results, rankings, MMA news' : b === 'golf' ? 'Leaderboards, every tour, gear, full events' : b === 'register' ? 'News, politics, Congress, elections, world affairs' : 'Knicks news, scores, Game Day'}</small>
                 </span>
                 {b === brand && <Icon name="check" size={20} />}
               </button>

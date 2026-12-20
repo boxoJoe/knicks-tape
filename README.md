@@ -166,6 +166,45 @@ Pick **GolfGrip** from the logo switcher, or link straight to `…/knicks-tape/?
 - **Data on the site:** the 20-minute build writes `golf-data.json` (news, videos, posts; excerpt only), `golf.json` (schedules, winners, leaderboards, season races, TGL/WTGL, world rankings) and, with `READER_KEY`, `golf-full.enc.json`. Finished events are cached in `.cache/` (GitHub Actions cache) so each is fetched once.
 - Each golf step is soft: a failed source keeps the last good copy and the other apps still deploy.
 
+## The Register (news, politics and world affairs, same site)
+
+Tap the logo and pick **The Register**, or open `?app=register`. It reads like
+Knicks Tape (same story rows, same reader, same private full-text lock) but is
+built to keep up with events, not videos.
+
+- **Briefing**: masthead with the edition time and the minutes until the next
+  refresh, a breaking bar, *Most covered now* (stories that 3+ outlets are on),
+  desk filters (U.S., World, Congress, White House, Courts, Elections, War &
+  security, Economy, Tech & cyber, Testimony, plus five world regions),
+  stories per desk and per hour, a conflict watch and live market odds.
+- **Live wire**: every story and newsroom Bluesky post, newest first.
+- **Congress**: on the floor today, House and Senate roll calls with party
+  splits, bills moving (Congress.gov), executive orders and major rules
+  (Federal Register), new public laws (GovInfo), C-SPAN links.
+- **Hearings**: committee schedule with witnesses and written testimony,
+  testimony in the news, published transcripts.
+- **Elections**: worldwide calendar with countdowns (Wikipedia), race odds.
+- **World**: map with news heat, State Department travel advisories, M5+
+  quakes and disaster alerts; conflict tracker with a 7-day coverage line
+  (GDELT) for each war; news by region.
+- **Signals**: Wikipedia's current events log, Polymarket odds and 24-hour
+  moves, USGS earthquakes, NWS severe weather, GDACS disasters, cyber news.
+
+Sources are in `src/data/register-sources.ts` (wires, public broadcasters,
+papers of record, specialist outlets, and the government's own feeds). The
+intelligence data is `scripts/snapshot-register.ts` -> `src/data/register.json`
+-> `dist/register.json`; parsers live in `src/data/register.ts`.
+
+**Refresh: every 10 minutes.** The deploy workflow now runs on `*/10` (all
+apps ride along), and the app re-reads the site's files plus the sources any
+device may read directly (USGS, NWS, Federal Register, Polymarket) every 10
+minutes and whenever it comes back to the foreground. GitHub sometimes starts
+scheduled runs a few minutes late.
+
+Optional: add a free api.data.gov key as the repo secret `CONGRESS_API_KEY`
+(Settings > Secrets and variables > Actions) for a fuller hearings list and bill
+tracker. Without it the build uses the shared demo key, which is rate limited.
+
 ## Runs on its own (no Claude needed)
 
 Nothing in the live app (Knicks Tape, UFCTape or GolfGrip) depends on Claude or on this project staying active.

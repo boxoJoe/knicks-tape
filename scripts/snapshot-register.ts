@@ -1,0 +1,218 @@
+// The Register's intelligence snapshot: Congress (votes, floor, bills, hearings,
+// laws), presidential documents and major rules, election calendars,
+// prediction markets, conflict coverage (GDELT), earthquakes, severe weather,
+// global disasters, travel advisories and Wikipedia's daily current events.
+// Writes src/data/register.json. Run by the scheduled GitHub build every 10 minutes.
+//   node scripts/snapshot-register.ts
+// Optional: CONGRESS_API_KEY (free from api.data.gov) adds committee hearings with
+// witnesses and testimony, and the bill tracker. Without it a shared demo key is tried.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  ADVISORY_URL, CONFLICTS, congressFor, EMPTY_REGISTER, FR_PRESIDENTIAL, FR_RULES, GDACS_URL, GDELT, mergeMarkets, NWS_URL, parseAdvisories, parseCongressBills, parseCurrentEvents,
+  parseElectionCalendar, parseFederalRegister, parseFloor, parseGdacs, parseGdelt, parseGovInfo, parseHouseRoll, parseMeeting, parseNws, parsePolymarket, parseQuakes, parseSenateHearings,
+  parseSenateVotes, POLYMARKET, USGS_URL, type Hearing, type RegisterData, type Vote,
+} from '../src/data/register.ts'
+
+const OUT = new URL('../src/data/register.json', import.meta.url).pathname
+const CACHE = new URL('../.cache/', import.meta.url).pathname
+mkdirSync(CACHE, { recursive: true })
+const cache = <T,>(name: string, fallback: T): T => {
+  try {
+    return JSON.parse(readFileSync(CACHE + name, 'utf8')) as T
+  } catch {
+    return fallback
+  }
+}
+const keep = (name: string, v: unknown) => writeFileSync(CACHE + name, JSON.stringify(v))
+
+const UA = 'TheRegister/0.1 (news monitor; https://github.com/boxoJoe/knicks-tape)'
+const get = async (url: string, accept = 'application/json, application/rss+xml, application/xml, */*') => {
+  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: accept }, signal: AbortSignal.timeout(20000) })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.text()
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const report: string[] = []
+const prev: RegisterData = existsSync(OUT) ? { ...EMPTY_REGISTER, ...(JSON.parse(readFileSync(OUT, 'utf8')) as RegisterData) } : EMPTY_REGISTER
+async function step<T>(name: string, fn: () => Promise<T>, fallback: T, count = (v: T) => (Array.isArray(v) ? v.length : Object.keys(v as object).length)): Promise<T> {
+  try {
+    const v = await fn()
+    // An empty answer usually means a blocked or changed page: keep the last good copy,
+    // except where "nothing right now" is normal (no severe weather, Congress out).
+    if (Array.isArray(v) && !v.length && !/weather|floor|hearings/.test(name)) throw new Error('empty')
+    report.push(`ok   ${name.padEnd(22)} ${count(v)}`)
+    return v
+  } catch (e) {
+    report.push(`FAIL ${name.padEnd(22)} ${(e as Error).message} (kept last copy)`)
+    return fallback
+  }
+}
+
+const now = new Date()
+const year = now.getUTCFullYear()
+
+// ---- House roll calls: find the newest roll number, then read the last 12 ----
+async function houseVotes(): Promise<Vote[]> {
+  const roll = async (y: number, n: number) => {
+    try {
+      return parseHouseRoll(await get(`https://clerk.house.gov/evs/${y}/roll${String(n).padStart(3, '0')}.xml`, 'application/xml'), y)
+    } catch {
+      return null
+    }
+  }
+  let y = year
+  const known = cache<{ year: number; max: number }>('register-house.json', { year: y, max: 0 })
+  let lo = known.year === y ? known.max : 0
+  if (lo === 0 && !(await roll(y, 1))) y = year - 1 // a new year with no votes yet
+  if (y !== known.year) lo = 0
+  // gallop up, then binary search for the last roll that exists
+  let step = 8
+  let hi = lo + step
+  while (await roll(y, hi)) {
+    lo = hi
+    step *= 2
+    hi = lo + step
+    if (hi > 2000) break
+  }
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1
+    if (await roll(y, mid)) lo = mid
+    else hi = mid
+  }
+  keep('register-house.json', { year: y, max: lo })
+  const out: Vote[] = []
+  for (let n = lo; n > Math.max(0, lo - 12); n--) {
+    const v = await roll(y, n)
+    if (v) out.push(v)
+  }
+  return out
+}
+
+async function senateVotes(): Promise<Vote[]> {
+  for (const y of [year, year - 1]) {
+    const { congress, session } = congressFor(y)
+    try {
+      const list = parseSenateVotes(await get(`https://www.senate.gov/legislative/LIS/roll_call_lists/vote_menu_${congress}_${session}.xml`, 'application/xml'), congress, session, y)
+      if (list.length) return list.sort((a, b) => b.num - a.num).slice(0, 15)
+    } catch {
+      /* try last year's session */
+    }
+  }
+  throw new Error('no Senate votes found')
+}
+
+// ---- Committee hearings with witnesses (api.congress.gov), cached by meeting ----
+const KEY = process.env.CONGRESS_API_KEY?.trim() || 'DEMO_KEY'
+async function committeeMeetings(): Promise<Hearing[]> {
+  const { congress } = congressFor(year)
+  const seen = cache<Record<string, Hearing | null>>('register-meetings.json', {})
+  const out: Hearing[] = []
+  let fetched = 0
+  for (const chamber of ['house', 'senate']) {
+    const raw = await get(`https://api.congress.gov/v3/committee-meeting/${congress}/${chamber}?format=json&limit=25&api_key=${KEY}`)
+    const { committeeMeetings = [] } = JSON.parse(raw) as { committeeMeetings?: { eventId: string; url: string; updateDate?: string }[] }
+    for (const m of committeeMeetings) {
+      const ck = `${m.eventId}@${m.updateDate ?? ''}`
+      if (!(ck in seen) && fetched < (KEY === 'DEMO_KEY' ? 6 : 30)) {
+        try {
+          seen[ck] = parseMeeting(await get(`${m.url.split('?')[0]}?format=json&api_key=${KEY}`))
+          fetched++
+        } catch {
+          continue
+        }
+      }
+      const h = seen[ck]
+      if (h) out.push(h)
+    }
+  }
+  // keep the cache small
+  keep('register-meetings.json', Object.fromEntries(Object.entries(seen).slice(-300)))
+  return out
+}
+
+const congressYear = congressFor(year).congress
+const [votesH, votesS, floorH, floorS, bills, meetings, senateSched, laws, transcripts, pres, rules] = await Promise.all([
+  step('house votes', houseVotes, prev.votes.filter((v) => v.chamber === 'House')),
+  step('senate votes', senateVotes, prev.votes.filter((v) => v.chamber === 'Senate')),
+  step('house floor', async () => parseFloor(await get('https://www.congress.gov/rss/house-floor-today.xml'), 'House'), prev.floor.filter((f) => f.chamber === 'House')),
+  step('senate floor', async () => parseFloor(await get('https://www.congress.gov/rss/senate-floor-today.xml'), 'Senate'), prev.floor.filter((f) => f.chamber === 'Senate')),
+  step('bills (congress.gov)', async () => parseCongressBills(await get(`https://api.congress.gov/v3/bill/${congressYear}?format=json&sort=updateDate+desc&limit=40&api_key=${KEY}`)), prev.bills),
+  step('committee meetings', committeeMeetings, prev.hearings.filter((h) => h.id.startsWith('cm-'))),
+  step('senate hearings', async () => parseSenateHearings(await get('https://www.senate.gov/general/committee_schedules/hearings.xml', 'application/xml')), prev.hearings.filter((h) => h.id.startsWith('sh-'))),
+  step('public laws (govinfo)', async () => parseGovInfo(await get('https://www.govinfo.gov/rss/plaw.xml'), 'Public law').slice(0, 20), prev.laws),
+  step('hearing transcripts', async () => parseGovInfo(await get('https://www.govinfo.gov/rss/chrg.xml'), 'Hearing transcript').slice(0, 25), prev.transcripts),
+  step('presidential docs', async () => parseFederalRegister(await get(FR_PRESIDENTIAL)), prev.docs.filter((d) => !/rule/i.test(d.kind))),
+  step('major rules', async () => parseFederalRegister(await get(FR_RULES)), prev.docs.filter((d) => /rule/i.test(d.kind))),
+])
+
+const [quakes, alerts, disasters, advisories, markets] = await Promise.all([
+  step('earthquakes (USGS)', async () => parseQuakes(await get(USGS_URL)), prev.quakes),
+  step('severe weather (NWS)', async () => parseNws(await get(NWS_URL, 'application/geo+json')).slice(0, 80), prev.alerts),
+  step('disasters (GDACS)', async () => parseGdacs(await get(GDACS_URL)), prev.disasters),
+  step('travel advisories', async () => parseAdvisories(await get(ADVISORY_URL)), prev.advisories),
+  step('prediction markets', async () => {
+    const lists = []
+    for (const t of ['politics', 'geopolitics', 'elections', 'world']) lists.push(...parsePolymarket(await get(POLYMARKET(t)).catch(() => '[]')))
+    if (!lists.length) throw new Error('no markets')
+    return mergeMarkets(lists).slice(0, 40)
+  }, prev.markets),
+])
+
+// Wikipedia: the day's current events (today and yesterday, UTC) and the election calendars.
+const wiki = (page: string) => get(`https://en.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(page)}&prop=wikitext&format=json&formatversion=2&redirects=1`).then((r) => (JSON.parse(r) as { parse?: { wikitext?: string } }).parse?.wikitext ?? '')
+const M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const ledger = await step('current events (wiki)', async () => {
+  const out = []
+  for (const back of [0, 1, 2]) {
+    const d = new Date(now.getTime() - back * 864e5)
+    const page = `Portal:Current events/${d.getUTCFullYear()} ${M[d.getUTCMonth()]} ${d.getUTCDate()}`
+    const items = parseCurrentEvents(await wiki(page).catch(() => ''), d.toISOString().slice(0, 10))
+    out.push(...items)
+  }
+  if (!out.length) throw new Error('no items')
+  return out
+}, prev.ledger)
+const elections = await step('election calendar', async () => {
+  const out = []
+  for (const y of [year, year + 1]) out.push(...parseElectionCalendar(await wiki(`${y} national electoral calendar`).catch(() => ''), y))
+  if (!out.length) throw new Error('no elections parsed')
+  const from = new Date(now.getTime() - 14 * 864e5).toISOString().slice(0, 10)
+  return out.filter((e) => e.date >= from.slice(0, e.date.length)).slice(0, 120)
+}, prev.elections)
+
+// GDELT allows one request every 5 seconds.
+const pulse: Record<string, number[]> = {}
+for (const c of CONFLICTS) {
+  try {
+    const p = parseGdelt(await get(GDELT(c.gdelt)))
+    if (p.length) pulse[c.id] = p
+    else if (prev.pulse[c.id]) pulse[c.id] = prev.pulse[c.id]
+  } catch {
+    if (prev.pulse[c.id]) pulse[c.id] = prev.pulse[c.id]
+  }
+  await sleep(5500)
+}
+report.push(`ok   conflict coverage      ${Object.keys(pulse).length}/${CONFLICTS.length}`)
+
+const hearings = [...meetings, ...senateSched.filter((s) => !meetings.some((m) => m.chamber === 'Senate' && m.date === s.date && m.committee.includes(s.committee.split(':')[0].replace(/^Committee on (the )?/, ''))))].sort((a, b) => (a.date || '9').localeCompare(b.date || '9'))
+const data: RegisterData = {
+  updatedAt: new Date().toISOString(),
+  votes: [...votesH, ...votesS].sort((a, b) => b.date.localeCompare(a.date)),
+  floor: [...floorH, ...floorS],
+  bills,
+  hearings,
+  docs: [...pres, ...rules].sort((a, b) => b.date.localeCompare(a.date)),
+  laws,
+  transcripts,
+  quakes,
+  alerts,
+  disasters,
+  advisories,
+  markets,
+  elections,
+  ledger,
+  pulse,
+  report,
+}
+writeFileSync(OUT, JSON.stringify(data))
+console.log(report.join('\n'))
