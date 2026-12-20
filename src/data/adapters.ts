@@ -140,6 +140,40 @@ const CUR_OFF_RE = /brattleboro|brattle (street|theat|square|book)|miso (soup|pa
 const CUR_POWER_RE = /\b(power|grid|electric|electricity|energy|utilit|ferc|nerc|transmission|megawatt|gigawatt|mw|gw|load|data cent|blackout|outage|nuclear|reactor|natural gas|solar|wind|batter|storage|interconnect|capacity|rto|iso|pjm|ercot|caiso|nyiso|spp|kwh|ratepayer|rate case|substation|reliab|generat)/i
 /** Investor tip sheets: stock picks and price charts, not industry news. */
 const CUR_STOCK_RE = /stocks? to (buy|watch|own|sell)|\((nasdaq|nyse|tsx)[:\s]|\([A-Z]{2,5}\) (gets|stock|shares)|price target|futures price history|\b(buy|sell) rating|shares (jump|soar|slide|surge|plunge|rall)|motley fool|simply wall st|barchart|is it (too late|time) to buy|massive power deal:/i
+/**
+ * Currents takes news two ways. Named outlets (their own feeds, or a search limited to their site) are
+ * trusted as chosen. Keyword searches across the whole web ("ERCOT grid", "capacity market") are not:
+ * they return local TV, stock tips, car reviews and anything else that uses the word. From those
+ * searches only the outlets below are kept: the energy trade press, national and wire desks that cover
+ * power, statehouse newsrooms in the RTO states, the operators and regulators themselves, and the firms
+ * and institutes that analyze the markets.
+ */
+const CUR_TRUSTED = new RegExp(
+  `\\b(?:${[
+    // energy trade press
+    'utility dive', 'rto insider', 'e&e news', 'eenews', 'politico', 'canary media', 'latitude media', 'heatmap', 'power magazine', 'powermag', 'power engineering', 't&d world', 'td world', 'tdworld', 'hart energy', 'energy-storage', 'pv magazine', 's&p global', 'platts', 'argus', 'wood mackenzie', 'energy news network', 'renewable energy world', 'utility week', 'recharge', 'transmission hub', 'daily energy insider', 'public power', 'american public power', 'nreca', 'data center dynamics', 'datacenterdynamics', 'data center frontier', 'ieee spectrum', 'inside climate news', 'power grid international', 'power-grid', 'factor this', 'smart energy decisions', 'energywire', 'world nuclear news', 'ans nuclear newswire', 'nuclear newswire', 'natural gas intelligence', 'rbn energy',
+    // national, wire and business desks
+    'reuters', 'bloomberg', 'associated press', 'ap news', 'apnews', 'wall street journal', 'wsj', 'new york times', 'nytimes', 'washington post', 'financial times', 'ft\\.com', 'axios', 'cnbc', 'npr', 'the hill', 'semafor', 'propublica', 'the economist', 'marketplace', 'fortune', 'barron', 'the verge', 'mit technology review', 'pbs', 'cnn', 'nbc news', 'abc news', 'cbs news', 'usa today', 'the guardian', 'the atlantic', 'vox', 'grist', 'yale e360', 'yale environment',
+    // statehouse and metro newsrooms in the market states
+    'texas tribune', 'houston chronicle', 'dallas morning news', 'austin american', 'san antonio express', 'texas standard', 'kut', 'los angeles times', 'calmatters', 'san francisco chronicle', 'sacramento bee', 'boston globe', 'commonwealth beacon', 'wbur', 'ct mirror', 'vtdigger', 'maine monitor', 'new hampshire bulletin', 'rhode island current', 'times union', 'gothamist', 'city & state', 'the city', 'newsday', 'spotlight pa', 'philadelphia inquirer', 'whyy', 'pennsylvania capital-star', 'penn capital-star', 'state impact', 'stateimpact', 'nj spotlight', 'new jersey monitor', 'nj\\.com', 'maryland matters', 'baltimore banner', 'baltimore sun', 'virginia mercury', 'cardinal news', 'richmond times', 'ohio capital journal', 'cleveland\\.com', 'columbus dispatch', 'chicago tribune', "crain's", 'capitol news illinois', 'michigan advance', 'bridge michigan', 'detroit (free press|news)', 'indiana capital chronicle', 'minnesota reformer', 'star tribune', 'minnpost', 'wisconsin examiner', 'iowa capital dispatch', 'missouri independent', 'kansas reflector', 'nebraska examiner', 'oklahoma voice', 'the oklahoman', 'arkansas advocate', 'louisiana illuminator', 'mississippi today', 'north dakota monitor', 'south dakota searchlight', 'kentucky lantern', 'west virginia watch', 'delaware (online|public)', 'dcist', 'states newsroom', 'stateline',
+    // operators, regulators and public agencies
+    'pjm', 'miso', 'midcontinent', 'ercot', 'caiso', 'california iso', 'nyiso', 'iso new england', 'iso newswire', 'iso-ne', 'southwest power pool', 'spp\\.org', 'ferc', 'nerc', 'eia', 'energy information administration', 'department of energy', 'energy\\.gov', 'doe', 'nrc', 'federal register', 'public utility commission', 'public service commission', 'bonneville', 'tennessee valley authority', 'tva',
+    // firms, institutes and market monitors
+    'brattle', 'monitoring analytics', 'potomac economics', 'grid strategies', 'rmi', 'rocky mountain institute', 'resources for the future', 'energy institute at haas', 'harvard', 'columbia', 'princeton', 'r street', 'niskanen', 'brookings', 'lawrence berkeley', 'lbnl', 'nrel', 'epri', 'esig', 'aces', 'advanced energy united', 'epsa', 'electric power supply association', 'edison electric', 'american clean power', 'seia', 'jd supra', 'jdsupra', 'troutman', 'morgan lewis', 'akin', 'covington', 'latham', 'van ness feldman', 'bracewell', 'mcguirewoods', 'k&l gates', 'national law review', 'law360',
+  ].join('|')})\\b`,
+  'i',
+)
+/** Never, whatever the search: tip sheets, price-history pages, listings, entertainment and car pages. */
+const CUR_BAD_OUTLET = /motley fool|simply wall st|barchart|tradingview|onebullex|seeking alpha|zacks|investing\.com|benzinga|marketbeat|stock ?titan|insider monkey|investorplace|tipranks|yahoo finance|msn|imdb|motor1|car and driver|autoblog|altcoin|coin(desk|telegraph|geek)|crypto|bitcoin|globenewswire|pr newswire|prnewswire|business wire|businesswire|accesswire|openpr|einpresswire|newswire\.com|marketscreener|morningstar|nasdaq|thestreet|kalkine|finviz|stocktwits|quiver quant/i
+const CUR_BAD_TITLE = /spoilers?\b|horoscope|\betf\b (overview|holdings)|futures price|price history|blackout (edition|package|trim|wheels|curtains|dates?|tattoo)|\b(nfl|nba|mlb|nhl) blackout|tv blackout|power rankings|power play|powerball|wind chill|solar eclipse|stock (forecast|analysis|price)|\(?(nasdaq|nyse|otc)[:\s]|dividend|earnings (call|preview|beat|miss)|analyst (upgrade|downgrade|rating)|opinion: blackout of/i
+/** Currents' searches across the whole web: everything they find must come from a trusted outlet. */
+const curOpenSearch = (src?: Source) => !!src && src.topic === 'currents' && !!src.agg && !/site(:|%3A)/i.test(src.feed?.url ?? '') && !src.desk?.includes('brattle')
+/** A story Currents should not show. */
+export function currentsLowQuality(s: Pick<Story, 'title' | 'outlet'>, src?: Source): boolean {
+  if (CUR_BAD_OUTLET.test(s.outlet ?? '') || CUR_BAD_TITLE.test(s.title) || socialOutlet(s.outlet)) return true
+  return curOpenSearch(src) && !CUR_TRUSTED.test(s.outlet ?? '')
+}
+
 function currentsKeep(text: string, desk?: StoryTag[]): boolean {
   if (CUR_OFF_RE.test(text)) return false
   if (CUR_STOCK_RE.test(text)) return false
@@ -289,7 +323,7 @@ export async function fetchSource(src: Source, get: Fetcher): Promise<Story[]> {
   // and nothing from another sport that a league-wide feed mixes in.
   if (src.topic === 'register') return list
   // Currents: Brattle searches also find Brattleboro, Vermont and Cambridge's Brattle Street.
-  if (src.topic === 'currents') return list.filter((s) => !/motley fool|simply wall st|barchart|tradingview|onebullex|seeking alpha|zacks|investing\.com|benzinga|marketbeat/i.test(s.outlet ?? '') && currentsKeep(`${s.title} ${s.dek ?? ''}`, src.desk))
+  if (src.topic === 'currents') return list.filter((s) => !currentsLowQuality(s, src) && currentsKeep(`${s.title} ${s.dek ?? ''}`, src.desk))
   // The Strip: drop auction listings, film databases and shops that news searches mix in.
   if (src.topic === 'strip') return list.filter((s) => !/\b(IMDb|Artnet|eBay|Heritage Auctions|Amazon|Etsy|Walmart)\b/i.test(s.outlet ?? '') && !/\boriginal art\b|\bfor sale\b/i.test(s.title))
   return list
@@ -322,8 +356,10 @@ const SELF: Record<string, RegExp> = {
   nyy: /\b(mlb|world series|baseball)\b/gi,
 }
 /** A story a sports app should not show: a promo, an index page, or another sport's news. */
-export function junk(s: Pick<Story, 'title' | 'dek' | 'outlet'>, topic?: Source['topic']): boolean {
-  if (topic === 'register' || topic === 'strip' || topic === 'currents') return false
+export function junk(s: Pick<Story, 'title' | 'dek' | 'outlet'>, topic?: Source['topic'], src?: Source): boolean {
+  // Currents: the same outlet rules as at the feed, so a tightened list cleans the kept stories too
+  if (topic === 'currents') return currentsLowQuality(s, src)
+  if (topic === 'register' || topic === 'strip') return false
   if ((PROMO.test(s.title) && !BET_NEWS.test(s.title)) || (WATCH_GUIDE.test(s.title) && topic !== 'golf') || JUNK.test(s.title) || /online store|fanatics|pro shop/i.test(s.outlet ?? '')) return true
   const app = topic ?? 'knicks'
   const text = `${s.title} ${s.dek ?? ''}`
