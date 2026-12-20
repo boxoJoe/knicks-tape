@@ -8,7 +8,7 @@ import { diagnose, fuelInfo, FUELS, mixNowAndBefore, priceColor, sharedBy, stres
 import { useApp } from '../../state'
 import { fmtClock, fmtGW, fmtMW, fmtPrice, fmtShadow, TimeChart, useWidth, valueAt, type ChartSeries } from './parts'
 
-const DRIVER_ICON: Record<Driver['id'], string> = { congestion: '⇄', demand: '▲', supply: '◧', reserves: '◔', scarcity: '$', renewables: '≋', thermal: '☢', imports: '⇥', weather: '❄' }
+const DRIVER_ICON: Record<Driver['id'], string> = { declared: '!', congestion: '⇄', demand: '▲', supply: '◧', reserves: '◔', scarcity: '$', renewables: '≋', thermal: '☢', imports: '⇥', weather: '❄' }
 
 /** Each grid's drivers and its overall stress, computed once per data refresh. */
 export function useDiagnosis() {
@@ -100,68 +100,134 @@ export function driverTrend(id: Driver['id'], s: IsoSnapshot): Trend | null {
   }
 }
 
-/** The drivers as a scored list: three pips each, worst first. Tap one for its trend. */
-export function DriverList({ drivers, s }: { drivers: Driver[]; s?: IsoSnapshot }) {
+const ROW_WORD = ['Fine', 'Watch', 'Tight', 'Emergency'] as const
+/** The trend under a reading: a day back, and a day ahead only where a forecast or day-ahead market reaches there. */
+function TrendBox({ d, s }: { d: Driver; s: IsoSnapshot }) {
   const { cur } = useApp()
-  const [open, setOpen] = useState<Driver['id'] | null>(null)
-  const sorted = [...drivers].sort((a, b) => b.score - a.score)
-  if (!sorted.length) return <p className="empty sm">No readings from this operator yet.</p>
-  const from = new Date(Date.now() - 24 * 3600e3).toISOString()
-  const to = new Date(Date.now() + 24 * 3600e3).toISOString()
-  return (
-    <ul className="cur-drivers">
-      {sorted.map((d) => {
-        const on = open === d.id
-        const trend = on && s ? driverTrend(d.id, s) : null
-        const live = trend?.series.filter((x) => x.points.length > 1) ?? []
-        const wx = on && s && d.id === 'weather' ? cur.alerts.filter((a) => a.isos.includes(s.id)) : []
-        return (
-          <li key={d.id} className={`s${d.score}${on ? ' open' : ''}`}>
-            <button className="cur-d-row" onClick={() => setOpen(on ? null : d.id)} aria-expanded={on} disabled={!s}>
-              <span className="cur-d-ico" aria-hidden="true">{DRIVER_ICON[d.id]}</span>
-              <span className="cur-d-body">
-                <span className="cur-d-h">
-                  <strong>{d.label}</strong>
-                  <b>{d.value}</b>
-                </span>
-                <small>{d.why}</small>
-              </span>
-              <span className="cur-pips" role="img" aria-label={STRESS_WORD[d.score]}>
-                {[1, 2, 3].map((n) => (
-                  <i key={n} className={d.score >= n ? 'on' : undefined} style={d.score >= n ? { background: STRESS_COLOR[d.score] } : undefined} />
-                ))}
-              </span>
-              {s && <span className="cur-d-caret" aria-hidden="true">{on ? '▴' : '▾'}</span>}
-            </button>
-            {on && (
-              <div className="cur-d-trend">
-                {d.id === 'weather' ? (
-                  wx.length ? (
-                    <ul className="cur-d-wx">
-                      {wx.slice(0, 8).map((a) => (
-                        <li key={a.id}>
-                          <b>{a.event}</b> {a.area}
-                          {a.ends ? <small> · until {new Date(a.ends).toLocaleString([], { weekday: 'short', hour: 'numeric' })}</small> : null}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="cur-note">No warnings in the footprint now, and the National Weather Service feed carries no history.</p>
-                  )
-                ) : trend && live.length ? (
-                  <>
-                    <TimeChart series={trend.series} unit={trend.unit} fmt={trend.fmt} from={from} to={to} zero={trend.zero} height={160} label={`${d.label}, last day and next`} />
-                    <p className="cur-note">{trend.note}</p>
-                  </>
-                ) : (
-                  <p className="cur-note">No history is on file for this reading yet{d.id === 'reserves' ? ': the operator posts only the current figure' : ''}.</p>
-                )}
-              </div>
-            )}
+  if (d.id === 'weather') {
+    const wx = cur.alerts.filter((a) => a.isos.includes(s.id))
+    return wx.length ? (
+      <ul className="cur-d-wx">
+        {wx.slice(0, 8).map((a) => (
+          <li key={a.id}>
+            <b>{a.event}</b> {a.area}
+            {a.ends ? <small> · until {new Date(a.ends).toLocaleString([], { weekday: 'short', hour: 'numeric' })}</small> : null}
           </li>
-        )
-      })}
-    </ul>
+        ))}
+      </ul>
+    ) : (
+      <p className="cur-note">No warnings in the footprint now. The National Weather Service feed carries no history.</p>
+    )
+  }
+  if (d.id === 'declared') return <p className="cur-note">{s.status?.note ?? 'Nothing declared.'}{s.status?.at ? ` Posted ${fmtClock(s.status.at)}.` : ''}</p>
+  const trend = driverTrend(d.id, s)
+  const live = trend?.series.filter((x) => x.points.length > 1) ?? []
+  if (!trend || !live.length) return <p className="cur-note">No history is on file for this reading yet{d.id === 'reserves' ? ': the operator posts only the current figure' : ''}.</p>
+  const now = Date.now()
+  const stamps = live.flatMap((x) => [x.points[0].t, x.points.at(-1)!.t]).map((t) => new Date(t).getTime())
+  const newest = Math.max(...stamps)
+  // measured lines end where the data ends; the chart runs on only as far as a forecast does
+  const solidEnd = Math.max(...live.filter((x) => !x.dash).map((x) => new Date(x.points.at(-1)!.t).getTime()), 0)
+  const to = Math.min(now + 24 * 3600e3, Math.max(newest, Math.min(now, solidEnd + 30 * 60e3)))
+  const from = Math.min(now - 24 * 3600e3, solidEnd ? solidEnd - 24 * 3600e3 : now)
+  const lag = solidEnd ? (now - solidEnd) / 3600e3 : 0
+  return (
+    <>
+      <TimeChart series={trend.series} unit={trend.unit} fmt={trend.fmt} from={new Date(from).toISOString()} to={new Date(to).toISOString()} zero={trend.zero} height={160} label={`${d.label}, last day`} />
+      <p className="cur-note">
+        {trend.note}
+        {lag >= 2 ? ` Latest reading ${new Date(solidEnd).toLocaleString([], { weekday: 'short', hour: 'numeric' })}: this source reports about ${Math.round(lag)} hours behind.` : ''}
+      </p>
+    </>
+  )
+}
+
+/**
+ * Is the grid under stress? The six signals as cards (question, answer, a bar, a verdict), worst first,
+ * then the context readings in a quieter list that carries no verdict. Tap any of them for its trend.
+ */
+export function DriverList({ drivers, s }: { drivers: Driver[]; s?: IsoSnapshot }) {
+  const [open, setOpen] = useState<Driver['id'] | null>(null)
+  if (!drivers.length) return <p className="empty sm">No readings from this operator yet.</p>
+  const signals = drivers.filter((d) => d.group === 'signal').sort((a, b) => b.score - a.score)
+  const context = drivers.filter((d) => d.group === 'context')
+  const flagged = signals.filter((d) => d.score > 0)
+  const toggle = (id: Driver['id']) => setOpen(open === id ? null : id)
+  return (
+    <div className="cur-stressp">
+      <p className="cur-verdict">
+        {flagged.length ? (
+          <>
+            <b>{flagged.length} of {signals.length}</b> signals raised: {flagged.map((d) => d.label.toLowerCase()).join(', ')}.
+          </>
+        ) : (
+          <>
+            <b>All {signals.length} signals are clear.</b> Reserves, prices, congestion and weather show no strain.
+          </>
+        )}
+      </p>
+      <ul className="cur-signals">
+        {signals.map((d) => {
+          const on = open === d.id
+          return (
+            <li key={d.id} className={`s${d.score}${on ? ' open' : ''}`} style={{ ['--c' as string]: STRESS_COLOR[d.score] }}>
+              <button onClick={() => toggle(d.id)} aria-expanded={on} disabled={!s}>
+                <span className="cur-sig-q">
+                  <i aria-hidden="true">{DRIVER_ICON[d.id]}</i>
+                  {d.question}
+                </span>
+                <span className="cur-sig-a">
+                  <b>{d.value}</b>
+                  <em>{ROW_WORD[d.score]}</em>
+                </span>
+                {d.bar && (
+                  <span className="cur-sig-bar" aria-hidden="true">
+                    <i style={{ width: `${Math.max(2, d.bar.at * 100)}%` }} />
+                    {d.bar.mark !== undefined && <u style={{ left: `${d.bar.mark * 100}%` }} title={d.bar.markLabel} />}
+                  </span>
+                )}
+                <small>{d.why}</small>
+                {s && <span className="cur-sig-more">{on ? 'Hide trend' : 'Trend'}</span>}
+              </button>
+              {on && s && (
+                <div className="cur-d-trend">
+                  <TrendBox d={d} s={s} />
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {context.length > 0 && (
+        <>
+          <h3 className="reg-h3 cur-ctx-h">
+            Context <small>explains the day; does not change the status</small>
+          </h3>
+          <ul className="cur-context">
+            {context.map((d) => {
+              const on = open === d.id
+              return (
+                <li key={d.id} className={on ? 'open' : undefined}>
+                  <button onClick={() => toggle(d.id)} aria-expanded={on} disabled={!s}>
+                    <i aria-hidden="true">{DRIVER_ICON[d.id]}</i>
+                    <span>
+                      <strong>{d.label}</strong>
+                      <small>{d.why}</small>
+                    </span>
+                    <b>{d.value}</b>
+                  </button>
+                  {on && s && (
+                    <div className="cur-d-trend">
+                      <TrendBox d={d} s={s} />
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
+    </div>
   )
 }
 

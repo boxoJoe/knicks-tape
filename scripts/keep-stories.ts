@@ -38,7 +38,7 @@ if (!snap.stories.length) {
   process.exit(0)
 }
 const topicOf = (s: Story) => sourceById(s.sourceId).topic
-const isJunk = (s: Story) => junk(s, topicOf(s))
+const isJunk = (s: Story) => junk(s, topicOf(s), sourceById(s.sourceId))
 
 const fresh = snap.stories.filter((s) => !isJunk(s))
 const freshIds = new Set(fresh.map((s) => s.id))

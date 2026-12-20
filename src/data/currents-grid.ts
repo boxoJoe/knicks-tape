@@ -3,7 +3,7 @@
 // and the diagnosis that turns all of it into "what is stressing this grid".
 // Every parser returns the same shape for every operator so the app never
 // shows a panel one region alone could fill.
-import { clean, csv, ercotTime, gmt, ISOS, NY, num, pick, round, table, usStamp, type Constraint, type CurrentsData, type Fuel, type FuelMix, type IsoId, type IsoSnapshot, type Level, type MixRow, type OutageTotal, type Point, type PriceRow, type Reserves } from './currents.ts'
+import { clean, csv, ercotTime, gmt, ISOS, NY, num, pick, round, table, usStamp, type Constraint, type CurrentsData, type Fuel, type FuelMix, type IsoId, type IsoSnapshot, type Level, type MixRow, type OutageTotal, type Point, type PriceRow, type ReservePrice, type Reserves, type ZoneLoad } from './currents.ts'
 
 export const FUELS: { id: Fuel; label: string; color: string }[] = [
   { id: 'nuclear', label: 'Nuclear', color: '#a78bfa' },
@@ -200,12 +200,133 @@ export function parseGsCatalog(json: string): GsDataset[] {
 const GS_PREFIX: Record<IsoId, string> = { PJM: 'pjm_', ERCOT: 'ercot_', MISO: 'miso_', SPP: 'spp_', CAISO: 'caiso_', NYISO: 'nyiso_', ISONE: 'isone_' }
 /** The dataset of binding constraints to read for an operator: real-time before day-ahead, never a corrections or archive table. */
 export function pickGsConstraints(catalog: GsDataset[], iso: IsoId): { id: string; market: 'RT' | 'DA' } | undefined {
-  const mine = catalog.filter((d) => d.id.startsWith(GS_PREFIX[iso]) && /constraint|shadow_price/.test(d.id) && !/correction|supplemental|forecast|yearly|monthly|weekly|daily|historical|transfer|limit(s)?$/.test(d.id) && d.cols.some((c) => /shadow|marginal_value/.test(c)))
+  const mine = catalog.filter((d) => d.id.startsWith(GS_PREFIX[iso]) && /constraint|shadow_price|marginal_value/.test(d.id) && !/correction|supplemental|forecast|yearly|monthly|weekly|daily|historical|transfer|limit(s)?$/.test(d.id) && d.cols.some((c) => /shadow|marginal_value/.test(c)))
   const rt = mine.filter((d) => /real_time|sced|5_min|15_min|intraday|_rt(_|$)/.test(d.id)).sort((a, b) => Number(/prelim/.test(a.id)) - Number(/prelim/.test(b.id)) || a.id.length - b.id.length)[0]
   if (rt) return { id: rt.id, market: 'RT' }
   const da = mine.filter((d) => /day_ahead|dam/.test(d.id)).sort((a, b) => a.id.length - b.id.length)[0]
   return da ? { id: da.id, market: 'DA' } : undefined
 }
+// ---------- Grid Status: load by zone and reserve prices, the same shape for every operator ----------
+/** A dataset that is either wide (one column per zone) or long (`key` names the zone, `val` holds the MW). */
+export interface GsZoneSet {
+  id: string
+  key?: string
+  val?: string
+}
+export const GS_ZONE_LOAD: Partial<Record<IsoId, { actual: GsZoneSet; forecast?: GsZoneSet }>> = {
+  PJM: { actual: { id: 'pjm_load' }, forecast: { id: 'pjm_load_forecast_hourly' } },
+  NYISO: { actual: { id: 'nyiso_load' }, forecast: { id: 'nyiso_zonal_load_forecast_hourly' } },
+  ERCOT: { actual: { id: 'ercot_load_by_weather_zone' }, forecast: { id: 'ercot_load_forecast_by_weather_zone' } },
+  MISO: { actual: { id: 'miso_zonal_load_hourly' }, forecast: { id: 'miso_load_forecast_mid_term' } },
+  ISONE: { actual: { id: 'isone_zonal_load_real_time_hourly', key: 'location', val: 'load' }, forecast: { id: 'isone_reliability_region_load_forecast', key: 'location', val: 'load_forecast' } },
+  SPP: { actual: { id: 'spp_load_hourly', key: 'control_zone_name', val: 'load' } },
+  CAISO: { actual: { id: 'caiso_load_hourly', key: 'tac_area_name', val: 'load' }, forecast: { id: 'caiso_load_forecast_day_ahead', key: 'tac_area_name', val: 'load_forecast' } },
+}
+const ZONE_TOTAL = /^(load|load_forecast|total|system_total|pjm_rto|rto|miso|miso_mtlf|nyiso|caiso|ca_iso(_tac)?|spp|isone|iso_ne(_ca)?|.*_total)$/i
+const zoneKey = (raw: string) => raw.trim().toLowerCase().replace(/^\.z\./, '').replace(/[\s.-]+/g, '_')
+const ZONE_NAMES: Partial<Record<IsoId, Record<string, string>>> = {
+  // PJM transmission zones, as the load and the forecast files each spell them
+  PJM: {
+  ae: 'Atlantic City Electric', aep: 'AEP', aps: 'Allegheny Power', ap: 'Allegheny Power', atsi: 'ATSI (FirstEnergy Ohio)', bc: 'BGE', bge: 'BGE', comed: 'ComEd', dayton: 'Dayton', deok: 'Duke Ohio/Kentucky', dom: 'Dominion', dominion: 'Dominion',
+  dpl: 'Delmarva', duq: 'Duquesne', duquesne: 'Duquesne', ekpc: 'East Kentucky', jc: 'JCP&L', jcpl: 'JCP&L', me: 'Met-Ed', meted: 'Met-Ed', pe: 'PECO', peco: 'PECO', pep: 'Pepco', pepco: 'Pepco', pl: 'PPL', ppl: 'PPL', pn: 'Penelec', penelec: 'Penelec',
+  ps: 'PSEG', pseg: 'PSEG', reco: 'Rockland Electric', ug: 'UGI', ugi: 'UGI', pjm_mid_atlantic_region: 'Mid-Atlantic region', mid_atlantic_region: 'Mid-Atlantic region', pjm_western_region: 'Western region', western_region: 'Western region', pjm_southern_region: 'Southern region', southern_region: 'Southern region',
+  },
+  NYISO: {
+  capitl: 'Capital', centrl: 'Central', dunwod: 'Dunwoodie', genese: 'Genesee', hud_vl: 'Hudson Valley', longil: 'Long Island', mhk_vl: 'Mohawk Valley', millwd: 'Millwood', nyc: 'New York City',
+  },
+  // ISO-NE load zones, and the reliability regions its forecast uses for the same areas
+  ISONE: {
+    maine: 'Maine', me: 'Maine', newhampshire: 'New Hampshire', nh: 'New Hampshire', vermont: 'Vermont', vt: 'Vermont', connecticut: 'Connecticut', ct: 'Connecticut', rhodeisland: 'Rhode Island', ri: 'Rhode Island',
+    semass: 'Southeast Massachusetts', sema: 'Southeast Massachusetts', wcmass: 'West-Central Massachusetts', wcma: 'West-Central Massachusetts', nemassbost: 'Northeast Massachusetts and Boston', nema: 'Northeast Massachusetts and Boston',
+  },
+}
+const zoneName = (raw: string, iso: IsoId) => {
+  const k = zoneKey(raw).replace(/_(midatl|mtlf|tac)$/, '')
+  const known = ZONE_NAMES[iso]?.[k]
+  if (known) return known
+  const lrz = k.match(/^lrz([\d_]+)$/)
+  if (lrz) return `Zone ${lrz[1].split('_').join(', ')}`
+  return k.split('_').map((w) => (w.length <= 3 && !/^(far|new)$/.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))).join(' ')
+}
+/** Zone → hourly MW (the last reading of each hour; for forecasts, the newest run of each hour). */
+export function parseGsZones(json: string, set: GsZoneSet, iso: IsoId): Map<string, Point[]> {
+  const rows = gsRows(json)
+    .map((r) => ({ r, t: gsT(r.interval_start_utc ?? r.time_utc), pub: gsT(r.publish_time_utc) }))
+    .filter((x) => x.t)
+    .sort((a, b) => a.pub.localeCompare(b.pub) || a.t.localeCompare(b.t))
+  const by = new Map<string, Map<string, number>>()
+  const put = (name: string, t: string, v: unknown) => {
+    const n = num(v as number)
+    if (!name || ZONE_TOTAL.test(zoneKey(name)) || !Number.isFinite(n) || n <= 0) return
+    const label = zoneName(name, iso)
+    if (!by.has(label)) by.set(label, new Map())
+    by.get(label)!.set(`${t.slice(0, 13)}:00:00.000Z`, round(n, 0))
+  }
+  for (const { r, t } of rows) {
+    if (set.key) put(String(r[set.key] ?? ''), t, r[set.val ?? 'load'])
+    else for (const [k, v] of Object.entries(r)) if (typeof v === 'number' && !/_utc$|^interval|^publish|^time/.test(k)) put(k, t, v)
+  }
+  return new Map([...by].map(([name, m]) => [name, [...m].map(([t, v]) => ({ t, v })).sort((a, b) => a.t.localeCompare(b.t))]))
+}
+/** Fold this run's zone readings into what is on file: 26 hours of actuals, the forecast from an hour ago onward, the 24 largest zones. */
+export function keepZones(prev: ZoneLoad[] | undefined, actual: Map<string, Point[]> | undefined, forecast: Map<string, Point[]> | undefined, nowMs: number): ZoneLoad[] {
+  const cut = new Date(nowMs - 26 * 3600e3).toISOString()
+  const from = new Date(nowMs - 3600e3).toISOString()
+  const names = new Set([...(prev ?? []).map((z) => z.name), ...(actual?.keys() ?? []), ...(forecast?.keys() ?? [])])
+  const out: ZoneLoad[] = []
+  for (const name of names) {
+    const old = prev?.find((z) => z.name === name)
+    const a = new Map((old?.actual ?? []).map((p) => [p.t, p.v]))
+    for (const p of actual?.get(name) ?? []) a.set(p.t, p.v)
+    const f = forecast?.get(name)?.length ? forecast.get(name)! : (old?.forecast ?? [])
+    const z = { name, actual: [...a].map(([t, v]) => ({ t, v })).filter((p) => p.t >= cut).sort((x, y) => x.t.localeCompare(y.t)), forecast: f.filter((p) => p.t >= from) }
+    if (z.actual.length || z.forecast.length) out.push(z)
+  }
+  const size = (z: ZoneLoad) => z.actual.at(-1)?.v ?? z.forecast[0]?.v ?? 0
+  return out.sort((x, y) => size(y) - size(x)).slice(0, 24).sort((x, y) => x.name.localeCompare(y.name))
+}
+
+/** Where each operator's real-time reserve clearing prices are: long (a product column and a price column) or wide (one column per product). */
+export const GS_RESERVE_PRICES: Partial<Record<IsoId, { id: string; zone: string; long?: { product: string; price: string }; cols?: Record<string, string> }>> = {
+  PJM: { id: 'pjm_as_market_results_real_time_5_min', zone: 'locale', long: { product: 'ancillary_service', price: 'market_clearing_price' } },
+  MISO: { id: 'miso_as_mcp_real_time_5_min_ex_ante', zone: 'zone', cols: { spin: '10-minute spinning', supplemental: 'Supplemental', regulation: 'Regulation', ramp_up: 'Ramp up' } },
+  SPP: { id: 'spp_as_prices_real_time_5_min', zone: 'reserve_zone', cols: { spin: '10-minute spinning', supp: 'Supplemental', reg_up_service: 'Regulation up', ramp_up: 'Ramp up', unc_up: 'Uncertainty up' } },
+  NYISO: { id: 'nyiso_as_prices_real_time_5_min', zone: 'zone', cols: { spin_reserves_10_min: '10-minute spinning', non_spin_reserves_10_min: '10-minute non-spinning', reserves_30_min: '30-minute', regulation_capacity: 'Regulation' } },
+  CAISO: { id: 'caiso_as_prices_real_time_15_min', zone: 'region', cols: { spinning_reserves: '10-minute spinning', non_spinning_reserves: '10-minute non-spinning', regulation_up: 'Regulation up', regulation_down: 'Regulation down' } },
+  ISONE: { id: 'isone_reserve_zone_prices_designations_real_time_5_min', zone: 'reserve_zone_name', cols: { tmsr_clearing_price: '10-minute spinning', tmnsr_clearing_price: '10-minute non-spinning', tmor_clearing_price: '30-minute' } },
+}
+/** The newest interval's reserve prices: per product, the highest price across reserve zones and the zone that set it. */
+export function parseGsReservePrices(json: string, iso: IsoId): { at: string; rows: ReservePrice[] } | undefined {
+  const spec = GS_RESERVE_PRICES[iso]
+  const rows = gsRows(json)
+  if (!spec || !rows.length) return undefined
+  const stamp = (r: Record<string, unknown>) => gsT(r.interval_start_utc ?? r.time_utc)
+  const at = rows.map(stamp).sort().at(-1) ?? ''
+  const best = new Map<string, { price: number; zone: string; lo: number }>()
+  const put = (product: string, zone: string, v: unknown) => {
+    if (typeof v !== 'number' || !Number.isFinite(v) || !product) return
+    const cur = best.get(product)
+    if (!cur) best.set(product, { price: v, zone, lo: v })
+    else {
+      cur.lo = Math.min(cur.lo, v)
+      if (v > cur.price) Object.assign(cur, { price: v, zone })
+    }
+  }
+  for (const r of rows) {
+    if (stamp(r) !== at) continue
+    const zone = tidy(r[spec.zone])
+    if (spec.long) put(tidy(r[spec.long.product]).replace(/_/g, ' '), zone, r[spec.long.price])
+    else for (const [col, label] of Object.entries(spec.cols ?? {})) put(label, zone, r[col])
+  }
+  const out = [...best].map(([product, b]) => ({ product, price: round(b.price, 2), zone: b.price - b.lo > 0.005 && b.zone ? b.zone : undefined }))
+  return out.length ? { at, rows: out } : undefined
+}
+/** The spinning (or first listed) reserve price: the one number for a summary row. */
+export function leadReservePrice(s?: IsoSnapshot): ReservePrice | undefined {
+  const rows = s?.reservePrices?.rows ?? []
+  return rows.find((r) => /spin|synch/i.test(r.product) && !/non/i.test(r.product)) ?? rows.find((r) => !/regulation|ramp/i.test(r.product)) ?? rows[0]
+}
+
 const tidy = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim()
 const firstKey = (r: Record<string, unknown>, tests: RegExp[], want: 'string' | 'number') => {
   for (const re of tests) for (const [k, v] of Object.entries(r)) if (re.test(k) && typeof v === want && !/_utc$|^interval|^publish|time/.test(k)) return k
@@ -469,22 +590,33 @@ export const STATE_CENTER: Record<string, [number, number]> = {
 }
 
 // ---------- the diagnosis ----------
-export type DriverId = 'congestion' | 'demand' | 'supply' | 'reserves' | 'scarcity' | 'renewables' | 'thermal' | 'imports' | 'weather'
+export type DriverId = 'declared' | 'congestion' | 'demand' | 'supply' | 'reserves' | 'scarcity' | 'renewables' | 'thermal' | 'imports' | 'weather'
 export interface Driver {
   id: DriverId
+  /**
+   * A signal answers "is this grid under stress?" and can move its status. Context explains the day
+   * (what is running, what is flowing in) and never moves the status, whatever its size.
+   */
+  group: 'signal' | 'context'
   label: string
-  /** 0 calm, 1 worth watching, 2 strained, 3 severe. */
+  /** The question the reading answers, as an operator would ask it. */
+  question: string
+  /** 0 fine, 1 worth watching, 2 tight, 3 emergency. Always 0 for context. */
   score: 0 | 1 | 2 | 3
-  /** The reading in a few words: "+6.2% over forecast". */
+  /** The reading in a few words: "2,100 MW", "$310". */
   value: string
   /** One sentence: what is happening and where. */
   why: string
+  /** A bar for the card: where the reading sits between lo and hi, with an optional reference mark. */
+  bar?: { at: number; mark?: number; markLabel?: string }
 }
 const s3 = (v: number, a: number, b: number, c: number): 0 | 1 | 2 | 3 => (v >= c ? 3 : v >= b ? 2 : v >= a ? 1 : 0)
 const mw = (v: number) => (Math.abs(v) >= 10000 ? `${(v / 1000).toFixed(1)} GW` : `${Math.round(v).toLocaleString()} MW`)
 const usd = (v: number) => `${v < 0 ? '−' : ''}$${Math.abs(v).toFixed(Math.abs(v) >= 100 ? 0 : 2)}`
 const at = (pts: Point[] | undefined, t: string) => (pts?.length ? [...pts].reverse().find((p) => p.t <= t)?.v : undefined)
 const total = (r: MixRow, skip: Fuel[] = []) => FUELS.reduce((a, f) => a + (skip.includes(f.id) ? 0 : Math.max(0, r[f.id] ?? 0)), 0)
+const clamp = (v: number) => Math.max(0, Math.min(1, v))
+const hourLabel = (t: string) => new Date(t).toLocaleTimeString([], { hour: 'numeric' })
 
 /** The mix now and a day earlier (nearest row within 45 minutes). */
 export function mixNowAndBefore(mix?: FuelMix): { now?: MixRow; before?: MixRow } {
@@ -503,118 +635,167 @@ export function mixNowAndBefore(mix?: FuelMix): { now?: MixRow; before?: MixRow 
   return { now, before: best }
 }
 
-/** What is stressing one grid right now, the same nine questions for every operator.
- *  A driver is left out when the operator publishes nothing that answers it. */
+/**
+ * Is this grid under stress? Six questions an operator would ask, the same for every grid, answered
+ * from what it publishes: has it declared anything, are reserves thin, are prices signalling scarcity,
+ * is the network congested, is severe weather on the footprint, is demand running past the plan.
+ * After those come four readings that explain the day without judging it: wind and solar, the fuel
+ * mix against yesterday, imports and the nuclear fleet. A reading is left out when nothing answers it.
+ */
 export function diagnose(s: IsoSnapshot | undefined, cur: CurrentsData): Driver[] {
   if (!s) return []
   const out: Driver[] = []
   const info = ISOS.find((i) => i.id === s.id)!
   const last = s.load?.actual.at(-1)
-
-  // 1. congestion: price separation inside the footprint, and what is binding
+  const nowIso = new Date().toISOString()
   const priced = s.prices.filter((p) => Number.isFinite(p.rt))
+
+  // 1. the operator's own word
+  if (s.status) {
+    const lv = ({ normal: 0, watch: 1, alert: 2, emergency: 3 } as const)[s.status.level]
+    out.push({ id: 'declared', group: 'signal', label: 'Operator', question: 'Has the operator declared anything?', score: lv, value: lv === 0 ? 'Normal operations' : s.status.title, why: lv === 0 ? `${info.short} has no alert, watch or emergency notice in effect.` : (s.status.note ?? s.status.title) })
+  }
+
+  // 2. reserves: spare capacity now, and at the thinnest hour ahead where the operator posts its capacity
+  const res = s.reserves ?? capacityMargin(s)
+  // what the market pays for spinning reserve: near zero when plentiful, hundreds of dollars when short
+  const rp = leadReservePrice(s)
+  const rpScore = rp ? (rp.price >= 300 ? 2 : rp.price >= 100 ? 1 : 0) : 0
+  const rpNote = rp ? ` ${rp.product} reserve is clearing at $${rp.price.toFixed(2)}${rp.zone ? ` in ${rp.zone}` : ''}${rpScore ? ', a price that says reserves are short' : ''}.` : ''
+  if (!(res && Number.isFinite(res.mw)) && rp) {
+    out.push({
+      id: 'reserves', group: 'signal', label: 'Reserves', question: 'Is there enough in reserve?', score: rpScore as 0 | 1 | 2, value: `$${rp.price.toFixed(2)}`,
+      why: `${ISOS.find((i) => i.id === s.id)?.short ?? s.id} publishes no live reserve total, so the reserve price stands in.${rpNote} Watch from $100, tight from $300.`,
+      bar: { at: clamp(rp.price / 400), mark: 0.25, markLabel: '$100' },
+    })
+  }
+  if (res && Number.isFinite(res.mw)) {
+    const share = last ? (res.mw / last.v) * 100 : undefined
+    const score = res.floor !== undefined && res.floor > 0 ? (res.mw < res.floor * 0.85 ? 3 : res.mw < res.floor ? 2 : res.mw < res.floor * 1.5 ? 1 : 0) : res.mw < 0 ? 3 : share !== undefined ? (share < 3 ? 2 : share < 6 ? 1 : 0) : 0
+    // the thinnest hour in the next day: available capacity less forecast load
+    const fcst = s.load?.latest.length ? s.load.latest : (s.load?.dayAhead ?? [])
+    let thin: { t: string; v: number } | undefined
+    for (const c of s.load?.capacity ?? []) {
+      if (c.t <= nowIso) continue
+      const f = at(fcst, c.t)
+      if (f !== undefined && (!thin || c.v - f < thin.v)) thin = { t: c.t, v: c.v - f }
+    }
+    const scale = res.floor && res.floor > 0 ? res.floor * 3 : last ? last.v * 0.25 : Math.max(1, Math.abs(res.mw) * 2)
+    out.push({
+      id: 'reserves', group: 'signal', label: 'Reserves', question: 'Is there enough in reserve?', score: Math.max(score, rpScore) as 0 | 1 | 2 | 3, value: mw(res.mw),
+      why: `${res.label}${res.floor ? `, against a ${mw(res.floor)} floor where emergency steps begin` : share !== undefined ? `: ${share.toFixed(0)}% of load` : ''}.${thin ? ` Thinnest hour ahead: ${mw(thin.v)} spare around ${hourLabel(thin.t)}.` : ''}${rpNote}`,
+      bar: { at: clamp(res.mw / scale), mark: res.floor && res.floor > 0 ? clamp(res.floor / scale) : undefined, markLabel: res.floor ? 'floor' : undefined },
+    })
+  }
+
+  // 3. prices: is the market pricing scarcity? The level matters first, then the jump over day-ahead.
+  const hub = priced[0]
+  if (hub) {
+    const hi = priced.reduce((a, b) => (b.rt! > a.rt! ? b : a))
+    const d = Number.isFinite(hub.da) ? hub.rt! - hub.da! : undefined
+    const level = hub.rt! >= 1000 ? 3 : hub.rt! >= 400 ? 2 : hub.rt! >= 150 ? 1 : 0
+    const jump = d !== undefined && hub.rt! >= 100 && d >= 75 ? 1 : 0
+    const hot = priced.filter((p) => p.rt! >= 150).length
+    const top = Math.max(100, hub.rt! * 1.25, (hub.da ?? 0) * 1.25)
+    out.push({
+      id: 'scarcity', group: 'signal', label: 'Prices', question: 'Are prices signalling scarcity?', score: Math.max(level, jump) as 0 | 1 | 2 | 3, value: usd(hub.rt!),
+      why: `${hub.label} is ${usd(hub.rt!)} in real time${d !== undefined ? `, ${d >= 0 ? `${usd(d)} above` : `${usd(-d)} below`} its day-ahead price` : ''}.${hot > 0 ? ` ${hot} of ${priced.length} priced points are above $150; the highest is ${hi.label} at ${usd(hi.rt!)}.` : level === 0 ? ' Nothing in the footprint is priced like a shortage.' : ''}`,
+      bar: { at: clamp(Math.max(0, hub.rt!) / top), mark: Number.isFinite(hub.da) ? clamp(Math.max(0, hub.da!) / top) : undefined, markLabel: 'day-ahead' },
+    })
+  }
+
+  // 4. congestion: how far apart prices are inside the footprint, and what is binding
   if (priced.length >= 2) {
     const hi = priced.reduce((a, b) => (b.rt! > a.rt! ? b : a))
     const lo = priced.reduce((a, b) => (b.rt! < a.rt! ? b : a))
     const spread = hi.rt! - lo.rt!
     const top = topConstraint(s.constraints)
-    out.push({ id: 'congestion', label: 'Congestion', score: s3(spread, 25, 75, 200), value: `${usd(spread)} spread`, why: spread < 25 ? `Prices are within ${usd(spread)} of each other across the footprint.` : `${hi.label} is ${usd(spread)} above ${lo.label}${top ? `; the costliest binding limit is ${top.name} at ${usd(Math.abs(top.shadow))}/MWh` : ''}.` })
+    out.push({
+      id: 'congestion', group: 'signal', label: 'Congestion', question: 'Is the network splitting prices apart?', score: s3(spread, 50, 150, Infinity), value: `${usd(spread)} apart`,
+      why: spread < 50 ? `Prices are within ${usd(spread)} of each other across the footprint${top ? `; the costliest binding limit is ${top.name} at ${usd(Math.abs(top.shadow))}` : ''}.` : `${hi.label} (${usd(hi.rt!)}) is ${usd(spread)} above ${lo.label} (${usd(lo.rt!)})${top ? `; the costliest binding limit is ${top.name} at ${usd(Math.abs(top.shadow))}/MWh` : ''}.`,
+      bar: { at: clamp(spread / 200) },
+    })
   }
 
-  // 2. demand against the forecast
+  // 5. weather on the footprint
+  {
+    const wx = cur.alerts.filter((a) => a.isos.includes(s.id))
+    const warn = wx.filter((a) => /warning|emergency/i.test(a.event))
+    const kinds = [...new Set(wx.map((a) => a.event))]
+    out.push({
+      id: 'weather', group: 'signal', label: 'Weather', question: 'Is severe weather on the footprint?', score: warn.length >= 3 ? 2 : wx.length ? 1 : 0, value: wx.length ? `${wx.length} alert${wx.length === 1 ? '' : 's'}` : 'Quiet',
+      why: wx.length ? `${kinds.slice(0, 3).join(', ')} in ${[...new Set(wx.flatMap((a) => a.states))].slice(0, 6).join(', ')}.` : 'No heat, cold, winter storm, wind or fire warnings in the footprint.',
+    })
+  }
+
+  // 6. demand against the plan, and the peak still to come
   const fc = last ? at(s.load?.dayAhead.length ? s.load.dayAhead : s.load?.latest, last.t) : undefined
   if (last && fc) {
     const miss = ((last.v - fc) / fc) * 100
-    out.push({ id: 'demand', label: 'Demand vs forecast', score: s3(miss, 3, 6, 10), value: `${miss >= 0 ? '+' : '−'}${Math.abs(miss).toFixed(1)}%`, why: miss >= 3 ? `Load is ${mw(last.v - fc)} above what was forecast for this hour.` : miss <= -3 ? `Load is ${mw(fc - last.v)} below forecast.` : 'Load is tracking the forecast.' })
+    const ahead = [...(s.load?.latest ?? []), ...(s.load?.dayAhead ?? [])].filter((p) => p.t > nowIso && p.t < new Date(Date.now() + 18 * 3600e3).toISOString())
+    const peak = ahead.length ? ahead.reduce((a, b) => (b.v > a.v ? b : a)) : undefined
+    out.push({
+      id: 'demand', group: 'signal', label: 'Demand', question: 'Is demand running past the forecast?', score: s3(miss, 4, 8, Infinity), value: `${miss >= 0 ? '+' : '−'}${Math.abs(miss).toFixed(1)}%`,
+      why: `${miss >= 4 ? `Load is ${mw(last.v - fc)} above what was forecast for this hour.` : miss <= -4 ? `Load is ${mw(fc - last.v)} below forecast.` : `Load (${mw(last.v)}) is tracking the forecast.`}${peak ? ` Next peak: ${mw(peak.v)} around ${hourLabel(peak.t)}.` : ''}`,
+      bar: { at: clamp(0.5 + miss / 20), mark: 0.5, markLabel: 'forecast' },
+    })
   }
 
-  // 3. reserves
-  const res = s.reserves ?? capacityMargin(s)
-  if (res && Number.isFinite(res.mw)) {
-    const share = last ? (res.mw / last.v) * 100 : undefined
-    const score = res.floor === 0 ? (res.mw < 0 ? 3 : share !== undefined && share < 3 ? 2 : share !== undefined && share < 8 ? 1 : 0) : res.floor !== undefined && res.floor > 0 ? (res.mw < res.floor * 0.85 ? 3 : res.mw < res.floor ? 2 : res.mw < res.floor * 1.5 ? 1 : 0) : share !== undefined ? (share < 3 ? 3 : share < 6 ? 2 : share < 10 ? 1 : 0) : res.mw < 0 ? 3 : 0
-    out.push({ id: 'reserves', label: 'Reserves', score: score as 0 | 1 | 2 | 3, value: mw(res.mw), why: `${res.label}: ${mw(res.mw)}${res.floor ? `, against a ${mw(res.floor)} floor` : share !== undefined ? `, ${share.toFixed(0)}% of load` : ''}.` })
-  }
-
-  // 4. scarcity pricing: real-time against day-ahead at the lead hub
-  const hub = priced[0]
-  if (hub && Number.isFinite(hub.da)) {
-    const d = hub.rt! - hub.da!
-    out.push({ id: 'scarcity', label: 'Real-time vs day-ahead price', score: hub.rt! >= 1000 ? 3 : hub.rt! < 60 ? 0 : s3(d, 40, 100, 300), value: `${d >= 0 ? '+' : '−'}${usd(Math.abs(d))}`, why: d >= 20 ? `${hub.label} is ${usd(hub.rt!)} in real time against ${usd(hub.da!)} day-ahead: the system is shorter than the day-ahead market expected.` : d <= -20 ? `${hub.label} is ${usd(Math.abs(d))} under its day-ahead price: more supply or less load than expected.` : `${hub.label} is close to its day-ahead price.` })
-  }
-
-  // 5. wind and solar against the forecast (or against yesterday where no forecast is published)
+  // ----- context: explains the day, never changes the status -----
   const { now, before } = mixNowAndBefore(s.mix)
   if (now) {
-    const parts: { f: 'wind' | 'solar'; short: number; basis: string }[] = []
+    const parts: string[] = []
     for (const f of ['wind', 'solar'] as const) {
+      const have = now[f] ?? 0
       const exp = at(f === 'wind' ? s.windForecast : s.solarForecast, now.t)
-      if (exp !== undefined && exp > 200) parts.push({ f, short: exp - (now[f] ?? 0), basis: 'forecast' })
-      else if (before && (before[f] ?? 0) > 200) parts.push({ f, short: (before[f] ?? 0) - (now[f] ?? 0), basis: 'this time yesterday' })
+      const name = f === 'wind' ? 'Wind' : 'Solar'
+      if (exp !== undefined && exp > 200) parts.push(`${name} is ${mw(have)}, ${have >= exp ? `${mw(have - exp)} above` : `${mw(exp - have)} below`} the operator’s forecast`)
+      else if (have > 50 || (before?.[f] ?? 0) > 50) parts.push(`${name} is ${mw(have)}${before ? ` (${mw(before[f] ?? 0)} this time yesterday)` : ''}`)
     }
-    if (parts.length) {
-      const worst = parts.reduce((a, b) => (b.short > a.short ? b : a))
-      const share = last ? (worst.short / last.v) * 100 : (worst.short / Math.max(1, total(now))) * 100
-      out.push({ id: 'renewables', label: 'Wind and solar', score: s3(share, 3, 7, 12), value: `${worst.short >= 0 ? '−' : '+'}${mw(Math.abs(worst.short))} ${worst.f}`, why: worst.short > 0 ? `${worst.f === 'wind' ? 'Wind' : 'Solar'} is ${mw(worst.short)} below ${worst.basis}${share >= 3 ? `, ${share.toFixed(0)}% of load that other plants have to cover` : ''}.` : `${worst.f === 'wind' ? 'Wind' : 'Solar'} is ${mw(-worst.short)} above ${worst.basis}.` })
-    }
+    const both = (now.wind ?? 0) + (now.solar ?? 0)
+    const share = (both / Math.max(1, total(now))) * 100
+    if (parts.length) out.push({ id: 'renewables', group: 'context', label: 'Wind and solar', question: 'How much is wind and solar carrying?', score: 0, value: `${share.toFixed(0)}% of output`, why: `${parts.join('. ')}.` })
   }
-
-  // 6. thermal fleet: nuclear units down or derated, gas and coal against yesterday
+  if (now && before) {
+    const moves = (['gas', 'coal', 'nuclear', 'hydro', 'wind', 'solar'] as Fuel[]).map((f) => ({ f, d: (now[f] ?? 0) - (before[f] ?? 0) })).sort((a, b) => a.d - b.d)
+    const down = moves[0]
+    const up = moves.at(-1)!
+    const big = Math.abs(down.d) >= Math.abs(up.d) ? down : up
+    out.push({ id: 'supply', group: 'context', label: 'Fuel mix', question: 'What changed from yesterday?', score: 0, value: `${fuelInfo(big.f).label} ${big.d < 0 ? '−' : '+'}${mw(Math.abs(big.d))}`, why: `${down.d < 0 ? `${fuelInfo(down.f).label} is ${mw(-down.d)} below this time yesterday` : 'Nothing is running below yesterday'}${up.d > 0 ? `; ${fuelInfo(up.f).label.toLowerCase()} is ${mw(up.d)} higher` : ''}. Plants trade places every day as wind, sun and prices move.` })
+  }
+  const ti = s.interchange?.at(-1) ?? (now?.imports !== undefined ? { t: now.t, v: now.imports } : undefined)
+  if (ti && last) {
+    const share = (Math.abs(ti.v) / last.v) * 100
+    out.push({ id: 'imports', group: 'context', label: 'Imports', question: 'Is power flowing in or out?', score: 0, value: `${ti.v >= 0 ? 'Importing' : 'Exporting'} ${mw(Math.abs(ti.v))}`, why: ti.v >= 0 ? `Neighbors are supplying about ${share.toFixed(0)}% of load.` : `${info.short} is sending ${mw(-ti.v)} to its neighbors.` })
+  }
   const units = cur.reactors.filter((r) => r.iso === s.id)
   if (units.length) {
     const down = units.filter((r) => r.power < 90)
-    const lost = down.reduce((a, r) => a + (100 - r.power) / 100, 0)
-    out.push({ id: 'thermal', label: 'Nuclear fleet', score: s3(lost / units.length, 0.08, 0.2, 0.35), value: down.length ? `${down.length} of ${units.length} units reduced` : `${units.length} units at full power`, why: down.length ? `${down.map((r) => `${r.unit} ${r.power}%`).slice(0, 4).join(', ')}${down.length > 4 ? ` and ${down.length - 4} more` : ''}.` : 'Every nuclear unit in the footprint is at or near full power.' })
+    out.push({ id: 'thermal', group: 'context', label: 'Nuclear fleet', question: 'Are the nuclear units running?', score: 0, value: down.length ? `${units.length - down.length} of ${units.length} at full power` : `All ${units.length} at full power`, why: down.length ? `${down.map((r) => `${r.unit} ${r.power}%`).slice(0, 4).join(', ')}${down.length > 4 ? ` and ${down.length - 4} more` : ''}. Refueling and maintenance outages are routine outside summer and deep winter.` : 'Every nuclear unit in the footprint is at or near full power.' })
   }
-
-  // 7. supply mix shift: what is carrying the load compared with yesterday
-  if (now && before) {
-    const moves = (['gas', 'coal', 'nuclear', 'hydro', 'wind', 'solar', 'imports'] as Fuel[]).map((f) => ({ f, d: (now[f] ?? 0) - (before[f] ?? 0) })).sort((a, b) => a.d - b.d)
-    const down = moves[0]
-    const up = moves.at(-1)!
-    const base = Math.max(1, total(before))
-    out.push({ id: 'supply', label: 'Supply mix shift', score: s3((-down.d / base) * 100, 4, 9, 15), value: `${fuelInfo(down.f).label} ${down.d <= 0 ? '−' : '+'}${mw(Math.abs(down.d))}`, why: down.d < 0 ? `${fuelInfo(down.f).label} is ${mw(-down.d)} below this time yesterday${up.d > 0 ? `; ${fuelInfo(up.f).label.toLowerCase()} is up ${mw(up.d)}` : ''}.` : 'Every fuel is producing as much as this time yesterday or more.' })
-  }
-
-  // 8. imports
-  const ti = s.interchange?.at(-1) ?? (now?.imports !== undefined ? { t: now.t, v: now.imports } : undefined)
-  if (ti && last) {
-    const share = (ti.v / last.v) * 100
-    out.push({ id: 'imports', label: 'Imports', score: s3(share, 10, 18, 25), value: `${ti.v >= 0 ? 'importing' : 'exporting'} ${mw(Math.abs(ti.v))}`, why: ti.v >= 0 ? `Neighbors are supplying ${share.toFixed(0)}% of load.` : `${info.short} is sending ${mw(-ti.v)} to its neighbors.` })
-  }
-
-  // 9. weather
-  const wx = cur.alerts.filter((a) => a.isos.includes(s.id))
-  const warn = wx.filter((a) => /warning/i.test(a.event))
-  out.push({ id: 'weather', label: 'Weather', score: warn.length >= 3 ? 2 : wx.length ? 1 : 0, value: wx.length ? `${wx.length} warning${wx.length === 1 ? '' : 's'}` : 'quiet', why: wx.length ? `${[...new Set(wx.map((a) => a.event))].slice(0, 3).join(', ')} in ${[...new Set(wx.flatMap((a) => a.states))].slice(0, 6).join(', ')}.` : 'No grid-straining weather warnings in the footprint.' })
-  // Context drivers explain a grid's day; on their own they are not distress, so their scale stops short of red.
-  for (const d of out) d.score = Math.min(d.score, CONTEXT_CAP[d.id] ?? 3) as 0 | 1 | 2 | 3
   return out
 }
-/** How far a driver that only gives context can climb. Reserves and scarcity pricing are the direct signs and are not capped. */
-const CONTEXT_CAP: Partial<Record<Driver['id'], number>> = { supply: 1, imports: 1, congestion: 2, renewables: 2, thermal: 2, weather: 2 }
 export const topConstraint = (cs: Constraint[]) => {
   const rt = cs.filter((c) => c.market === 'RT')
   const pool = rt.length ? rt : cs
   return pool.length ? pool.reduce((a, b) => (Math.abs(b.shadow) > Math.abs(a.shadow) ? b : a)) : undefined
 }
 /**
- * One level per grid. What can raise it: the operator's own declared condition, thin reserves, and
- * scarcity pricing. Everything else (a shifted fuel mix, imports, congestion, a forecast miss, weather)
- * is context: it can put a grid on Watch, and a large forecast miss counts as Tight only when prices
- * confirm it. A change in the supply mix alone never reads as a grid in trouble.
+ * One level per grid, set by the signals alone. The operator's own declaration, thin reserves and
+ * scarcity prices set it directly. Congestion, weather and a demand miss are secondary: on their own
+ * they can raise a grid to Watch and no higher, and it takes a strong one (tight, not merely present).
+ * Context readings (fuel mix, wind and solar, imports, nuclear units) never change it.
  */
 export function stress(s: IsoSnapshot | undefined, drivers: Driver[]): { score: 0 | 1 | 2 | 3; level: Level; lead?: Driver } {
-  const declared = ({ normal: 0, watch: 1, alert: 2, emergency: 3 } as const)[s?.status?.level ?? 'normal']
-  const direct = drivers.filter((d) => d.id === 'reserves' || d.id === 'scarcity').sort((a, b) => b.score - a.score)
-  const context = drivers.filter((d) => d.id !== 'reserves' && d.id !== 'scarcity').sort((a, b) => b.score - a.score)
-  const rt = s?.prices.find((p) => Number.isFinite(p.rt))?.rt
-  const price = rt === undefined ? 0 : rt >= 1000 ? 3 : rt >= 400 ? 2 : rt >= 150 ? 1 : 0
-  const hard = Math.max(direct[0]?.score ?? 0, price)
-  let score = Math.max(declared, hard)
-  if (score < 1 && (context[0]?.score ?? 0) >= 2) score = 1
-  if (score < 2 && hard >= 1 && (drivers.find((d) => d.id === 'demand')?.score ?? 0) >= 2) score = 2
-  const lead = direct[0]?.score ? direct[0] : context[0]?.score ? context[0] : undefined
+  void s
+  const sig = drivers.filter((d) => d.group === 'signal')
+  const primary = sig.filter((d) => d.id === 'declared' || d.id === 'reserves' || d.id === 'scarcity').sort((a, b) => b.score - a.score)
+  const secondary = sig.filter((d) => d.id === 'congestion' || d.id === 'weather' || d.id === 'demand').sort((a, b) => b.score - a.score)
+  let score: number = primary[0]?.score ?? 0
+  if (score < 1 && (secondary[0]?.score ?? 0) >= 2) score = 1
+  // already short, and a second strain on top of it
+  if (score === 1 && primary[0]?.score === 1 && secondary.filter((d) => d.score >= 2).length >= 2) score = 2
+  const lead = primary[0]?.score ? primary[0] : (secondary[0]?.score ?? 0) >= 2 ? secondary[0] : undefined
   return { score: score as 0 | 1 | 2 | 3, level: (['normal', 'watch', 'alert', 'emergency'] as const)[score], lead: score > 0 ? lead : undefined }
 }
 export const STRESS_COLOR = ['#22c55e', '#eab308', '#f97316', '#ef4444'] as const

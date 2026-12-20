@@ -500,3 +500,42 @@
 .cur-mk.price em { font-style: normal; font-size: 9.5px; font-weight: 700; color: #b45309; grid-column: 2; text-align: start; font-variant-numeric: tabular-nums; }
 :root[data-theme='dark'] .cur-mk.price em { color: #fbbf24; }
 .cur-mk.price.da i { grid-row: 1 / 4; }
+
+/* is it under stress: signal cards, then quiet context */
+.cur-verdict { margin: 2px 0 10px; font-size: 14.5px; line-height: 1.4; color: var(--muted); }
+.cur-verdict b { color: var(--ink); }
+.cur-signals { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; }
+.cur-signals li { border-radius: 12px; background: color-mix(in srgb, var(--ink) 4%, transparent); box-shadow: inset 3px 0 0 var(--c); min-width: 0; }
+.cur-signals li.s0 { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--c) 55%, transparent); }
+.cur-signals li.open { grid-column: 1 / -1; }
+.cur-signals button { display: grid; gap: 6px; width: 100%; padding: 10px 12px 10px 14px; text-align: start; color: inherit; }
+.cur-sig-q { display: flex; align-items: center; gap: 7px; font: 700 12px/1.2 var(--text); letter-spacing: 0.02em; color: var(--muted); }
+.cur-sig-q i { font-style: normal; width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 22%, transparent); color: var(--ink); font-size: 11px; flex: none; }
+.cur-sig-a { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.cur-sig-a b { font: 800 21px/1.1 var(--display, var(--text)); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.cur-sig-a em { font: 800 11px/1 var(--text); font-style: normal; text-transform: uppercase; letter-spacing: 0.07em; padding: 5px 8px; border-radius: 999px; background: color-mix(in srgb, var(--c) 20%, transparent); color: var(--ink); white-space: nowrap; }
+.cur-signals li.s2 .cur-sig-a em, .cur-signals li.s3 .cur-sig-a em { background: var(--c); color: #fff; }
+.cur-sig-bar { position: relative; display: block; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 18%, transparent); }
+.cur-sig-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--c); }
+.cur-sig-bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); border-radius: 1px; }
+.cur-signals small { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.cur-sig-more { font: 700 11.5px/1 var(--text); color: var(--accent-ink); }
+.cur-signals .cur-d-trend, .cur-context .cur-d-trend { padding: 0 12px 10px 14px; }
+.cur-ctx-h { margin-top: 14px; }
+.cur-ctx-h small { font: 500 12px/1 var(--text); text-transform: none; letter-spacing: 0; color: var(--muted); margin-inline-start: 6px; }
+.cur-context { list-style: none; margin: 0; padding: 0; }
+.cur-context li { border-bottom: 1px solid var(--line); }
+.cur-context button { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: start; width: 100%; padding: 8px 0; text-align: start; color: inherit; }
+.cur-context i { font-style: normal; color: var(--muted); font-size: 12px; text-align: center; padding-top: 2px; }
+.cur-context span { display: grid; gap: 2px; min-width: 0; }
+.cur-context strong { font-size: 13.5px; font-weight: 600; }
+.cur-context small { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.cur-context b { font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* reserve clearing prices */
+.cur-rp { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; }
+.cur-rp li { display: grid; gap: 2px; padding: 8px 10px; background: var(--surface); border-radius: 10px; border-left: 3px solid #22c55e; }
+.cur-rp li.hot { border-left-color: #f97316; }
+.cur-rp span { font-size: 11.5px; color: var(--muted); font-weight: 700; }
+.cur-rp b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.cur-rp small { font-size: 11.5px; color: var(--muted); }

@@ -22,7 +22,7 @@ import {
   parseMisoRtPrices, parseNyisoConstraints, parseNyisoDaPrices, parseNyisoEvents, parseNyisoForecast, parseNyisoGenOutages, parseNyisoLoad, parseNyisoOutages, parseNyisoRtPrices, parseReactors, parseSppConstraints, parseSppMtlf, parseSppRtPrices,
   frParagraphs, keepTracks, parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries,
 } from '../src/data/currents.ts'
-import { capacityMargin, keepMix, parseGsCatalog, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
+import { capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
 
 const OUT = new URL('../src/data/currents.json', import.meta.url).pathname
 const CACHE = new URL('../.cache/', import.meta.url).pathname
@@ -557,7 +557,7 @@ if (GS_KEY) {
       cat = { at: iso(now), sets }
       keep('currents-gs-catalog.json', cat)
       // what the catalog offers for the pieces not yet read from it, for the build log
-      for (const d of sets.filter((x) => /^(pjm|ercot|miso|spp|caiso|nyiso|isone)_/.test(x.id) && /constraint|shadow|outage|load|reserve|_as_|ancillary|interface|transfer/.test(x.id)))
+      for (const d of sets.filter((x) => /^(pjm|ercot|miso|spp|caiso|nyiso|isone)_/.test(x.id) && /constraint|shadow|marginal|outage|load|reserve|_as_|ancillary|interface|transfer/.test(x.id)))
         report.push(`note Grid Status has ${d.id} [${d.freq ?? '?'}]: ${d.cols.join(',').slice(0, 260)}`)
     }
   }
@@ -576,6 +576,52 @@ if (GS_KEY) {
       seen[id] = iso(now)
     }
   }
+  // zone load and reserve prices are read only here, so carry them over from the last run first
+  for (const s of Object.values(isos)) {
+    if (!s) continue
+    s.zones ??= prev.isos[s.id]?.zones
+    s.reservePrices ??= prev.isos[s.id]?.reservePrices
+  }
+  // Load by zone, hourly: the last day once, then only the hours since; the forecast ahead a few times a day.
+  for (const id of Object.keys(GS_ZONE_LOAD) as IsoId[]) {
+    const s = isos[id]
+    const spec = GS_ZONE_LOAD[id]!
+    if (!s) continue
+    const hourAgo = iso(new Date(now.getTime() - 55 * 60e3))
+    let actual: Map<string, Point[]> | undefined
+    let forecast: Map<string, Point[]> | undefined
+    if (!(seen[`za:${id}`] > hourAgo)) {
+      const newest = (s.zones ?? []).map((z) => z.actual.at(-1)?.t ?? '').sort().at(-1)
+      const from = new Date(Math.max(now.getTime() - 24 * 3600e3, newest ? new Date(newest).getTime() + 3600e3 : 0))
+      if (from.getTime() < now.getTime() - 50 * 60e3) {
+        const got = await step(`${id} load by zone (Grid Status ${spec.actual.id})`, async () => Object.fromEntries(parseGsZones(await gs(`datasets/${spec.actual.id}/query?${new URLSearchParams({ start_time: iso(from), end_time: iso(now), return_format: 'json', limit: '600' })}`), spec.actual, id)), null as Record<string, Point[]> | null, true)
+        if (got) {
+          actual = new Map(Object.entries(got))
+          seen[`za:${id}`] = iso(now)
+        }
+      }
+    }
+    const reach = (s.zones ?? []).map((z) => z.forecast.at(-1)?.t ?? '').sort().at(-1) ?? ''
+    if (spec.forecast && (!(seen[`zf:${id}`] > iso(new Date(now.getTime() - 8 * 3600e3))) || reach < iso(new Date(now.getTime() + 6 * 3600e3))) && !(seen[`zf:${id}`] > hourAgo)) {
+      const hour = new Date(Math.floor(now.getTime() / 3600e3) * 3600e3)
+      const got = await step(`${id} load forecast by zone (Grid Status ${spec.forecast.id})`, async () => Object.fromEntries(parseGsZones(await gs(`datasets/${spec.forecast!.id}/query?${new URLSearchParams({ start_time: iso(hour), end_time: iso(new Date(hour.getTime() + 30 * 3600e3)), publish_time: 'latest_report', return_format: 'json', limit: spec.forecast!.key ? '400' : '40' })}`), spec.forecast!, id)), null as Record<string, Point[]> | null, true)
+      seen[`zf:${id}`] = iso(now) // asked: do not ask again within the hour, whatever came back
+      if (got) forecast = new Map(Object.entries(got))
+    }
+    const zones = keepZones(s.zones, actual, forecast, now.getTime())
+    if (zones.length) s.zones = zones
+  }
+  // Reserve clearing prices, newest interval, once an hour.
+  for (const id of Object.keys(GS_RESERVE_PRICES) as IsoId[]) {
+    const s = isos[id]
+    const spec = GS_RESERVE_PRICES[id]!
+    if (!s || seen[`rp:${id}`] > iso(new Date(now.getTime() - 55 * 60e3))) continue
+    const got = await step(`${id} reserve prices (Grid Status ${spec.id})`, async () => parseGsReservePrices(await gs(`datasets/${spec.id}/query?${new URLSearchParams({ time: 'latest', return_format: 'json', limit: '60' })}`), id) ?? null, null as IsoSnapshot['reservePrices'] | null, true)
+    seen[`rp:${id}`] = iso(now)
+    if (got) s.reservePrices = got
+  }
+  // a price read more than three hours ago is no longer "now"
+  for (const s of Object.values(isos)) if (s?.reservePrices && s.reservePrices.at < iso(new Date(now.getTime() - 3 * 3600e3))) delete s.reservePrices
   keep('currents-gs-constraints.json', seen)
 // Once an hour, or whenever a call was turned away, log the plan's allowance and its rate limits.
 if (now.getUTCMinutes() < 6 || gsLimited) {
