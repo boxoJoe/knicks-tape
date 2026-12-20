@@ -78,7 +78,7 @@ export function World({ open, activeId }: { open: (s: Story) => void; activeId?:
         )}
       </Mod>
 
-      <Mod title="Conflict tracker" note="Stories today · 7-day share of world coverage (GDELT) · star to pin">
+      <Mod title="Conflict tracker" note="Stories today · share of our coverage in 6-hour steps, up to 7 days · star to pin">
         <div className="reg-conflicts">
           {conflicts.map(({ c, today, pulse }) => {
             const last = pulse.at(-1) ?? 0

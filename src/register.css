@@ -220,3 +220,52 @@
 .reg-latest { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .reg-latest li { display: grid; grid-template-columns: auto 1fr; gap: 8px; font-size: 14px; line-height: 1.3; }
 .reg-latest small { color: var(--muted); }
+
+/* ---- search, following, since you last looked ---- */
+.reg-search { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.reg-search input { flex: 1 1 220px; min-width: 0; font: 500 16px/1.2 var(--text); padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card, transparent); color: var(--ink); }
+.reg-search input:focus { outline: 2px solid #c8102e; outline-offset: 1px; }
+.reg-search small { color: var(--muted); font-size: 13px; }
+.reg-search button, .reg-since-bar button { font: 700 13px/1 var(--text); padding: 9px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); }
+.reg-search button.on, .reg-since-bar button.on { background: #0f1d33; color: #efe6d2; border-color: #0f1d33; }
+.reg-follows { list-style: none; margin: 0; padding: 0; }
+.reg-follows li { display: grid; grid-template-columns: 1fr auto; align-items: center; border-bottom: 1px solid var(--line); }
+.reg-follows li.on .reg-follow strong { color: #c8102e; }
+.reg-follow { display: grid; gap: 2px; padding: 8px 0; text-align: start; min-width: 0; }
+.reg-follow span { display: flex; gap: 8px; align-items: baseline; }
+.reg-follow strong { font: 700 16px/1.2 var(--serif); }
+.reg-follow b { font: 700 12px/1 var(--text); background: #c8102e; color: #fff; padding: 3px 7px; border-radius: 999px; }
+.reg-follow small { color: var(--muted); font-size: 13px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.reg-unfollow { font-size: 20px; color: var(--muted); padding: 6px 10px; }
+.reg-since { border-inline-start: 4px solid #c8102e; padding-inline-start: 12px; display: grid; gap: 8px; }
+.reg-since-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14.5px; }
+.reg-since-bar span { flex: 1 1 200px; }
+.reg-since-bar b { color: #c8102e; }
+.reg-away ol { margin: 4px 0 0; padding: 0; list-style: none; counter-reset: away; }
+.reg-away li { counter-increment: away; display: grid; grid-template-columns: 22px 1fr; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.reg-away li::before { content: counter(away); font: 700 16px/1.3 var(--serif); color: #c8102e; }
+.reg-away button { text-align: start; font-weight: 650; line-height: 1.3; }
+.reg-away small { color: var(--muted); font-weight: 500; font-size: 12.5px; }
+/* ---- economy strip ---- */
+.reg-quotes { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.reg-quotes.wrap { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); overflow: visible; }
+.reg-quote { flex: 0 0 132px; display: grid; gap: 2px; padding: 9px 10px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--muted); }
+.reg-quote span { font: 700 11px/1.2 var(--text); text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reg-quote b { font: 700 19px/1.1 var(--serif); color: var(--ink); font-variant-numeric: tabular-nums; }
+.reg-quote small { font: 700 12.5px/1 var(--text); font-variant-numeric: tabular-nums; }
+.reg-quote.up small, .reg-quote.up .spark { color: light-dark(#15803d, #4ade80); }
+.reg-quote.down small, .reg-quote.down .spark { color: light-dark(#b91c1c, #f87171); }
+.reg-econ-cal { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.reg-econ-cal b { display: inline-block; min-width: 92px; }
+.reg-econ-cal small { color: var(--muted); }
+/* ---- bills by stage ---- */
+.reg-bills em.stage { font-style: normal; font-weight: 700; color: var(--muted); }
+.reg-bills em.s2, .reg-bills em.s3 { color: #7c3aed; }
+.reg-bills em.s4, .reg-bills em.s5 { color: #15803d; }
+.reg-stage { display: grid !important; grid-template-columns: repeat(6, 1fr); gap: 3px; margin: 5px 0 3px; max-width: 260px; }
+.reg-stage i { height: 5px; border-radius: 3px; background: var(--line); }
+.reg-stage i.on { background: #7c3aed; }
+.reg-bill-links { display: grid; gap: 4px; padding: 0 0 8px; font-size: 13.5px; }
+.reg-bill-links a, .reg-bill-links button { text-align: start; color: var(--accent-ink); font-weight: 600; line-height: 1.3; }
+.reg-bill-links small { color: var(--muted); font-weight: 500; }
+.cal-text small { display: block; font: 700 11px/1.3 var(--text); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }

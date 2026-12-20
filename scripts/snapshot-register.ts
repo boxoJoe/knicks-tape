@@ -1,6 +1,6 @@
 // The Register's intelligence snapshot: Congress (votes, floor, bills, hearings,
 // laws), presidential documents and major rules, election calendars,
-// prediction markets, conflict coverage (GDELT), earthquakes, severe weather,
+// prediction markets, markets and economic readings, earthquakes, severe weather,
 // global disasters, travel advisories and Wikipedia's daily current events.
 // Writes src/data/register.json. Run by the scheduled GitHub build every 10 minutes.
 //   node scripts/snapshot-register.ts
@@ -8,9 +8,9 @@
 // witnesses and testimony, and the bill tracker. Without it a shared demo key is tried.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import {
-  ADVISORY_URL, CONFLICTS, congressFor, EMPTY_REGISTER, FR_PRESIDENTIAL, FR_RULES, GDACS_URL, GDELT, mergeMarkets, NWS_URL, parseAdvisories, parseCongressBills, parseCurrentEvents,
-  parseElectionCalendar, parseFederalRegister, parseFloor, parseGdacs, parseGdelt, parseGovInfo, parseHouseRoll, parseMeeting, parseNws, parsePolymarket, parseQuakes, parseSenateHearings,
-  parseSenateVotes, POLYMARKET, USGS_URL, type Hearing, type RegisterData, type Vote,
+  ADVISORY_URL, congressFor, EMPTY_REGISTER, FR_PRESIDENTIAL, FR_RULES, FRED, FRED_URL, GDACS_URL, mergeMarkets, NWS_URL, parseAdvisories, parseCongressBills, parseCurrentEvents,
+  parseElectionCalendar, parseFederalRegister, parseFedCalendar, parseFloor, parseFred, parseGdacs, parseGovInfo, parseHouseRoll, parseIcs, parseMeeting, parseNws, parsePolymarket, parseQuakes, parseSenateHearings,
+  parseSenateVotes, parseUsElectionDates, parseYahoo, POLYMARKET, USGS_URL, usElectionDays, YAHOO, YAHOO_URL, type EconEvent, type Election, type Hearing, type Quote, type RegisterData, type Vote,
 } from '../src/data/register.ts'
 
 const OUT = new URL('../src/data/register.json', import.meta.url).pathname
@@ -31,8 +31,8 @@ const get = async (url: string, accept = 'application/json, application/rss+xml,
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return r.text()
 }
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const report: string[] = []
+const notes: string[] = []
 // The last good copy lives in .cache/ (kept between GitHub runs); the committed file is only a seed.
 const LAST = CACHE + 'register-last.json'
 const prev: RegisterData = { ...EMPTY_REGISTER, ...cache<Partial<RegisterData>>('register-last.json', existsSync(OUT) ? (JSON.parse(readFileSync(OUT, 'utf8')) as RegisterData) : {}) }
@@ -138,9 +138,15 @@ const [votesH, votesS, floorH, floorS, bills, meetings, senateSched, laws, trans
   step('senate votes', senateVotes, prev.votes.filter((v) => v.chamber === 'Senate')),
   step('house floor', async () => parseFloor(await get('https://www.congress.gov/rss/house-floor-today.xml'), 'House'), prev.floor.filter((f) => f.chamber === 'House')),
   step('senate floor', async () => parseFloor(await get('https://www.congress.gov/rss/senate-floor-today.xml'), 'Senate'), prev.floor.filter((f) => f.chamber === 'Senate')),
-  step('bills (congress.gov)', async () => parseCongressBills(await get(`https://api.congress.gov/v3/bill/${congressYear}?format=json&sort=updateDate+desc&limit=40&api_key=${KEY}`)), prev.bills),
+  step('bills (congress.gov)', async () => parseCongressBills(await get(`https://api.congress.gov/v3/bill/${congressYear}?format=json&sort=updateDate+desc&limit=150&api_key=${KEY}`)), prev.bills),
   step('committee meetings', committeeMeetings, prev.hearings.filter((h) => h.id.startsWith('cm-'))),
-  step('senate hearings', async () => parseSenateHearings(await get('https://www.senate.gov/general/committee_schedules/hearings.xml', 'application/xml')), prev.hearings.filter((h) => h.id.startsWith('sh-'))),
+  step('senate hearings', async () => {
+    const raw = await get('https://www.senate.gov/general/committee_schedules/hearings.xml', 'application/xml')
+    const list = parseSenateHearings(raw)
+    // Nothing parsed: say what came back, so an empty schedule (recess) can be told from a changed page.
+    if (!list.length) notes.push(`note senate hearings: ${raw.length} bytes, ${(raw.match(/<meeting>/g) ?? []).length} <meeting> tags, starts "${raw.replace(/\s+/g, ' ').slice(0, 160)}"`)
+    return list
+  }, prev.hearings.filter((h) => h.id.startsWith('sh-'))),
   step('public laws (govinfo)', async () => parseGovInfo(await get('https://www.govinfo.gov/rss/plaw.xml'), 'Public law').slice(0, 20), prev.laws),
   step('hearing transcripts', async () => parseGovInfo(await get('https://www.govinfo.gov/rss/chrg.xml'), 'Hearing transcript').slice(0, 25), prev.transcripts),
   step('presidential docs', async () => parseFederalRegister(await get(FR_PRESIDENTIAL)), prev.docs.filter((d) => !/rule/i.test(d.kind))),
@@ -180,26 +186,58 @@ const elections = await step('election calendar', async () => {
   if (!out.length) throw new Error('no elections parsed')
   const from = new Date(now.getTime() - 14 * 864e5).toISOString().slice(0, 10)
   return out.filter((e) => e.date >= from.slice(0, e.date.length)).slice(0, 120)
-}, prev.elections)
+}, prev.elections.filter((e) => !e.us))
 
-// GDELT allows one request every 5 seconds and turns away bursts, so each run
-// refreshes two conflicts in turn (all eight every 40 minutes) and keeps the rest.
-const pulse: Record<string, number[]> = { ...prev.pulse }
-const turn = Math.floor(Date.now() / 600e3) % Math.ceil(CONFLICTS.length / 2)
-const pulseErrs: string[] = []
-for (const c of CONFLICTS.slice(turn * 2, turn * 2 + 2)) {
-  try {
-    let raw = ''
-    for (let i = 0; i < 2 && !raw; i++) raw = await get(GDELT(c.gdelt), 'application/json', 40000).catch((e) => (i ? Promise.reject(e) : sleep(6000).then(() => '')))
-    const p = parseGdelt(raw)
-    if (p.length) pulse[c.id] = p
-    else pulseErrs.push(`${c.id}: empty`)
-  } catch (e) {
-    pulseErrs.push(`${c.id}: ${(e as Error).message}`)
+// United States: Election Day by rule, then dated primaries, specials and runoffs from Wikipedia's election pages.
+const usElections = await step('U.S. election dates', async () => {
+  const out: Election[] = usElectionDays(year, 3).filter((e) => e.date >= now.toISOString().slice(0, 10)).slice(0, 2)
+  const pres = Math.ceil(year / 4) * 4 // the next presidential year
+  const pages = [
+    ...[year, year + 1].flatMap((y) => [`${y} United States elections`, `${y} United States gubernatorial elections`, `${y} United States House of Representatives elections`, `${y} United States Senate elections`]),
+    `${pres} Democratic Party presidential primaries`, `${pres} Republican Party presidential primaries`, `${pres} United States presidential election`,
+  ]
+  const got: string[] = []
+  for (const page of pages) {
+    const found = parseUsElectionDates(await wiki(page).catch(() => ''), page.replace(/^\d{4} (United States )?/, '').replace(/^./, (c) => c.toUpperCase()))
+    got.push(`${found.length}`)
+    out.push(...found)
   }
-  await sleep(6000)
+  notes.push(`note U.S. election pages: ${got.join('/')} dated lines`)
+  const seen = new Set<string>()
+  return out.sort((a, b) => a.date.localeCompare(b.date)).filter((e) => !seen.has(e.date + e.text.slice(0, 30)) && seen.add(e.date + e.text.slice(0, 30))).slice(0, 80)
+}, prev.elections.filter((e) => e.us))
+
+// Economy: live quotes from Yahoo, daily closes and monthly readings from FRED behind them.
+const BROWSER = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
+const getAs = async (url: string, ms = 15000) => {
+  const r = await fetch(url, { headers: { 'User-Agent': BROWSER, Accept: '*/*', 'Accept-Language': 'en-US,en;q=0.9' }, signal: AbortSignal.timeout(ms) })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.text()
 }
-report.push(`ok   conflict coverage      ${Object.keys(pulse).length}/${CONFLICTS.length}${pulseErrs.length ? ` (${pulseErrs.join(', ')})` : ''}`)
+const quotes = await step('economy quotes', async () => {
+  const errs: string[] = []
+  const soft = async <T,>(name: string, p: Promise<T | null>) => p.catch((e) => (errs.push(`${name} ${(e as Error).message}`), null))
+  const from = new Date(now.getTime() - 430 * 864e5).toISOString().slice(0, 10)
+  const [y, f] = await Promise.all([
+    Promise.all(YAHOO.map((d) => soft(d.id, getAs(YAHOO_URL(d.symbol)).then((raw) => parseYahoo(raw, d))))),
+    Promise.all(FRED.map((d) => soft(d.series, getAs(FRED_URL(d.series, from), 25000).then((raw) => parseFred(raw, d))))),
+  ])
+  const m = new Map<string, Quote>()
+  for (const q of f) if (q) m.set(q.id, q)
+  for (const q of y) if (q) m.set(q.id, q) // fresher than FRED's daily close
+  notes.push(`note economy: Yahoo ${y.filter(Boolean).length}/${YAHOO.length}, FRED ${f.filter(Boolean).length}/${FRED.length}${errs.length ? ` (${errs.slice(0, 4).join(', ')})` : ''}`)
+  const order = ['spx', 'dow', 'ndq', 'us2', 'us10', 'us30', 'fed', 'wti', 'brent', 'gold', 'dxy', 'vix', 'unrate', 'cpi', 'us5']
+  return [...m.values()].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+}, prev.quotes ?? [])
+const econCalendar = await step('economic calendar', async () => {
+  const out: EconEvent[] = []
+  const errs: string[] = []
+  await getAs('https://www.bls.gov/schedule/news_release/bls.ics').then((ics) => out.push(...parseIcs(ics, /employment situation|consumer price index|producer price index|job openings|employment cost|real earnings/i).map((e) => ({ ...e, label: e.label.replace(/^Employment Situation.*/i, 'Jobs report').replace(/^Consumer Price Index.*/i, 'Inflation report (CPI)').replace(/^Producer Price Index.*/i, 'Wholesale prices (PPI)').replace(/^Job Openings.*/i, 'Job openings (JOLTS)') })))).catch((e) => errs.push(`BLS ${(e as Error).message}`))
+  await getAs('https://www.federalreserve.gov/json/calendar.json').then((raw) => out.push(...parseFedCalendar(raw))).catch((e) => errs.push(`Fed ${(e as Error).message}`))
+  if (errs.length) notes.push(`note economic calendar: ${errs.join(', ')}`)
+  if (!out.length) throw new Error(errs.join(', ') || 'empty')
+  return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 14)
+}, (prev.econCalendar ?? []).filter((e) => e.date > new Date(now.getTime() - 6 * 3600e3).toISOString()))
 
 const hearings = [...meetings, ...senateSched.filter((s) => !meetings.some((m) => m.chamber === 'Senate' && m.date === s.date && m.committee.includes(s.committee.split(':')[0].replace(/^Committee on (the )?/, ''))))].sort((a, b) => (a.date || '9').localeCompare(b.date || '9'))
 const data: RegisterData = {
@@ -216,11 +254,14 @@ const data: RegisterData = {
   disasters,
   advisories,
   markets,
-  elections,
+  elections: [...elections, ...usElections],
   ledger,
-  pulse,
-  report,
+  // the conflict lines are computed from the story archive by scripts/register-post.ts
+  pulse: prev.pulse,
+  quotes,
+  econCalendar,
+  report: [...report, ...notes],
 }
 writeFileSync(OUT, JSON.stringify(data))
 writeFileSync(LAST, JSON.stringify(data))
-console.log(report.join('\n'))
+console.log([...report, ...notes].join('\n'))

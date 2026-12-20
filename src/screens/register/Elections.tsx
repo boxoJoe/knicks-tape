@@ -11,14 +11,17 @@ const ELECTION_RE = /election|primary|governor|senate race|house race|mayor|parl
 export function Elections({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
   const { reg } = useApp()
   const [range, setRange] = useState<'90' | '365' | 'past'>('90')
+  const [scope, setScope] = useState<'world' | 'us'>('world')
   const stories = useRegisterStories()
   const news = useMemo(() => stories.filter((s) => s.tags.includes('election')), [stories])
   const today = new Date().toISOString().slice(0, 10)
-  const cal = reg.elections.filter((e) => {
+  const us = scope === 'us'
+  const cal = [...reg.elections].sort((a, b) => a.date.localeCompare(b.date)).filter((e) => {
+    if (Boolean(e.us) !== us) return false
     const d = e.date.length === 7 ? `${e.date}-28` : e.date
     if (range === 'past') return d < today
     const days = (new Date(d).getTime() - Date.now()) / 864e5
-    return d >= today && days <= Number(range)
+    return d >= today && days <= (us ? 800 : Number(range))
   })
   const markets = reg.markets.filter((m) => m.tags.includes('elections') || ELECTION_RE.test(m.title)).slice(0, 8)
   const months = new Map<string, typeof cal>()
@@ -28,8 +31,9 @@ export function Elections({ open, activeId }: { open: (s: Story) => void; active
   }
   return (
     <div className="screen reg-elections">
-      <Mod title="Election calendar" note="National elections worldwide, from Wikipedia">
-        <Chips value={range} onChange={setRange} options={[{ id: '90', label: 'Next 90 days' }, { id: '365', label: 'Next year' }, { id: 'past', label: 'Just held' }]} />
+      <Mod title="Election calendar" note={us ? 'Election Day, primaries, specials and runoffs' : 'National elections worldwide, from Wikipedia'}>
+        <Chips value={scope} onChange={setScope} options={[{ id: 'world', label: 'World' }, { id: 'us', label: 'United States' }]} />
+        {!us && <Chips value={range} onChange={setRange} options={[{ id: '90', label: 'Next 90 days' }, { id: '365', label: 'Next year' }, { id: 'past', label: 'Just held' }]} />}
         {cal.length ? (
           [...months.entries()].map(([m, list]) => (
             <div key={m} className="cal-month">
@@ -40,7 +44,10 @@ export function Elections({ open, activeId }: { open: (s: Story) => void; active
                   return (
                     <li key={i}>
                       <span className="cal-day">{e.date.length === 10 ? Number(e.date.slice(8)) : '—'}</span>
-                      <span className="cal-text">{e.text}</span>
+                      <span className="cal-text">
+                        {e.us && e.country && e.country !== 'United States' && <small>{e.country}</small>}
+                        {e.text}
+                      </span>
                       {days !== null && days >= 0 && <small className="cal-in">{days === 0 ? 'today' : `in ${days}d`}</small>}
                     </li>
                   )
@@ -50,6 +57,9 @@ export function Elections({ open, activeId }: { open: (s: Story) => void; active
           ))
         ) : (
           <p className="empty sm">The calendar fills in after the next build.</p>
+        )}
+        {us && cal.length > 0 && (
+          <p className="reg-sub">Election Day follows federal law. Primary, special and runoff dates are read from Wikipedia's election pages and fill in as states set them.</p>
         )}
       </Mod>
       {markets.length > 0 && (

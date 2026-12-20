@@ -193,12 +193,29 @@ built to keep up with events, not videos.
   (Federal Register), new public laws (GovInfo), C-SPAN links.
 - **Hearings**: committee schedule with witnesses and written testimony,
   testimony in the news, published transcripts.
-- **Elections**: worldwide calendar with countdowns (Wikipedia), race odds.
+- **Elections**: worldwide calendar with countdowns (Wikipedia), a United
+  States calendar (Election Day by rule; primaries, specials and runoffs read
+  from Wikipedia's election pages), race odds.
 - **World**: map with news heat, State Department travel advisories, M5+
-  quakes and disaster alerts; conflict tracker with a 7-day coverage line
-  (GDELT) for each war; news by region.
+  quakes and disaster alerts; conflict tracker with a 7-day line for each war
+  (its share of The Register's own stories, in 6-hour steps); news by region.
 - **Signals**: Wikipedia's current events log, Polymarket odds and 24-hour
   moves, USGS earthquakes, NWS severe weather, GDACS disasters, cyber news.
+
+Also on the Briefing: search across every story on file, followed topics
+with their own rows (saved on the device), a "since you last looked" bar with
+the stories most outlets picked up while you were away, and an economy strip
+(Yahoo Finance quotes with FRED daily closes behind them; BLS and Federal
+Reserve report dates). Bills are ranked by how far they have travelled and
+linked to their roll calls. A story that four or more outlets publish inside
+45 minutes is flagged as breaking.
+
+`scripts/register-post.ts` runs after the feeds are read. It drops sports and
+lifestyle items, keeps stories for 40 hours across runs
+(`.cache/register-archive.json`, so wires that list only their newest dozen
+still build a full day), computes the conflict lines, and splits the stories
+into `register-data.json` (the newest 320, loaded first) and
+`register-more.json` (the rest, loaded behind the first screen).
 
 Sources are in `src/data/register-sources.ts` (wires, public broadcasters,
 papers of record, specialist outlets, and the government's own feeds). The
