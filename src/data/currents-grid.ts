@@ -3,7 +3,7 @@
 // and the diagnosis that turns all of it into "what is stressing this grid".
 // Every parser returns the same shape for every operator so the app never
 // shows a panel one region alone could fill.
-import { clean, csv, ercotTime, gmt, ISOS, NY, num, pick, round, table, usStamp, type Constraint, type CurrentsData, type Fuel, type FuelMix, type IsoId, type IsoSnapshot, type Level, type MixRow, type OutageTotal, type Point, type PriceRow, type ReservePrice, type Reserves, type ZoneLoad } from './currents.ts'
+import { clean, csv, ercotTime, gmt, ISOS, NY, num, pick, PJM_HUBS, round, table, usStamp, zoned, type Constraint, type CurrentsData, type Fuel, type FuelMix, type IsoId, type IsoSnapshot, type Level, type MixRow, type OutageTotal, type Point, type LoadSeries, type PriceRow, type PriceSeries, type ReservePrice, type Reserves, type ZoneLoad } from './currents.ts'
 
 export const FUELS: { id: Fuel; label: string; color: string }[] = [
   { id: 'nuclear', label: 'Nuclear', color: '#a78bfa' },
@@ -206,6 +206,102 @@ export function pickGsConstraints(catalog: GsDataset[], iso: IsoId): { id: strin
   const da = mine.filter((d) => /day_ahead|dam/.test(d.id)).sort((a, b) => a.id.length - b.id.length)[0]
   return da ? { id: da.id, market: 'DA' } : undefined
 }
+// ---------- PJM Data Viewer (dataviewer.pjm.com): PJM's public, sign-in-free displays ----------
+// Each display loads a small JSON file from /dataviewer/rest/public/data/...; the constraints table is drawn by the page itself.
+export const PJM_VIEWER = 'https://dataviewer.pjm.com/dataviewer'
+/** The areas the public load display offers, after PJM RTO. */
+export const PJM_VIEWER_AREAS = ['Mid-Atlantic Region', 'Southern Region', 'Western Region', 'AE', 'AEP', 'APS', 'ATSI', 'BC', 'COMED', 'DAYTON', 'DEOK', 'DOM', 'DPL', 'DUQ', 'EKPC', 'JC', 'ME', 'PE', 'PEP', 'PL', 'PN', 'PS', 'RECO', 'UG']
+type DvSeries = { name: string; data: Point[] }
+function dvSeries(json: string): DvSeries[] {
+  const d = JSON.parse(json) as { series?: { name?: unknown; data?: unknown[] }[] }
+  return (d.series ?? []).map((s) => ({
+    name: String(s.name ?? ''),
+    data: (s.data ?? [])
+      .filter((p): p is { x: number; y: number } => !!p && typeof p === 'object' && Number.isFinite((p as { x: number }).x) && Number.isFinite((p as { y: number }).y))
+      .map((p) => ({ t: new Date(p.x).toISOString(), v: p.y }))
+      .sort((a, b) => a.t.localeCompare(b.t)),
+  }))
+}
+const pjmPlace = (n: string) => PJM_HUBS[n] ?? `${n} zone`
+/** The price display: real-time five-minute and day-ahead hourly prices for the places PJM shows a guest. */
+export function parsePjmViewerLmp(json: string): { prices: PriceRow[]; rt: PriceSeries[]; da: PriceSeries[] } {
+  const all = dvSeries(json).filter((s) => s.data.length)
+  const da = all.filter((s) => /\(DA\)$/.test(s.name)).map((s) => ({ label: pjmPlace(s.name.replace(/\s*\(DA\)$/, '')), market: 'DA' as const, points: s.data.map((p) => ({ t: p.t, v: round(p.v, 2) })) }))
+  const rt = all.filter((s) => !/\(DA\)$/.test(s.name))
+  const prices = rt.map((s) => {
+    const last = s.data.at(-1)!
+    const d = da.find((x) => x.label === pjmPlace(s.name))?.points.filter((p) => p.t <= last.t).at(-1)
+    return { node: s.name, label: pjmPlace(s.name), rt: round(last.v, 2), da: d?.v, at: last.t }
+  })
+  return { prices, rt: rt.map((s) => ({ label: pjmPlace(s.name), market: 'RT' as const, points: s.data.map((p) => ({ t: p.t, v: round(p.v, 2) })) })), da }
+}
+/** The dashboard's "LMP Snapshot" tiles: a place and its newest real-time price. */
+export function parsePjmViewerSnapshots(html: string, at: string): PriceRow[] {
+  const out: PriceRow[] = []
+  for (const m of html.matchAll(/LMP Snapshot[\s\S]{0,700}?title="([^"]+)"[\s\S]{0,300}?\$\s*(-?[\d,]+(?:\.\d+)?)/g)) {
+    const v = Number(m[2].replace(/,/g, ''))
+    if (Number.isFinite(v) && !out.some((r) => r.node === m[1])) out.push({ node: m[1], label: pjmPlace(m[1]), rt: v, at })
+  }
+  return out
+}
+/** The load display for one area: metered load, the newest forecast, the first forecast and what the day-ahead market cleared. */
+export function parsePjmViewerLoad(json: string): LoadSeries {
+  const s = dvSeries(json)
+  const of = (re: RegExp) => s.find((x) => re.test(x.name))?.data.map((p) => ({ t: p.t, v: round(p.v, 0) })) ?? []
+  return { actual: of(/^instantaneous/i), latest: of(/^forecast/i), dayAhead: of(/^original/i), cleared: of(/^day-ahead/i), unit: 'MW' }
+}
+type DvColumns = { series?: { name?: string; data?: number[] }[]; xAxis?: string[]; xaxis?: string[] }
+/** Operational reserves: what is held now against the reliability requirement, RTO-wide synchronized reserve first. */
+export function parsePjmViewerReserves(json: string, at: string): Reserves | undefined {
+  const d = JSON.parse(json) as DvColumns
+  const names = d.xAxis ?? d.xaxis ?? []
+  const actual = d.series?.find((s) => /actual/i.test(s.name ?? ''))?.data ?? []
+  const need = d.series?.find((s) => /reliability/i.test(s.name ?? ''))?.data ?? []
+  const i = names.findIndex((n) => /^RTO synchronized/i.test(n))
+  if (i < 0 || !Number.isFinite(actual[i])) return undefined
+  return { mw: Math.round(actual[i]), floor: Number.isFinite(need[i]) && need[i] > 0 ? Math.round(need[i]) : undefined, label: 'Synchronized reserve across PJM', at }
+}
+const PJM_MCP: Record<string, string> = { SR: 'Synchronized reserve', NSR: 'Non-synchronized reserve', SECR: 'Secondary (30-minute) reserve', RUC: 'Regulation up', RDC: 'Regulation down' }
+/** Market clearing prices for reserves and regulation, newest interval: the higher of the RTO and Mid-Atlantic prices per product. */
+export function parsePjmViewerMcp(json: string): { at: string; rows: ReservePrice[] } | undefined {
+  const s = dvSeries(json).filter((x) => x.data.length)
+  const at = s.map((x) => x.data.at(-1)!.t).sort().at(-1)
+  if (!at) return undefined
+  const rows: ReservePrice[] = []
+  for (const [code, product] of Object.entries(PJM_MCP)) {
+    const now = s
+      .filter((x) => x.name.replace(/^(RTO|MAD)/, '') === code && new Date(at).getTime() - new Date(x.data.at(-1)!.t).getTime() <= 15 * 60e3)
+      .map((x) => ({ area: /^MAD/.test(x.name) ? 'Mid-Atlantic/Dominion' : 'RTO', v: x.data.at(-1)!.v }))
+    if (!now.length) continue
+    const top = now.reduce((a, b) => (b.v > a.v ? b : a))
+    rows.push({ product, price: round(top.v, 2), zone: now.some((x) => Math.abs(x.v - top.v) > 0.005) ? top.area : undefined })
+  }
+  return rows.length ? { at, rows } : undefined
+}
+/** The constraints table as the page draws it: time (Eastern), facility, contingency, shadow price. Only constraints binding in the last quarter hour count as "now". */
+export function parsePjmViewerConstraints(xml: string, nowMs: number): Constraint[] {
+  const cell = (s: string) => decodeXml(s.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()
+  const by = new Map<string, Constraint>()
+  for (const tr of xml.matchAll(/<tr[^>]*data-ri[^>]*>([\s\S]*?)<\/tr>/g)) {
+    const c = [...tr[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => cell(m[1]))
+    const when = c[0]?.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})/)
+    const shadow = Number((c[3] ?? '').replace(/[$,\s]/g, ''))
+    if (!when || !c[1] || !Number.isFinite(shadow)) continue
+    const at = zoned(+when[3], +when[1], +when[2], +when[4], +when[5], NY)
+    if (nowMs - new Date(at).getTime() > 16 * 60e3) continue
+    const contingency = c[2] ? c[2].split(';').map((x) => x.trim()).filter(Boolean)[0] : undefined
+    const key = `${c[1]}|${contingency ?? ''}`
+    if (!by.has(key) || (by.get(key)!.at ?? '') < at) by.set(key, { name: c[1], contingency, shadow: round(shadow, 2), market: 'RT', at })
+  }
+  return [...by.values()].sort((a, b) => Math.abs(b.shadow) - Math.abs(a.shadow))
+}
+const decodeXml = (s: string) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ')
+/** One area's load reading folded to the hourly shape the zone picker uses. */
+export function pjmViewerZone(area: string, load: LoadSeries): ZoneLoad {
+  const hourly = (pts: Point[]) => [...new Map(pts.map((p) => [`${p.t.slice(0, 13)}:00:00.000Z`, p.v])).entries()].map(([t, v]) => ({ t, v }))
+  return { name: zoneName(area, 'PJM'), actual: hourly(load.actual), forecast: hourly(load.latest) }
+}
+
 // ---------- Grid Status: load by zone and reserve prices, the same shape for every operator ----------
 /** A dataset that is either wide (one column per zone) or long (`key` names the zone, `val` holds the MW). */
 export interface GsZoneSet {
