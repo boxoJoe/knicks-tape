@@ -180,19 +180,22 @@ const elections = await step('election calendar', async () => {
   return out.filter((e) => e.date >= from.slice(0, e.date.length)).slice(0, 120)
 }, prev.elections)
 
-// GDELT allows one request every 5 seconds.
-const pulse: Record<string, number[]> = {}
-for (const c of CONFLICTS) {
+// GDELT allows one request every 5 seconds and turns away bursts, so each run
+// refreshes two conflicts in turn (all eight every 40 minutes) and keeps the rest.
+const pulse: Record<string, number[]> = { ...prev.pulse }
+const turn = Math.floor(Date.now() / 600e3) % Math.ceil(CONFLICTS.length / 2)
+const pulseErrs: string[] = []
+for (const c of CONFLICTS.slice(turn * 2, turn * 2 + 2)) {
   try {
     const p = parseGdelt(await get(GDELT(c.gdelt)))
     if (p.length) pulse[c.id] = p
-    else if (prev.pulse[c.id]) pulse[c.id] = prev.pulse[c.id]
-  } catch {
-    if (prev.pulse[c.id]) pulse[c.id] = prev.pulse[c.id]
+    else pulseErrs.push(`${c.id}: empty`)
+  } catch (e) {
+    pulseErrs.push(`${c.id}: ${(e as Error).message}`)
   }
-  await sleep(5500)
+  await sleep(6000)
 }
-report.push(`ok   conflict coverage      ${Object.keys(pulse).length}/${CONFLICTS.length}`)
+report.push(`ok   conflict coverage      ${Object.keys(pulse).length}/${CONFLICTS.length}${pulseErrs.length ? ` (${pulseErrs.join(', ')})` : ''}`)
 
 const hearings = [...meetings, ...senateSched.filter((s) => !meetings.some((m) => m.chamber === 'Senate' && m.date === s.date && m.committee.includes(s.committee.split(':')[0].replace(/^Committee on (the )?/, ''))))].sort((a, b) => (a.date || '9').localeCompare(b.date || '9'))
 const data: RegisterData = {

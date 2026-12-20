@@ -15,7 +15,8 @@ const gnews = (q: string) => `https://news.google.com/rss/search?q=${encodeURICo
 const bing = (q: string) => `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&qft=sortbydate%3d%221%22&format=rss`
 
 export const REGISTER_SOURCES: Source[] = [
-  // Wire services (no public RSS: read through news search, links go to the wire's own page)
+  // Wire services and outlets whose feeds turn away GitHub's servers: read through
+  // Bing News search, whose links go to the outlet's own page
   { id: 'r-ap', name: 'Associated Press', short: 'AP', kind: 'news', access: 'free', agg: 'bing', url: 'https://apnews.com', feed: { type: 'rss', url: bing('site:apnews.com') }, topic: R, color: '#e4002b' },
   { id: 'r-reuters', name: 'Reuters', short: 'R', kind: 'news', access: 'metered', agg: 'bing', url: 'https://www.reuters.com', feed: { type: 'rss', url: bing('site:reuters.com') }, topic: R, color: '#fa6400' },
 
@@ -46,8 +47,8 @@ export const REGISTER_SOURCES: Source[] = [
   { id: 'r-bloomberg', name: 'Bloomberg Politics', short: 'BBG', kind: 'news', access: 'paid', url: 'https://www.bloomberg.com/politics', feed: { type: 'rss', url: 'https://feeds.bloomberg.com/politics/news.rss' }, topic: R, color: '#5b2be0' },
   { id: 'r-economist', name: 'The Economist', short: 'TE', kind: 'news', access: 'paid', url: 'https://www.economist.com', feed: { type: 'rss', url: 'https://www.economist.com/international/rss.xml' }, topic: R, desk: ['world'], color: '#e3120b' },
   { id: 'r-ft', name: 'Financial Times', short: 'FT', kind: 'news', access: 'paid', url: 'https://www.ft.com/world', feed: { type: 'rss', url: 'https://www.ft.com/world?format=rss' }, topic: R, desk: ['world'], color: '#990f3d' },
-  { id: 'r-guardian-us', name: 'The Guardian US Politics', short: 'G', kind: 'news', access: 'free', url: 'https://www.theguardian.com/us-news/us-politics', feed: { type: 'rss', url: 'https://www.theguardian.com/us-news/us-politics/rss' }, topic: R, desk: ['us'], color: '#052962' },
-  { id: 'r-guardian-world', name: 'The Guardian World', short: 'G', kind: 'news', access: 'free', url: 'https://www.theguardian.com/world', feed: { type: 'rss', url: 'https://www.theguardian.com/world/rss' }, topic: R, desk: ['world'], color: '#052962' },
+  { id: 'r-guardian-us', name: 'The Guardian US', short: 'G', kind: 'news', access: 'free', agg: 'bing', url: 'https://www.theguardian.com/us-news', feed: { type: 'rss', url: bing('site:theguardian.com us-news') }, topic: R, desk: ['us'], color: '#052962' },
+  { id: 'r-guardian-world', name: 'The Guardian World', short: 'G', kind: 'news', access: 'free', agg: 'bing', url: 'https://www.theguardian.com/world', feed: { type: 'rss', url: bing('site:theguardian.com world') }, topic: R, desk: ['world'], color: '#052962' },
 
   // Politics and Congress specialists
   { id: 'r-politico', name: 'Politico', short: 'POL', kind: 'news', access: 'free', url: 'https://www.politico.com', feed: { type: 'rss', url: 'https://rss.politico.com/politics-news.xml' }, topic: R, desk: ['us'], color: '#dc0000' },
@@ -61,12 +62,12 @@ export const REGISTER_SOURCES: Source[] = [
 
   // Courts and the law
   { id: 'r-scotusblog', name: 'SCOTUSblog', short: 'SB', kind: 'blog', access: 'free', url: 'https://www.scotusblog.com', feed: { type: 'rss', url: 'https://www.scotusblog.com/feed/' }, fullText: true, topic: R, desk: ['us', 'courts'], color: '#16365c' },
-  { id: 'r-lawfare', name: 'Lawfare', short: 'LF', kind: 'blog', access: 'free', url: 'https://www.lawfaremedia.org', feed: { type: 'rss', url: 'https://www.lawfaremedia.org/feeds/lawfare' }, topic: R, desk: ['courts'], color: '#2b4a6f' },
+  { id: 'r-lawfare', name: 'Lawfare', short: 'LF', kind: 'blog', access: 'free', agg: 'bing', url: 'https://www.lawfaremedia.org', feed: { type: 'rss', url: bing('site:lawfaremedia.org') }, topic: R, desk: ['courts'], color: '#2b4a6f' },
   { id: 'r-justsec', name: 'Just Security', short: 'JS', kind: 'blog', access: 'free', url: 'https://www.justsecurity.org', feed: { type: 'rss', url: 'https://www.justsecurity.org/feed/' }, fullText: true, topic: R, desk: ['courts'], color: '#0b3954' },
 
   // Elections
   { id: 'r-ballotpedia', name: 'Ballotpedia News', short: 'BP', kind: 'blog', access: 'free', url: 'https://news.ballotpedia.org', feed: { type: 'rss', url: 'https://news.ballotpedia.org/feed/' }, fullText: true, topic: R, desk: ['election', 'us'], color: '#1f4e79' },
-  { id: 'r-crystalball', name: "Sabato's Crystal Ball", short: 'SCB', kind: 'blog', access: 'free', url: 'https://centerforpolitics.org/crystalball/', feed: { type: 'rss', url: 'https://centerforpolitics.org/crystalball/feed/' }, fullText: true, topic: R, desk: ['election', 'us'], color: '#232d4b' },
+  { id: 'r-crystalball', name: "Sabato's Crystal Ball", short: 'SCB', kind: 'blog', access: 'free', agg: 'bing', url: 'https://centerforpolitics.org/crystalball/', feed: { type: 'rss', url: bing('site:centerforpolitics.org crystal ball') }, topic: R, desk: ['election', 'us'], color: '#232d4b' },
   { id: 'r-votebeat', name: 'Votebeat', short: 'VB', kind: 'news', access: 'free', url: 'https://www.votebeat.org', feed: { type: 'rss', url: 'https://www.votebeat.org/arc/outboundfeeds/rss/?outputType=xml' }, topic: R, desk: ['election', 'us'], color: '#6a2c91' },
 
   // Foreign policy, defense and war
@@ -75,9 +76,9 @@ export const REGISTER_SOURCES: Source[] = [
   { id: 'r-defenseone', name: 'Defense One', short: 'D1', kind: 'news', access: 'free', url: 'https://www.defenseone.com', feed: { type: 'rss', url: 'https://www.defenseone.com/rss/all/' }, topic: R, desk: ['war'], color: '#24364b' },
   { id: 'r-breakingdef', name: 'Breaking Defense', short: 'BD', kind: 'news', access: 'free', url: 'https://breakingdefense.com', feed: { type: 'rss', url: 'https://breakingdefense.com/feed/' }, topic: R, desk: ['war'], color: '#c41e3a' },
   { id: 'r-wotr', name: 'War on the Rocks', short: 'WOTR', kind: 'blog', access: 'free', url: 'https://warontherocks.com', feed: { type: 'rss', url: 'https://warontherocks.com/feed/' }, topic: R, desk: ['war', 'world'], color: '#3b3b3b' },
-  { id: 'r-isw', name: 'Institute for the Study of War', short: 'ISW', kind: 'blog', access: 'free', url: 'https://understandingwar.org', feed: { type: 'rss', url: 'https://understandingwar.org/feed/' }, topic: R, desk: ['war', 'world'], color: '#1c3f60' },
-  { id: 'r-kyiv', name: 'The Kyiv Independent', short: 'KI', kind: 'news', access: 'free', url: 'https://kyivindependent.com', feed: { type: 'rss', url: 'https://kyivindependent.com/rss/' }, topic: R, desk: ['world'], color: '#0057b7' },
-  { id: 'r-toi', name: 'Times of Israel', short: 'TOI', kind: 'news', access: 'free', url: 'https://www.timesofisrael.com', feed: { type: 'rss', url: 'https://www.timesofisrael.com/feed/' }, topic: R, desk: ['world'], color: '#0b5394' },
+  { id: 'r-isw', name: 'Institute for the Study of War', short: 'ISW', kind: 'blog', access: 'free', agg: 'bing', url: 'https://understandingwar.org', feed: { type: 'rss', url: bing('"Institute for the Study of War" OR site:understandingwar.org') }, topic: R, desk: ['war', 'world'], color: '#1c3f60' },
+  { id: 'r-kyiv', name: 'The Kyiv Independent', short: 'KI', kind: 'news', access: 'free', agg: 'bing', url: 'https://kyivindependent.com', feed: { type: 'rss', url: bing('site:kyivindependent.com') }, topic: R, desk: ['world'], color: '#0057b7' },
+  { id: 'r-toi', name: 'Times of Israel', short: 'TOI', kind: 'news', access: 'free', agg: 'bing', url: 'https://www.timesofisrael.com', feed: { type: 'rss', url: bing('site:timesofisrael.com') }, topic: R, desk: ['world'], color: '#0b5394' },
   { id: 'r-meduza', name: 'Meduza (English)', short: 'MDZ', kind: 'news', access: 'free', url: 'https://meduza.io/en', feed: { type: 'rss', url: 'https://meduza.io/rss/en/all' }, topic: R, desk: ['world'], color: '#b88b59' },
   { id: 'r-scmp', name: 'South China Morning Post', short: 'SCMP', kind: 'news', access: 'metered', url: 'https://www.scmp.com', feed: { type: 'rss', url: 'https://www.scmp.com/rss/91/feed' }, topic: R, desk: ['world'], color: '#001246' },
   { id: 'r-diplomat', name: 'The Diplomat', short: 'TD', kind: 'news', access: 'metered', url: 'https://thediplomat.com', feed: { type: 'rss', url: 'https://thediplomat.com/feed/' }, topic: R, desk: ['world'], color: '#9b1c1f' },
@@ -90,7 +91,6 @@ export const REGISTER_SOURCES: Source[] = [
 
   // Primary sources: the government's own words
   { id: 'r-wh', name: 'White House: presidential actions', short: 'WH', kind: 'gov', access: 'free', url: 'https://www.whitehouse.gov/presidential-actions/', feed: { type: 'rss', url: 'https://www.whitehouse.gov/presidential-actions/feed/' }, topic: R, desk: ['us', 'whitehouse'], color: '#0a3161' },
-  { id: 'r-wh-news', name: 'White House: news', short: 'WH', kind: 'gov', access: 'free', url: 'https://www.whitehouse.gov/news/', feed: { type: 'rss', url: 'https://www.whitehouse.gov/feed/' }, topic: R, desk: ['us', 'whitehouse'], color: '#0a3161' },
   { id: 'r-state', name: 'State Department', short: 'DOS', kind: 'gov', access: 'free', url: 'https://www.state.gov/press-releases/', feed: { type: 'rss', url: 'https://www.state.gov/rss-feed/press-releases/feed/' }, topic: R, desk: ['world'], color: '#1b3e6f' },
   { id: 'r-dod', name: 'Department of Defense', short: 'DOD', kind: 'gov', access: 'free', url: 'https://www.defense.gov/News/Releases/', feed: { type: 'rss', url: 'https://www.defense.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=1&Site=945&max=10' }, topic: R, desk: ['war'], color: '#2c3e50' },
   { id: 'r-un', name: 'UN News', short: 'UN', kind: 'gov', access: 'free', url: 'https://news.un.org/en/', feed: { type: 'rss', url: 'https://news.un.org/feed/subscribe/en/news/all/rss.xml' }, topic: R, desk: ['world'], color: '#009edb' },
