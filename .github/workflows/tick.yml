@@ -1,0 +1,33 @@
+# GitHub starts scheduled workflows late and skips many of them: on this repo a
+# five-minute schedule was firing about once an hour. This workflow keeps its
+# own time instead. Each run asks for a fresh build of the site, waits five
+# minutes, then starts the next run of itself. Only one runs at a time: a newer
+# run takes over from an older one. The schedule below is only a safety net
+# that restarts the chain if a run ever fails to hand over.
+name: Refresh every 5 minutes
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency:
+  group: tick
+  cancel-in-progress: true
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Ask for a fresh build
+        run: gh workflow run deploy.yml --repo "${{ github.repository }}" --ref main
+      - name: Wait five minutes
+        run: sleep 285
+      - name: Start the next round
+        run: gh workflow run tick.yml --repo "${{ github.repository }}" --ref main

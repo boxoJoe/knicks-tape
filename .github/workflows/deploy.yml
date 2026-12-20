@@ -1,5 +1,7 @@
 # Builds the public web app and refreshes every feed every 5 minutes
-# (The Register, the news-and-politics app, asks for 5, GitHub's shortest schedule; the others ride along).
+# (The Register, the news-and-politics app, asks for 5; the others ride along).
+# The five-minute beat comes from tick.yml, which starts this workflow itself,
+# because GitHub's own schedule runs late and skips. The hourly schedule here is a fallback.
 # The feeds are fetched here on GitHub's servers, so the site needs no backend.
 name: Build & deploy web app
 
@@ -7,7 +9,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '7 * * * *'
   workflow_dispatch:
 
 permissions:
