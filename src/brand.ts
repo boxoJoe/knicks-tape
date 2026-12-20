@@ -1,10 +1,11 @@
-// One app, two fan apps: Knicks Tape and UFCTape. Tapping the logo switches.
+// One app, three fan apps: Knicks Tape, UFCTape and GolfGrip. Tapping the logo switches.
 // Each brand has its own sources, beat accounts, data files and saved lists.
 import { BLUESKY, SOURCES } from './data/sources'
 import { UFC_BLUESKY, UFC_SOURCES } from './data/ufc-sources'
+import { GOLF_BLUESKY, GOLF_SOURCES } from './data/golf-sources'
 import type { Account, Source } from './data/types'
 
-export type Brand = 'knicks' | 'ufc'
+export type Brand = 'knicks' | 'ufc' | 'golf'
 
 export interface BrandConfig {
   id: Brand
@@ -21,15 +22,19 @@ export interface BrandConfig {
 export const BRANDS: Record<Brand, BrandConfig> = {
   knicks: { id: 'knicks', name: 'Knicks Tape', sources: SOURCES, accounts: BLUESKY, keys: '', dataFile: 'data.json', vaultFile: 'full.enc.json' },
   ufc: { id: 'ufc', name: 'UFCTape', sources: UFC_SOURCES, accounts: UFC_BLUESKY, keys: 'ufc.', dataFile: 'ufc-data.json', vaultFile: 'ufc-full.enc.json' },
+  golf: { id: 'golf', name: 'GolfGrip', sources: GOLF_SOURCES, accounts: GOLF_BLUESKY, keys: 'golf.', dataFile: 'golf-data.json', vaultFile: 'golf-full.enc.json' },
 }
 
 // Remember the last app synchronously on the web so the first paint is right.
 const LS = 'kt.brand'
 export function initialBrand(): Brand {
   try {
-    if (location.search.includes('app=ufc')) return 'ufc'
-    if (location.hash.startsWith('#ufc')) return 'ufc'
-    return localStorage.getItem(LS) === 'ufc' ? 'ufc' : 'knicks'
+    for (const b of ['ufc', 'golf'] as const) {
+      if (location.search.includes(`app=${b}`)) return b
+      if (location.hash.startsWith(`#${b}`)) return b
+    }
+    const saved = localStorage.getItem(LS)
+    return saved === 'ufc' || saved === 'golf' ? saved : 'knicks'
   } catch {
     return 'knicks'
   }

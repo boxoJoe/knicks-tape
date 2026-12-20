@@ -6,6 +6,7 @@ import { seal } from '../src/data/vault.ts'
 import { fetchSource } from '../src/data/adapters.ts'
 import { BLUESKY as KNICKS_BLUESKY, SOURCES as KNICKS_SOURCES } from '../src/data/sources.ts'
 import { UFC_BLUESKY, UFC_SOURCES } from '../src/data/ufc-sources.ts'
+import { GOLF_BLUESKY, GOLF_SOURCES } from '../src/data/golf-sources.ts'
 import { fetchAuthorPosts, fetchVideos } from '../src/data/social.ts'
 import { canExtract, extractText } from '../src/data/extract.ts'
 import { parseHTML } from 'linkedom'
@@ -15,14 +16,16 @@ import { fetchRedditHot } from '../src/data/reddit.ts'
 // a link; no full article text is stored or served.
 const PUBLIC = process.env.PUBLIC === '1'
 // BRAND=ufc: build UFCTape's feeds (ufc-snapshot.json / ufc-full.enc.json) instead of the Knicks'.
-const UFC = process.env.BRAND === 'ufc'
-const SOURCES = UFC ? UFC_SOURCES : KNICKS_SOURCES
-const BLUESKY = UFC ? UFC_BLUESKY : KNICKS_BLUESKY
+// BRAND=golf: GolfGrip's (golf-snapshot.json / golf-full.enc.json).
+const BRAND = process.env.BRAND === 'ufc' || process.env.BRAND === 'golf' ? process.env.BRAND : ''
+const SOURCES = BRAND === 'ufc' ? UFC_SOURCES : BRAND === 'golf' ? GOLF_SOURCES : KNICKS_SOURCES
+const BLUESKY = BRAND === 'ufc' ? UFC_BLUESKY : BRAND === 'golf' ? GOLF_BLUESKY : KNICKS_BLUESKY
+const pre = BRAND ? `${BRAND}-` : ''
 // READER_KEY: the owner's passphrase. With it, full text is still collected but
 // written only as an encrypted vault (full.enc.json) that the app unlocks on the device.
 const READER_KEY = (process.env.READER_KEY ?? '').trim()
-const VAULT_OUT = process.env.VAULT_OUT ?? new URL(UFC ? '../ufc-full.enc.json' : '../full.enc.json', import.meta.url).pathname
-const OUT = process.env.OUT ?? new URL(UFC ? '../src/data/ufc-snapshot.json' : '../src/data/snapshot.json', import.meta.url).pathname
+const VAULT_OUT = process.env.VAULT_OUT ?? new URL(`../${pre}full.enc.json`, import.meta.url).pathname
+const OUT = process.env.OUT ?? new URL(`../src/data/${pre}snapshot.json`, import.meta.url).pathname
 
 const UA = 'Mozilla/5.0 (compatible; KnicksTape/0.1; RSS reader)'
 const get = async (url: string) => {
@@ -54,7 +57,7 @@ for (const s of SOURCES.filter((x) => x.feed?.type === 'youtube')) {
   try {
     const r = await fetchVideos(s, get)
     report.push(`ok   ${s.id.padEnd(12)} ${String(r.videos.length).padStart(3)} videos (channel ${r.channelId})`)
-    videos.push(...r.videos.slice(0, 8))
+    videos.push(...r.videos.slice(0, BRAND === 'golf' ? 6 : 8))
   } catch (e) {
     report.push(`FAIL ${s.id.padEnd(12)} ${(e as Error).message}`)
   }

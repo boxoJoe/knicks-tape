@@ -6,6 +6,7 @@ import { Capacitor } from '@capacitor/core'
 import { open as openVault, type FullText } from './data/vault'
 import { BRANDS, type Brand, type BrandConfig } from './brand'
 import { useUfcState } from './data/ufc-state'
+import { useGolfState } from './data/golf-state'
 
 function useAppState(brand: Brand) {
   const cfg = BRANDS[brand]
@@ -19,6 +20,7 @@ function useAppState(brand: Brand) {
   // Only the app on screen talks to the network.
   const sportsState = useSportsState(brand === 'knicks')
   const ufcState = useUfcState(brand === 'ufc')
+  const golfState = useGolfState(brand === 'golf')
   const feeds = useFeeds(enabled, cfg)
   const vault = useVault(feeds.feed.updatedAt, cfg)
 
@@ -42,10 +44,11 @@ function useAppState(brand: Brand) {
     setPotg,
     ...sportsState,
     ...ufcState,
+    ...golfState,
     ...feeds,
     ...vault,
     refresh: async () => {
-      await Promise.all([feeds.refresh(), brand === 'ufc' ? ufcState.refreshUfc() : sportsState.refreshSports()])
+      await Promise.all([feeds.refresh(), brand === 'ufc' ? ufcState.refreshUfc() : brand === 'golf' ? golfState.refreshGolf() : sportsState.refreshSports()])
     },
   }
 }

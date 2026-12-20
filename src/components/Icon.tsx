@@ -20,6 +20,11 @@ const P: Record<string, string> = {
   bell: 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
   check: 'M5 12l5 5 9-10',
   fold: 'M3 6h8v12H3zM13 6h8v12h-8z',
+  star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',
+  flag: 'M6 21V4M6 4h11l-2.5 4L17 12H6', // flag
+  club: 'M15 3 8.5 17.5M8.5 17.5c-.6 1.6-2.4 2.5-4 2l-.5-.2M8.5 17.5l3.5 1.5', // golf club
+  spark: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18', // sparkles
+  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   trophy: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6v4H9z',
 }
 

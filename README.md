@@ -156,9 +156,19 @@ Tap the logo (top right when folded, top left in the side rail when open) for th
 - **Data on the site:** the same 20-minute GitHub build writes `ufc-data.json` (news, videos, posts; excerpt only), `ufc.json` (events, results, fighter profiles, rankings) and, with `READER_KEY`, `ufc-full.enc.json`. Fight cards and live results also come straight from ESPN in the browser.
 - Each UFC step is soft: if a source fails, the build keeps the last good copy and the Knicks side still deploys.
 
+## GolfGrip (third app, same site)
+
+Pick **GolfGrip** from the logo switcher, or link straight to `…/knicks-tape/?app=golf`.
+
+- **Tabs:** Today (golf news with Watch, Results, Tour moves, WDs and Gear filters), Leaderboard (every tour; live boards refresh every 30 s; any event of the season; tap a player for their card; followed players pinned on top), Gear (club and ball news by maker, tour bags, reviews, tester and OEM videos), Watch (where to watch live with direct app links, full rounds and matches, tours and TV, YouTube creators, creator events, gear), Schedule (Big events: majors, Ryder/Presidents/Solheim Cups, Olympics, flagship events, fields with 10+ of the top 50; or any tour, with winners), Rankings (men's OWGR, women's Rolex Rankings, each tour's season race), TGL & WTGL (live scores, standings), My players, The beat (golf writers on Bluesky), Saved, Sources.
+- **Tours:** PGA Tour, Korn Ferry, DP World, LIV, LPGA, PGA Tour Champions, TGL, WTGL and Olympic golf, all from ESPN's public API (`site.api.espn.com`, open to any web page).
+- **Code:** `src/data/golf-sources.ts` (sources, club makers, Bluesky), `src/data/golf.ts` (ESPN schedules, leaderboards, TGL matches, player cards, world rankings), `src/data/golf-state.ts` (live refresh), `src/screens/golf/`, `src/components/Course.tsx` (art and mark), `scripts/snapshot-golf.ts`. Theme: `<html data-brand="golf">`.
+- **Data on the site:** the 20-minute build writes `golf-data.json` (news, videos, posts; excerpt only), `golf.json` (schedules, winners, leaderboards, season races, TGL/WTGL, world rankings) and, with `READER_KEY`, `golf-full.enc.json`. Finished events are cached in `.cache/` (GitHub Actions cache) so each is fetched once.
+- Each golf step is soft: a failed source keeps the last good copy and the other apps still deploy.
+
 ## Runs on its own (no Claude needed)
 
-Nothing in the live app (Knicks Tape or UFCTape) depends on Claude or on this project staying active.
+Nothing in the live app (Knicks Tape, UFCTape or GolfGrip) depends on Claude or on this project staying active.
 
 - **Hosting and refresh:** GitHub Pages plus `.github/workflows/deploy.yml`, which rebuilds every 20 minutes on GitHub's servers. Scores and stats are read by the app straight from ESPN's public API.
 - **Staying switched on:** GitHub disables scheduled workflows after 60 days without repository activity. `.github/workflows/keepalive.yml` re-enables every workflow weekly, so the schedule keeps running untouched.

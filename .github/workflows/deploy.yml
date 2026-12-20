@@ -28,6 +28,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # GolfGrip: finished tournaments' results, kept between runs so each is fetched once.
+      - uses: actions/cache@v4
+        with:
+          path: .cache
+          key: golf-results-${{ github.run_id }}
+          restore-keys: golf-results-
       - name: Fetch feeds + build
         run: npm run build:web
         env:
