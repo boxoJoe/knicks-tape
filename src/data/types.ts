@@ -127,6 +127,7 @@ export interface Post {
   linkTitle?: string // headline of the article the post links to
   linkText?: string // and its summary
   long?: string // the post with its line breaks kept
+  via?: 'bluesky' | 'reddit' | 'youtube' // where a crowd post came from
 }
 
 /** A YouTube video from a Knicks channel. */
