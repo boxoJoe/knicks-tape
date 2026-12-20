@@ -344,7 +344,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
                 <BrandMark brand={b} size={44} />
                 <span>
                   <strong>{BRANDS[b].name}</strong>
-                  <small>{b === 'ufc' ? 'Fight cards, results, rankings, MMA news' : b === 'golf' ? 'Leaderboards, every tour, gear, golf Q&A' : 'Knicks news, scores, Game Day'}</small>
+                  <small>{b === 'ufc' ? 'Fight cards, results, rankings, MMA news' : b === 'golf' ? 'Leaderboards, every tour, gear, full events' : 'Knicks news, scores, Game Day'}</small>
                 </span>
                 {b === brand && <Icon name="check" size={20} />}
               </button>
