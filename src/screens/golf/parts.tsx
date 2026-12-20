@@ -1,6 +1,6 @@
 // Shared GolfGrip pieces: tour chips, leaderboard rows, the player card and a
 // hook that loads any event's leaderboard on demand.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { fetchLeaderboard, money, TOURS, tourById, worldRank, type GolfEvent, type GolfPlayer, type TourId } from '../../data/golf'
 import { tap } from '../../lib/haptics'
@@ -18,8 +18,14 @@ export const thruText = (t?: string) => (t?.startsWith('tee:') ? gameTime(t.slic
 
 export function TourChips({ value, onChange, tours, extra }: { value: string; onChange: (t: string) => void; tours?: TourId[]; extra?: { id: string; label: string }[] }) {
   const list = (tours ?? TOURS.map((t) => t.id)).map(tourById)
+  // Keep the chosen tour in view (e.g. Specials, far right, when it's the one being played).
+  const row = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = row.current?.querySelector<HTMLElement>('.chip.on')
+    if (el && row.current) row.current.scrollTo({ left: el.offsetLeft - 12, behavior: 'smooth' })
+  }, [value])
   return (
-    <div className="chips tour-chips" role="tablist">
+    <div className="chips tour-chips" role="tablist" ref={row}>
       {extra?.map((o) => (
         <button key={o.id} role="tab" aria-selected={value === o.id} className={value === o.id ? 'chip on' : 'chip'} onClick={() => onChange(o.id)}>
           {o.label}
@@ -45,7 +51,7 @@ export function useBoard(ev?: GolfEvent): { board: GolfPlayer[] | null; loading:
   const tour = ev?.tour
   const future = ev?.state === 'pre' && new Date(ev.start).getTime() - Date.now() > 10 * 864e5
   useEffect(() => {
-    if (!id || !tour || have?.length || fetched[id] || future || import.meta.env.MODE === 'preview') return
+    if (!id || !tour || tour === 'more' || have?.length || fetched[id] || future || import.meta.env.MODE === 'preview') return
     let alive = true
     setLoading(true)
     fetchLeaderboard(async (u) => {

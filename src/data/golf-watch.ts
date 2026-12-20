@@ -1,6 +1,6 @@
 // Where to watch golf: the TV networks and apps for each event, full-round
 // the newest full events from the tours' and creators' YouTube channels.
-import type { FullEvent, GolfEvent, TourId } from './golf'
+import type { FullEvent, GolfEvent, TeamMatch, TourId } from './golf'
 
 /** "Golf Chnl, CBS" from ESPN's scoreboard, by event id. The calendar leaves it out. */
 export function scoreboardTv(raw: string): Record<string, string> {
@@ -55,6 +55,7 @@ const USUAL: Partial<Record<TourId, string>> = {
   wtgl: 'ESPN, ABC',
   'mens-olympics-golf': 'NBC, Golf Chnl, Peacock',
   'womens-olympics-golf': 'NBC, Golf Chnl, Peacock',
+  more: 'Golf Chnl, NBC, Peacock',
 }
 
 /** The tour's own YouTube channel, for its free live streams and full replays. */
@@ -68,6 +69,7 @@ export const TOUR_CHANNEL: Partial<Record<TourId, { sourceId: string; url: strin
   wtgl: { sourceId: 'yt-wtgl', url: 'https://www.youtube.com/@WTGL/streams' },
   'mens-olympics-golf': { sourceId: 'yt-olympicgolf', url: 'https://www.youtube.com/@OlympicGolf/streams' },
   'womens-olympics-golf': { sourceId: 'yt-olympicgolf', url: 'https://www.youtube.com/@OlympicGolf/streams' },
+  more: { sourceId: 'yt-pgatour', url: 'https://www.youtube.com/@PGATOUR/streams' },
 }
 
 export interface WatchPlan {
@@ -120,22 +122,61 @@ export const FULL_CHANNELS: { handle: string; sourceId: string }[] = [
 /** Event coverage: rounds, matches, broadcasts, extended highlights, made-for-TV games. */
 const EVENTISH = /\bround\b|\bmatch\b|\bvs\.?\b|broadcast|coverage|extended|condensed|every shot|final day|\bday \d\b|replay|full\b|games\b|challenge|showdown|skins|shootout|shoot-out|scramble|cup\b|championship|classic|invitational|open\b|major\b|playoff/i
 /** Talk, studio and feature content, even when it is long. */
-const NOT_EVENT = /press conference|presser|preview|podcast|interview|takeaways|reaction|superlatives|\bshow\b|special|documentary|episode|\bep\.|on the bag|the turn\b|explained|recap|moments|best (golf )?shots of|state of|hanging out|q&a|\bshorts?\b|selection|tee sheet|on the range|locker room|wrap[- ]up|official film|\bmost \w+ .*shots|what's next/i
+const NOT_EVENT = /press conference|presser|preview|podcast|interview|takeaways|reaction|superlatives|\bshow\b|special|documentary|episode|\bep\.|on the bag|the turn\b|explained|recap|moments|best (golf )?shots of|state of|hanging out|q&a|\bshorts?\b|selection|tee sheet|on the range|locker room|wrap[- ]up|official film|joins us|range session|\bmost \w+ .*shots|what's next/i
 /** A full event worth replaying: long enough to be more than a highlight cut, and about the golf itself. */
 export const isFullEvent = (title: string, secs: number) =>
   !NOT_EVENT.test(title) && EVENTISH.test(title) && (/highlights?\b/i.test(title) && !/extended/i.test(title) ? secs >= 40 * 60 : secs >= 12 * 60)
+
+const core = (n: string) =>
+  n
+    .toLowerCase()
+    .replace(/ (presented|pres\.|driven|in honou?r|hosted) .*$/, '')
+    .replace(/^(the|\d{4}) /, '')
+    .trim()
+/** The calendar event a video's title names, latest one that had started by `before`. */
+function namedEvent(title: string, events: Pick<GolfEvent, 'name' | 'start' | 'end'>[], before: number) {
+  const t = title.toLowerCase()
+  return events
+    .filter((e) => new Date(e.start).getTime() <= before && core(e.name).length > 6 && t.includes(core(e.name)))
+    .sort((a, b) => b.start.localeCompare(a.start))[0]
+}
+
+/** Channels that mostly post archive broadcasts: keep only videos of events on our calendar. */
+const ARCHIVE = new Set(['yt-usga', 'yt-pgachamp', 'yt-masters', 'yt-ryder'])
+export const keepFromChannel = (sourceId: string, title: string, events: Pick<GolfEvent, 'name' | 'start' | 'end'>[], now = Date.now()) => !ARCHIVE.has(sourceId) || !!namedEvent(title, events, now)
 
 /** Archive uploads ("1992 PGA Championship", "2025 Ryder Cup", April's Masters) give way to events that just happened. */
 export function isRecentEvent(title: string, events: Pick<GolfEvent, 'name' | 'start' | 'end'>[], now = Date.now()): boolean {
   const years = (title.match(/\b(19|20)\d\d\b/g) ?? []).map(Number)
   const y = new Date(now).getUTCFullYear()
   if (years.length && Math.max(...years) < y) return false
-  const t = title.toLowerCase()
-  const core = (n: string) => n.toLowerCase().replace(/ (presented|pres\.|driven|in honou?r) .*$/, '').replace(/^(the|\d{4}) /, '').trim()
-  const named = events.filter((e) => new Date(e.start).getTime() <= now && core(e.name).length > 6 && t.includes(core(e.name)))
-  if (!named.length) return true
-  return named.some((e) => now - new Date(e.end).getTime() < 45 * 864e5)
+  const e = namedEvent(title, events, now)
+  return !e || now - new Date(e.end).getTime() < 45 * 864e5
 }
+
+/** When the golf in a video was played: the round's day for a named event, the match date for TGL/WTGL, else the upload or stream date. */
+export function playedAt(title: string, uploaded: string, events: Pick<GolfEvent, 'name' | 'start' | 'end'>[], matches: Pick<TeamMatch, 'date' | 'home' | 'away'>[]): string {
+  const up = new Date(uploaded).getTime()
+  const t = title.toLowerCase()
+  const short = (n: string) => n.toLowerCase().replace(/ (golf club|golf|gc)$/, '').replace(/ golf club$/, '')
+  const m = matches
+    .filter((x) => new Date(x.date).getTime() <= up + 3600e3 && t.includes(short(x.home.name)) && t.includes(short(x.away.name)))
+    .sort((a, b) => b.date.localeCompare(a.date))[0]
+  if (m) return m.date
+  const e = namedEvent(title, events, up)
+  if (!e) return uploaded
+  const start = new Date(e.start).getTime()
+  const end = new Date(e.end).getTime()
+  const days = Math.max(1, Math.round((end - start) / 864e5) + 1)
+  const ord = ['first', 'second', 'third', 'fourth'].findIndex((w) => t.includes(`${w} round`)) + 1
+  const n = ord || Number(t.match(/\b(?:round|rd\.?|r)\s?([1-6])\b/)?.[1] ?? t.match(/\bday ([1-6])\b/)?.[1] ?? 0)
+  const day = /final round|final day|sunday/.test(t) || !n ? end : start + Math.min(n - 1, days - 1) * 864e5
+  return new Date(Math.min(day, up)).toISOString()
+}
+
+/** Tours, majors and TV (pro golf) vs creators and brands (YouTube golf). */
+const PRO = /^yt-(pgatour|dpwt|kft|lpga|liv|tgl|wtgl|golfchannel|ryder|masters|pgachamp|usga|olympicgolf|nly|friedegg|golfdigest|espn|cbs|nbc)/
+export const isProGolf = (sourceId: string) => PRO.test(sourceId)
 
 const toSecs = (t: string) => t.split(':').reduce((n, x) => n * 60 + Number(x), 0)
 const UNIT: Record<string, number> = { s: 1, sec: 1, second: 1, m: 60, min: 60, minute: 60, h: 3600, hour: 3600, d: 86400, day: 86400, w: 604800, wk: 604800, week: 604800, mo: 2592000, month: 2592000, y: 31536000, yr: 31536000, year: 31536000 }

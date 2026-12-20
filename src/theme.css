@@ -938,3 +938,11 @@ button.lb-row:hover { background: var(--surface2); }
 .replay-row > .video { scroll-snap-align: start; display: grid; grid-template-columns: 1fr; }
 .replay-row > .video .thumb { width: 100%; aspect-ratio: 16 / 9; height: auto; }
 .empty.sm { padding: 12px 0; }
+
+/* GolfGrip leaderboard: other events going on today */
+.also-today { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 8px; }
+.also-k { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.also-ev { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 12px; border-radius: 16px; background: var(--surface2); font-size: 13px; font-weight: 600; color: var(--ink); }
+.also-ev .live-dot { display: inline-flex; margin-inline-start: 4px; }
+.fe-row { display: grid; gap: 4px; }
+.fe-day { font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
