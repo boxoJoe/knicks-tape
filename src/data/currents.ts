@@ -601,6 +601,14 @@ export function parseNyisoRtPrices(text: string): PriceRow[] {
     .filter((r) => NY_ZONES.has((pick(r, /^Name$/i) ?? '').toUpperCase()))
     .map((r) => ({ node: pick(r, /^Name$/i)!, label: nyZone(pick(r, /^Name$/i)!), rt: num(pick(r, /^LBMP/i)), congestion: num(pick(r, /Congestion/i)), at: usStamp(pick(r, /^Time Stamp/i) ?? '', NY) ?? undefined }))
 }
+/** NYISO's price at its PJM border (the "PJM" proxy row of the same zone file): a keyless read on eastern PJM prices. */
+export function parseNyisoPjmBorder(text: string): PriceRow[] {
+  return table(text)
+    .filter((r) => (pick(r, /^Name$/i) ?? '').toUpperCase() === 'PJM')
+    .map((r) => ({ node: 'NYISO:PJM', label: 'New York border (NYISO price)', rt: num(pick(r, /^LBMP/i)), congestion: num(pick(r, /Congestion/i)), at: usStamp(pick(r, /^Time Stamp/i) ?? '', NY) ?? undefined }))
+    .filter((r) => Number.isFinite(r.rt))
+    .slice(-1)
+}
 export function parseNyisoDaPrices(text: string): PriceSeries[] {
   const by = new Map<string, Point[]>()
   for (const r of table(text)) {
@@ -727,58 +735,6 @@ export function pjmItems(json: string): PjmItem[] {
 export const PJM_HUBS: Record<string, string> = { 'WESTERN HUB': 'Western hub', 'EASTERN HUB': 'Eastern hub', 'AEP-DAYTON HUB': 'AEP-Dayton hub', 'N ILLINOIS HUB': 'N. Illinois hub', 'DOMINION HUB': 'Dominion hub', 'NEW JERSEY HUB': 'New Jersey hub', 'OHIO HUB': 'Ohio hub', 'WEST INT HUB': 'West interface hub' }
 const pjmT = (v: unknown) => (typeof v === 'string' ? new Date(v.endsWith('Z') ? v : `${v}Z`).toISOString() : '')
 
-// ---------- PJM without a key: its public Data Snapshot pages ----------
-const snapNum = (v: string | undefined) => (v && /^-?\$?\s*-?[\d,]*\.?\d+$/.test(v.replace(/\s/g, '')) ? Number(v.replace(/[$,\s]/g, '')) : NaN)
-/** "As of 12/20/2026 2:05 p.m. EPT" on a snapshot page; undefined when the page carries no stamp. */
-export function pjmSnapTime(html: string): string | undefined {
-  const m = html.replace(/<[^>]+>/g, ' ').match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\s+(\d{1,2}):(\d{2})(?::\d{2})?\s*(a\.?m\.?|p\.?m\.?)?/i)
-  if (!m) return undefined
-  let h = +m[4]
-  if (m[6]) h = (h % 12) + (/^p/i.test(m[6]) ? 12 : 0)
-  return zoned(+m[3], +m[1], +m[2], h, +m[5], NY)
-}
-/** Whole-footprint load from the Instantaneous Load page. */
-export function parsePjmSnapLoad(html: string): number | undefined {
-  const row = htmlRows(html).find((r) => /^PJM RTO/i.test(r[0]))
-  const v = row ? row.slice(1).map(snapNum).find((n) => n > 20000 && n < 250000) : undefined
-  return v
-}
-/** Hub rows from the Zonal/Aggregate LMP page: name, then the five-minute price. */
-export function parsePjmSnapLmp(html: string, at: string): PriceRow[] {
-  const out: PriceRow[] = []
-  for (const r of htmlRows(html)) {
-    const n = r[0]?.toUpperCase().replace(/\s+/g, ' ')
-    if (!n || !PJM_HUBS[n] || out.some((o) => o.node === n)) continue
-    const v = r.slice(1).map(snapNum).find((x) => Number.isFinite(x))
-    if (v !== undefined) out.push({ node: n, label: PJM_HUBS[n], rt: v, at })
-  }
-  return out
-}
-/** Forecast rows: any row holding a date and time beside a footprint-sized megawatt figure. */
-export function parsePjmSnapForecast(html: string): Point[] {
-  const out: Point[] = []
-  for (const r of htmlRows(html)) {
-    const t = r.map((c) => pjmSnapTime(c)).find(Boolean)
-    const v = r.map(snapNum).find((n) => n > 20000 && n < 250000)
-    if (t && v) out.push({ t, v })
-  }
-  return out.sort((a, b) => a.t.localeCompare(b.t))
-}
-/** Operating reserve on hand against its requirement, from the Operational Reserves page. */
-export function parsePjmSnapReserves(html: string, at: string): Reserves | undefined {
-  const rows = htmlRows(html)
-  const head = rows.find((r) => r.some((c) => /requirement/i.test(c)))
-  const row = rows.find((r) => /RTO/i.test(r.join(' ')) && /(sync|primary)/i.test(r.join(' ')) && r.some((c) => snapNum(c) > 0)) ?? rows.find((r) => /(sync|primary)/i.test(r[0] ?? '') && r.some((c) => snapNum(c) > 0))
-  if (!row) return undefined
-  const nums = row.map(snapNum)
-  const reqAt = head ? head.findIndex((c) => /requirement/i.test(c)) : -1
-  const mwAt = head ? head.findIndex((c) => /(reserve|quantity|mw)/i.test(c) && !/requirement|type|name/i.test(c)) : -1
-  const mw = mwAt >= 0 && Number.isFinite(nums[mwAt]) ? nums[mwAt] : nums.find((n) => Number.isFinite(n))
-  if (mw === undefined || !Number.isFinite(mw)) return undefined
-  const floor = reqAt >= 0 && Number.isFinite(nums[reqAt]) ? nums[reqAt] : undefined
-  return { mw, floor, label: /sync/i.test(row.join(' ')) ? 'Synchronized reserve' : 'Primary reserve', at }
-}
-
 // ---------- EIA hourly grid monitor (api.eia.gov v2: needs a free key) ----------
 export const EIA_BAS: { ba: string; name: string }[] = [
   { ba: 'PJM', name: 'PJM' },
@@ -792,6 +748,23 @@ export const EIA_BAS: { ba: string; name: string }[] = [
   { ba: 'AZPS', name: 'Arizona Public Service' },
   { ba: 'PSCO', name: 'Public Service Co. of Colorado' },
 ]
+/**
+ * EIA's public Grid Monitor data (www.eia.gov/electricity/930-api, no key) reshaped into the rows the
+ * keyed API returns, so one set of readers serves both. Its hours are stamped in UTC.
+ */
+export function eia930Rows(json: string): string {
+  const j = JSON.parse(json) as { data?: { RESPONDENT_ID: string; TYPE_ID: string; FUEL_TYPE_ID?: string; VALUES?: { DATES?: string[]; DATA?: (number | null)[] } }[] }[]
+  const data: { period: string; respondent: string; type: string; fueltype?: string; value: number | null }[] = []
+  for (const s of j[0]?.data ?? []) {
+    const dates = s.VALUES?.DATES ?? []
+    dates.forEach((d, i) => {
+      const m = d.match(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2})/)
+      const v = s.VALUES?.DATA?.[i]
+      if (m && v !== null && v !== undefined) data.push({ period: `${m[3]}-${m[1]}-${m[2]}T${m[4]}`, respondent: s.RESPONDENT_ID, type: s.TYPE_ID, fueltype: s.FUEL_TYPE_ID, value: v })
+    })
+  }
+  return JSON.stringify({ response: { data } })
+}
 export function parseEia(json: string): DemandSeries[] {
   const rows = (JSON.parse(json).response?.data ?? []) as { period: string; respondent: string; type: string; value: string | number }[]
   return EIA_BAS.map(({ ba, name }) => {
