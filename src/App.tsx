@@ -155,6 +155,9 @@ const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; ho
   giants: { nav: GIANTS_NAV, tabs: ['nyg', 'nyg-game', 'nyg-scores', 'nyg-beat', 'nyg-standings'], reader: ['nyg', 'nyg-beat', 'nyg-saved', 'nyg-rumors'], home: 'nyg' },
 }
 
+// Order of the apps in the logo switcher (Joe, 2026-12-20).
+const SWITCH_ORDER: Brand[] = ['knicks', 'register', 'golf', 'giants', 'nyy', 'ufc']
+
 const fromHash = (brand: Brand): Route => {
   const h = location.hash.slice(1) as Route
   const L = LAYOUT[brand]
@@ -462,7 +465,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
           <div className="more-sheet switcher" role="dialog" aria-label="Switch apps">
             <div className="grabber" />
             <h2 className="h2">Switch apps</h2>
-            {(Object.keys(BRANDS) as Brand[]).map((b) => (
+            {SWITCH_ORDER.map((b) => (
               <button
                 key={b}
                 className={b === brand ? 'switch-app on' : 'switch-app'}
