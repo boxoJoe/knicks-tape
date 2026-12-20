@@ -1,0 +1,94 @@
+/* ---------- The Strip ----------
+   The daily funnies. Newsprint cream, inked borders, Sunday-funnies primaries:
+   red #e2231a, yellow #f6c500, blue #1f5fbf. Switched on by <html data-brand="strip">.
+   Lettering uses Chalkboard SE on Apple devices (Comic Sans elsewhere). */
+:root[data-brand='strip'] {
+  --blue: #1f5fbf;
+  --orange: #e2231a;
+  --bg: light-dark(#fffbef, #0f0e0b);
+  --surface: light-dark(#fff4d6, #1b1912);
+  --surface2: light-dark(#f7e9c2, #26231a);
+  --ink: light-dark(#141414, #f6f1e3);
+  --muted: light-dark(#5f5a4c, #a8a18d);
+  --line: light-dark(#ecdfbc, #2c2920);
+  --accent-ink: light-dark(#c01d15, #ff6a5f);
+  --letter: 'Chalkboard SE', 'Marker Felt', 'Comic Neue', 'Comic Sans MS', 'Arial Rounded MT Bold', sans-serif;
+  --ts-ink: light-dark(#141414, #f6f1e3);
+}
+:root[data-brand='strip'] .side { background: light-dark(#fff4d6, #0a0907); }
+:root[data-brand='strip'] .side-btn.on { background: #f6c500; color: #141414; box-shadow: inset 3px 0 #e2231a; }
+:root[data-brand='strip'] .tab.on { color: var(--accent-ink); }
+:root[data-brand='strip'] .chip.on { background: #141414; color: #f6c500; }
+:root[data-brand='strip'] .brand-name { font: 700 22px/1 var(--letter); letter-spacing: 0.01em; }
+:root[data-brand='strip'] .top h1,
+:root[data-brand='strip'] .sec-h h2,
+:root[data-brand='strip'] .h2 { font-family: var(--letter); font-weight: 700; letter-spacing: 0; }
+:root[data-brand='strip'] .bingbong span { font-family: var(--letter); color: #f6c500; -webkit-text-stroke-color: #141414; }
+:root[data-brand='strip'] .bingbong span + span { color: #e2231a; -webkit-text-stroke-color: #141414; }
+
+/* masthead */
+:root[data-brand='strip'] .hero.ts-hero { background: #fff8e1; color: #141414; display: block; border-bottom: 3px solid #141414; }
+.ts-hero .ts-art { border-top: 3px solid #141414; }
+.ts-hero .ts-art { display: block; width: 100%; height: clamp(96px, 28vw, 150px); }
+.ts-mast { position: relative; padding: calc(var(--safe-t) + 10px) 64px 6px; text-align: center; }
+.app:not(.folded) .ts-mast { padding-top: 10px; }
+.ts-mast h1 { margin: 0; font: 700 clamp(30px, 8vw, 46px)/1 var(--letter); color: #141414; text-shadow: 2px 2px 0 #f6c500, 3px 3px 0 #141414; letter-spacing: 0.02em; }
+.ts-mast p { margin: 4px 0 0; font: 700 11px/1.3 var(--text); letter-spacing: 0.08em; text-transform: uppercase; color: #5f5a4c; }
+@media (max-width: 380px) { .ts-mast h1 { font-size: 28px; } }
+
+.ts-daybar { display: flex; align-items: center; gap: 8px; font: 700 15px/1 var(--letter); }
+.ts-daybtn { width: 34px; height: 34px; border-radius: 17px; display: grid; place-items: center; background: var(--surface2); color: var(--ink); }
+.ts-daybtn.next svg { transform: scaleX(-1); }
+.ts-daybtn:disabled { opacity: 0.3; }
+.ts-daybtn.next:disabled { visibility: hidden; }
+.ts-today { margin-inline-start: auto; font: 600 13px var(--text); color: var(--accent-ink); }
+.ts-link { font: 600 14px var(--text); color: var(--accent-ink); }
+
+.ts-progress { display: grid; gap: 4px; }
+.ts-progress-bar { height: 8px; border-radius: 4px; background: var(--surface2); overflow: hidden; }
+.ts-progress-bar span { display: block; height: 100%; background: repeating-linear-gradient(-45deg, #e2231a 0 6px, #f6c500 6px 12px); transition: width 0.3s; }
+.ts-progress small { color: var(--muted); font-size: 13px; }
+
+/* strip cards: an inked panel with a coloured Ben-Day band */
+.ts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 9px; }
+.ts-grid.compact { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.ts-card { position: relative; }
+.ts-card.has-img { grid-column: 1 / -1; }
+.ts-card-main { width: 100%; height: 100%; display: grid; align-content: start; gap: 2px; text-align: start; padding: 0 10px 8px; background: light-dark(#fff, #1b1912); border: 2px solid var(--ts-ink); border-radius: 4px; box-shadow: 3px 3px 0 var(--ts-ink); color: var(--ink); overflow: hidden; }
+.ts-card-main:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ts-ink); }
+.ts-band { display: block; height: 12px; margin: 0 -10px 6px; background: radial-gradient(circle, rgb(255 255 255 / 0.4) 1.1px, transparent 1.4px) 0 0 / 6px 6px, var(--c); border-bottom: 2px solid var(--ts-ink); }
+.ts-card.compact .ts-band { height: 8px; margin-bottom: 4px; }
+.ts-card.compact .ts-note { display: none; }
+.ts-name { font: 700 16px/1.15 var(--letter); }
+.ts-card.compact .ts-name { font-size: 15px; }
+.ts-by { font-size: 12px; color: var(--muted); }
+.ts-note, .ts-latest { font-size: 12.5px; line-height: 1.3; color: var(--ink); opacity: 0.85; }
+.ts-latest { font-style: italic; }
+.ts-web { width: 100%; max-height: 70vh; object-fit: contain; margin: 6px 0 2px; background: #fff; border: 1px solid var(--line); }
+.ts-alt { font-size: 12.5px; line-height: 1.35; color: var(--muted); font-style: italic; }
+.ts-meta { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.ts-done { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 2px; color: #2a9d4b; }
+.ts-card.read .ts-card-main { opacity: 0.62; box-shadow: 1px 1px 0 var(--ts-ink); }
+.ts-card.read .ts-name { text-decoration: line-through; text-decoration-color: #e2231a; text-decoration-thickness: 2px; }
+
+.ts-with-star { position: relative; }
+.ts-with-star .ts-star { position: absolute; top: 26px; right: 6px; }
+.ts-star { width: 36px; height: 36px; border-radius: 18px; display: grid; place-items: center; color: var(--muted); flex: none; }
+.ts-star.on { color: #e2a800; }
+.ts-star.on svg { fill: currentColor; }
+
+.ts-sub, .ts-foot { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.4; }
+.ts-foot { font-size: 12.5px; padding-top: 8px; }
+.ts-search { width: 100%; min-height: 42px; padding: 0 14px; border-radius: 10px; border: 2px solid var(--ts-ink); background: light-dark(#fff, #1b1912); color: var(--ink); font: 16px var(--text); }
+
+.ts-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.ts-list li { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
+.ts-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 0; text-align: start; color: var(--ink); }
+.ts-row strong { display: block; font: 700 16px/1.2 var(--letter); }
+.ts-row small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.ts-swatch { flex: none; width: 30px; height: 30px; border-radius: 4px; border: 2px solid var(--ts-ink); background: radial-gradient(circle, rgb(255 255 255 / 0.45) 1px, transparent 1.3px) 0 0 / 5px 5px, var(--c); }
+.ts-move { display: flex; gap: 2px; }
+.ts-move button { width: 30px; height: 30px; border-radius: 15px; background: var(--surface2); color: var(--ink); font-weight: 700; }
+.ts-move button:disabled { opacity: 0.3; }
+
+.ts-rail { display: grid; gap: 10px; padding: calc(var(--safe-t) + 18px) 16px 24px; align-content: start; }

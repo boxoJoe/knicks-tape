@@ -59,6 +59,8 @@ import { Hearings } from './screens/register/Hearings'
 import { Elections } from './screens/register/Elections'
 import { World } from './screens/register/World'
 import { Signals } from './screens/register/Signals'
+import { StripMark } from './components/StripArt'
+import { StripAll, StripClassics, StripNews, StripRail, StripToday } from './screens/strip/Strip'
 
 type Route =
   | 'search' | 'ufc-search' | 'golf-search' | 'nyg-search' | 'nyy-search' | 'reg-search'
@@ -67,6 +69,7 @@ type Route =
   | 'golf' | 'golf-board' | 'golf-schedule' | 'golf-standings' | 'golf-tgl' | 'golf-gear' | 'golf-watch' | 'golf-beat' | 'golf-mine' | 'golf-saved' | 'golf-sources'
   | 'nyg' | 'nyg-game' | 'nyg-scores' | 'nyg-standings' | 'nyg-schedule' | 'nyg-watch' | 'nyg-roster' | 'nyg-stats' | 'nyg-office' | 'nyg-rumors' | 'nyg-saved' | 'nyg-sources'
   | 'reg' | 'reg-wire' | 'reg-congress' | 'reg-hearings' | 'reg-elections' | 'reg-world' | 'reg-signals' | 'reg-beat' | 'reg-saved' | 'reg-sources'
+  | 'strip' | 'strip-classics' | 'strip-all' | 'strip-news' | 'strip-beat' | 'strip-saved' | 'strip-sources'
   | 'nyy' | 'nyy-game' | 'nyy-scores' | 'nyy-schedule' | 'nyy-standings' | 'nyy-stats' | 'nyy-stove' | 'nyy-beat' | 'nyy-watch' | 'nyy-saved' | 'nyy-sources'
 type NavItem = { id: Route; label: string; icon: string; title: string; short?: string } // short: label in the phone tab bar
 
@@ -155,17 +158,28 @@ const REGISTER_NAV: NavItem[] = [
   { id: 'reg-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
   { id: 'reg-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
 ]
+// The Strip: the daily funnies. One refresh a day.
+const STRIP_NAV: NavItem[] = [
+  { id: 'strip', label: 'Today', icon: 'today', title: 'Today' },
+  { id: 'strip-classics', label: 'Classics', icon: 'star', title: 'Classics' },
+  { id: 'strip-all', label: 'All strips', icon: 'grid', title: 'All strips' },
+  { id: 'strip-news', label: 'News', icon: 'wire', title: 'Funnies news' },
+  { id: 'strip-beat', label: 'Cartoonists', icon: 'chat', title: 'Cartoonists' },
+  { id: 'strip-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
+  { id: 'strip-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
+]
 const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; home: Route }> = {
   knicks: { nav: KNICKS_NAV, tabs: ['today', 'search', 'scores', 'beat', 'watch', 'league'], reader: ['today', 'search', 'beat', 'saved', 'rumors'], home: 'today' },
   ufc: { nav: UFC_NAV, tabs: ['ufc', 'ufc-search', 'ufc-fight', 'ufc-events', 'ufc-beat', 'ufc-watch'], reader: ['ufc', 'ufc-search', 'ufc-beat', 'ufc-saved', 'ufc-rumors'], home: 'ufc' },
   nyy: { nav: NYY_NAV, tabs: ['nyy', 'nyy-search', 'nyy-game', 'nyy-schedule', 'nyy-stats', 'nyy-stove'], reader: ['nyy', 'nyy-search', 'nyy-beat', 'nyy-saved', 'nyy-stove'], home: 'nyy' },
   register: { nav: REGISTER_NAV, tabs: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals'], reader: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections', 'reg-beat', 'reg-saved'], home: 'reg' },
+  strip: { nav: STRIP_NAV, tabs: ['strip', 'strip-classics', 'strip-all', 'strip-news'], reader: ['strip', 'strip-news', 'strip-saved', 'strip-beat'], home: 'strip' },
   golf: { nav: GOLF_NAV, tabs: ['golf', 'golf-search', 'golf-board', 'golf-gear', 'golf-watch', 'golf-standings'], reader: ['golf', 'golf-search', 'golf-beat', 'golf-saved', 'golf-gear'], home: 'golf' },
   giants: { nav: GIANTS_NAV, tabs: ['nyg', 'nyg-search', 'nyg-game', 'nyg-scores', 'nyg-standings', 'nyg-schedule'], reader: ['nyg', 'nyg-search', 'nyg-saved', 'nyg-rumors'], home: 'nyg' },
 }
 
 // Order of the apps in the logo switcher (Joe, 2026-12-20).
-const SWITCH_ORDER: Brand[] = ['knicks', 'register', 'golf', 'giants', 'nyy', 'ufc']
+const SWITCH_ORDER: Brand[] = ['knicks', 'register', 'golf', 'giants', 'nyy', 'ufc', 'strip']
 
 const fromHash = (brand: Brand): Route => {
   const h = location.hash.slice(1) as Route
@@ -174,7 +188,7 @@ const fromHash = (brand: Brand): Route => {
 }
 
 function BrandMark({ brand, size }: { brand: Brand; size: number }) {
-  return brand === 'ufc' ? <OctagonMark size={size} /> : brand === 'golf' ? <GripMark size={size} /> : brand === 'giants' ? <RoyalMark size={size} /> : brand === 'nyy' ? <PinstripeMark size={size} /> : brand === 'register' ? <RegisterMark size={size} /> : <ParadeMark size={size} />
+  return brand === 'ufc' ? <OctagonMark size={size} /> : brand === 'golf' ? <GripMark size={size} /> : brand === 'giants' ? <RoyalMark size={size} /> : brand === 'nyy' ? <PinstripeMark size={size} /> : brand === 'register' ? <RegisterMark size={size} /> : brand === 'strip' ? <StripMark size={size} /> : <ParadeMark size={size} />
 }
 
 // "Bing bong" – two notes, high then low. Only ever runs from a tap.
@@ -215,7 +229,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   const { refresh, feed } = useApp()
   useBackToClose(story !== null, () => setStory(null))
   const contentEl = useCallback(() => document.querySelector<HTMLElement>('.content'), [])
-  const ptr = usePullToRefresh(contentEl, refresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'nyy-saved', 'nyy-sources', 'nyg-saved', 'nyg-sources', 'reg-saved', 'reg-sources'].includes(route), tap)
+  const ptr = usePullToRefresh(contentEl, refresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'nyy-saved', 'nyy-sources', 'nyg-saved', 'nyg-sources', 'reg-saved', 'reg-sources', 'strip-saved', 'strip-sources', 'strip-all'].includes(route), tap)
   // The logo: bing bong, then the app switcher.
   const onLogo = () => {
     bingBong()
@@ -295,7 +309,20 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'nyg-sources':
       case 'nyy-sources':
       case 'reg-sources':
+      case 'strip-sources':
         return <Sources />
+      case 'strip':
+        return <StripToday open={open} activeId={story?.id} go={(r) => go(r as Route)} wide={posture === 'wide'} />
+      case 'strip-classics':
+        return <StripClassics />
+      case 'strip-all':
+        return <StripAll />
+      case 'strip-news':
+        return <StripNews open={open} activeId={story?.id} />
+      case 'strip-beat':
+        return <Beat open={open} activeId={story?.id} />
+      case 'strip-saved':
+        return <Saved open={open} activeId={story?.id} />
       case 'reg':
         return <Briefing open={open} activeId={story?.id} wide={posture === 'wide'} go={(r) => go(r as Route)} />
       case 'reg-wire':
@@ -400,7 +427,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   })()
 
   return (
-    <div className={`app ${brand} ${posture}${split ? ' split' : ''}${tabletop && (route === 'game' || route === 'ufc-fight' || route === 'nyy-game' || route === 'nyg-game') ? ' tt' : ''}`}>
+    <div className={`app ${brand === 'strip' ? 'funnies' : brand} ${posture}${split ? ' split' : ''}${tabletop && (route === 'game' || route === 'ufc-fight' || route === 'nyy-game' || route === 'nyg-game') ? ' tt' : ''}`}>
       {posture !== 'folded' && (
         <nav className="side" aria-label="Sections">
           <button className="brand" onClick={onLogo} aria-label={`${BRANDS[brand].name}: bing bong, switch apps`} aria-haspopup="dialog">
@@ -433,7 +460,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         {screen}
       </main>
 
-      {split && <aside className="pane">{!story && route === L.home ? brand === 'register' ? <RegisterRail go={(r) => go(r as Route)} /> : <Rail /> : <Reader story={story} onClose={() => setStory(null)} asSheet={false} />}</aside>}
+      {split && <aside className="pane">{!story && route === L.home ? brand === 'register' ? <RegisterRail go={(r) => go(r as Route)} /> : brand === 'strip' ? <StripRail /> : <Rail /> : <Reader story={story} onClose={() => setStory(null)} asSheet={false} />}</aside>}
 
       {sheet && (
         <>

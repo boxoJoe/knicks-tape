@@ -122,6 +122,7 @@ function registerTags(text: string, desk?: StoryTag[]): StoryTag[] {
 
 function tagsFor(text: string, topic?: Source['topic'], gear?: boolean, desk?: StoryTag[]): StoryTag[] {
   if (topic === 'register') return registerTags(text, desk)
+  if (topic === 'strip') return []
   if (topic === 'ufc') return ufcTags(text)
   if (topic === 'giants') return nflTags(text)
   if (topic === 'golf') return golfTags(text, gear)
@@ -250,6 +251,8 @@ export async function fetchSource(src: Source, get: Fetcher): Promise<Story[]> {
   // The sports apps: no sportsbook promos, betting guides, "watch for free", shopping posts or index pages,
   // and nothing from another sport that a league-wide feed mixes in.
   if (src.topic === 'register') return list
+  // The Strip: drop auction listings, film databases and shops that news searches mix in.
+  if (src.topic === 'strip') return list.filter((s) => !/\b(IMDb|Artnet|eBay|Heritage Auctions|Amazon|Etsy|Walmart)\b/i.test(s.outlet ?? '') && !/\boriginal art\b|\bfor sale\b/i.test(s.title))
   return list
     .map((s) => (src.topic === 'giants' ? { ...s, title: s.title.replace(/ - (The Athletic|The New York Times)$/, '') } : s))
     .filter((s) => !junk(s, src.topic))
@@ -281,7 +284,7 @@ const SELF: Record<string, RegExp> = {
 }
 /** A story a sports app should not show: a promo, an index page, or another sport's news. */
 export function junk(s: Pick<Story, 'title' | 'dek' | 'outlet'>, topic?: Source['topic']): boolean {
-  if (topic === 'register') return false
+  if (topic === 'register' || topic === 'strip') return false
   if ((PROMO.test(s.title) && !BET_NEWS.test(s.title)) || (WATCH_GUIDE.test(s.title) && topic !== 'golf') || JUNK.test(s.title) || /online store|fanatics|pro shop/i.test(s.outlet ?? '')) return true
   const app = topic ?? 'knicks'
   const text = `${s.title} ${s.dek ?? ''}`
