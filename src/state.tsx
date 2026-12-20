@@ -148,24 +148,26 @@ function useVault(stamp: string | null, cfg: BrandConfig) {
     const key = `${pass}|${cfg.vaultFile}|${nudge}`
     if (last.current.key === key && Date.now() - last.current.at < 20 * 60e3) return
     last.current = { at: Date.now(), key }
-    let alive = true
+    // A read that is under way must finish even when the data stamp changes meanwhile;
+    // only a newer read (other passphrase or app) may replace its result.
+    const alive = () => last.current.key === key
     ;(async () => {
       try {
         const r = await fetch(`${new URL('./', location.href)}${cfg.vaultFile}?t=${Date.now()}`, { cache: 'no-store' })
-        if (!r.ok) return alive && setVaultState('none')
+        if (!r.ok) return alive() && setVaultState('none')
         const v = await r.json()
-        if (!pass) return alive && setVaultState('locked')
+        if (!pass) return alive() && setVaultState('locked')
         const text = await openVault(pass, v).catch(() => null)
-        if (!alive) return
+        if (!alive()) return
         if (text) setFullText(text)
         setVaultState(text ? 'open' : 'wrong')
       } catch {
-        if (alive) setVaultState((s) => (s === 'open' ? s : 'none'))
+        if (alive()) {
+          last.current.at = 0
+          setVaultState((s) => (s === 'open' ? s : 'none'))
+        }
       }
     })()
-    return () => {
-      alive = false
-    }
   }, [pass, stamp, cfg.vaultFile, nudge])
   const refreshVault = useCallback(() => {
     if (Date.now() - last.current.at > 3 * 60e3) setNudge((n) => n + 1)
