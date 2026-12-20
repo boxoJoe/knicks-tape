@@ -42,7 +42,7 @@ function useReadStrip(day: string) {
   const openStrip = (c: Comic) => {
     tap()
     app.markRead(day, c.id)
-    openUrl(stripUrl(c, day))
+    openUrl(stripUrl(c, day, app.stripToday))
   }
   return { read, openStrip }
 }

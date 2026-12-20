@@ -7,7 +7,9 @@
 // lineup and opens each strip where it is published. Webcomics whose license
 // allows it (xkcd, CC BY-NC) show inline; others show their latest title.
 //
-// GoComics day page:      https://www.gocomics.com/<slug>/YYYY/MM/DD
+// GoComics latest strip:  https://www.gocomics.com/<slug>   (today)
+// GoComics day page:      https://www.gocomics.com/<slug>/YYYY/MM/DD   (earlier days)
+// Comics Kingdom latest:  https://comicskingdom.com/<slug>   (today)
 // Comics Kingdom day page: https://comicskingdom.com/<slug>/YYYY-MM-DD
 // Comics Kingdom vintage:  https://comicskingdom.com/vintage/<slug> (no dates)
 
@@ -24,6 +26,8 @@ export interface Comic {
   slug?: string
   /** Own site (webcomics, The Far Side). */
   url?: string
+  /** Doesn't post every day: link to its latest strip rather than a dated page. */
+  irregular?: boolean
   /** Only runs on these weekdays (0 = Sunday). */
   days?: number[]
   /** One line under the name. */
@@ -61,7 +65,6 @@ export const COMICS: Comic[] = [
   gc('doonesbury', 'Doonesbury', 'Garry Trudeau', 'classic', 'doonesbury', R, { note: 'Flashbacks on weekdays, new on Sundays' }),
   gc('bignate-first', 'Big Nate: First Class', 'Lincoln Peirce', 'classic', 'big-nate-first-class', O),
   gc('nancy-classics', 'Nancy Classics', 'Ernie Bushmiller', 'classic', 'nancy-classics', P),
-  gc('pogo', 'Pogo', 'Walt Kelly', 'classic', 'pogo', G),
   gc('back-to-bc', 'Back to B.C.', 'Johnny Hart', 'classic', 'back-to-bc', O),
   gc('herman', 'Herman', 'Jim Unger', 'classic', 'herman', T),
   gc('little-nemo', 'Little Nemo', 'Winsor McCay', 'classic', 'little-nemo', P, { note: 'Slumberland, from 1905' }),
@@ -99,16 +102,16 @@ export const COMICS: Comic[] = [
   gc('offthemark', 'Off the Mark', 'Mark Parisi', 'modern', 'offthemark', B),
   gc('speedbump', 'Speed Bump', 'Dave Coverly', 'modern', 'speedbump', O),
   gc('argyle', 'The Argyle Sweater', 'Scott Hilburn', 'modern', 'theargylesweater', R),
-  gc('strangebrew', 'Strange Brew', 'John Deering', 'modern', 'strange-brew', P),
+  gc('strangebrew', 'Strange Brew', 'John Deering', 'modern', 'strangebrew', P),
   gc('duplex', 'The Duplex', 'Glenn McCoy', 'modern', 'duplex', B),
   gc('brewster', 'Brewster Rockit', 'Tim Rickard', 'modern', 'brewsterrockit', K),
   gc('inthebleachers', 'In the Bleachers', 'Steve Moore', 'modern', 'inthebleachers', G, { note: 'Sports' }),
   gc('tank', 'Tank McNamara', 'Bill Hinds', 'modern', 'tankmcnamara', B, { note: 'Sports' }),
-  gc('fowl', 'Fowl Language', 'Brian Gordon', 'modern', 'fowl-language', Y),
-  gc('sarah', 'Sarah’s Scribbles', 'Sarah Andersen', 'modern', 'sarahs-scribbles', K),
-  gc('pdl', 'Poorly Drawn Lines', 'Reza Farazmand', 'modern', 'poorly-drawn-lines', T),
-  gc('yeti', 'The Awkward Yeti', 'Nick Seluk', 'modern', 'the-awkward-yeti', R),
-  gc('tomdancing', 'Tom the Dancing Bug', 'Ruben Bolling', 'modern', 'tomthedancingbug', P),
+  gc('fowl', 'Fowl Language', 'Brian Gordon', 'modern', 'fowl-language', Y, { irregular: true }),
+  gc('sarah', 'Sarah’s Scribbles', 'Sarah Andersen', 'modern', 'sarahs-scribbles', K, { irregular: true }),
+  gc('pdl', 'Poorly Drawn Lines', 'Reza Farazmand', 'modern', 'poorly-drawn-lines', T, { irregular: true }),
+  gc('yeti', 'The Awkward Yeti', 'Nick Seluk', 'modern', 'the-awkward-yeti', R, { irregular: true }),
+  gc('tomdancing', 'Tom the Dancing Bug', 'Ruben Bolling', 'modern', 'tomthedancingbug', P, { irregular: true, note: 'Weekly' }),
   gc('bc', 'B.C.', 'Mastroianni & Hart', 'modern', 'bc', O),
   gc('wizardofid', 'The Wizard of Id', 'Parker & Hart', 'modern', 'wizardofid', P),
   gc('andycapp', 'Andy Capp', 'Reg Smythe', 'modern', 'andycapp', K),
@@ -178,14 +181,17 @@ export function runsOn(c: Comic, day: string): boolean {
   return !c.days || c.days.includes(weekday(day))
 }
 
-/** Where to read this comic's strip for that day. */
-export function stripUrl(c: Comic, day: string): string {
+/** Where to read this comic's strip for that day. Today (and strips that
+ *  skip days) open the comic's own page, which always shows the latest strip;
+ *  earlier days open that date's page. */
+export function stripUrl(c: Comic, day: string, today?: string): string {
   const [y, m, d] = day.split('-')
+  const latest = !today || day >= today || c.irregular || !!c.days
   switch (c.home) {
     case 'gocomics':
-      return `https://www.gocomics.com/${c.slug}/${y}/${m}/${d}`
+      return latest ? `https://www.gocomics.com/${c.slug}` : `https://www.gocomics.com/${c.slug}/${y}/${m}/${d}`
     case 'ck':
-      return `https://comicskingdom.com/${c.slug}/${day}`
+      return latest ? `https://comicskingdom.com/${c.slug}` : `https://comicskingdom.com/${c.slug}/${day}`
     case 'ck-vintage':
       return `https://comicskingdom.com/vintage/${c.slug}`
     default:
