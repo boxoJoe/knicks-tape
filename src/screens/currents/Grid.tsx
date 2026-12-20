@@ -9,16 +9,16 @@ import { ISOS, isoById, type IsoId, type IsoSnapshot } from '../../data/currents
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { ExtLink, Mod } from '../register/parts'
-import { priceColor, sharedBy } from '../../data/currents-grid'
-import { DriverList, MixArea, MixBars, RenewablesChart, ReserveGauge, StressBadge, useDiagnosis } from './Diagnosis'
+import { sharedBy } from '../../data/currents-grid'
+import { DriverList, MixArea, MixBars, PriceLadder, RenewablesChart, ReserveGauge, StressBadge, useDiagnosis } from './Diagnosis'
 import { fmtClock, fmtDay, fmtGW, fmtMW, fmtPrice, fmtShadow, IsoChips, KeyNote, nowValue, StatusPill, TimeChart, valueAt, type ChartSeries } from './parts'
 
 const PRICE_COLORS = ['#22d3ee', '#f59e0b', '#a78bfa', '#34d399', '#f472b6', '#60a5fa']
-const heat = priceColor
 
 /** All seven side by side: price now, load now, how far load is from the forecast. */
 function Compare() {
   const { cur } = useApp()
+  const diag = useDiagnosis()
   const rows = ISOS.map((i) => {
     const s = cur.isos[i.id]
     const load = nowValue(s?.load?.actual)
@@ -48,7 +48,7 @@ function Compare() {
                 <i className="dot" style={{ background: i.color }} /> {i.short}
               </td>
               <td>
-                <StatusPill s={s?.status} />
+                {s && (s.prices.length > 0 || !!s.load?.actual.length) ? <StressBadge score={diag[i.id].score} /> : <StatusPill s={s?.status} />}
               </td>
               <td className="n">{fmtGW(load)}</td>
               <td className={`n ${miss !== undefined && Math.abs(miss) > 3 ? 'warn' : ''}`}>{miss !== undefined ? `${miss >= 0 ? '+' : '−'}${Math.abs(miss).toFixed(1)}%` : '—'}</td>
@@ -120,37 +120,7 @@ function PricePanel({ s }: { s: IsoSnapshot }) {
   return (
     <>
       {s.prices.length ? (
-        <div className="cur-table-wrap">
-          <table className="cur-table">
-            <thead>
-              <tr>
-                <th>Location</th>
-                <th className="n">Real-time</th>
-                <th className="n">Day-ahead</th>
-                <th className="n">RT − DA</th>
-                <th className="n">Congestion</th>
-              </tr>
-            </thead>
-            <tbody>
-              {s.prices.map((p) => {
-                const spread = p.rt !== undefined && p.da !== undefined ? p.rt - p.da : undefined
-                return (
-                  <tr key={p.node}>
-                    <td>{p.label}</td>
-                    <td className="n">
-                      <span className="cur-heatdot" style={{ background: heat(p.rt) }} />
-                      {fmtPrice(p.rt)}
-                    </td>
-                    <td className="n">{fmtPrice(p.da)}</td>
-                    <td className={`n ${spread !== undefined && Math.abs(spread) > 20 ? 'warn' : ''}`}>{spread !== undefined ? fmtPrice(spread) : '—'}</td>
-                    <td className="n">{fmtPrice(p.congestion)}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-          <p className="cur-note">$/MWh{s.prices[0]?.at ? `, interval ending ${fmtClock(s.prices[0].at)}` : ''}. Day-ahead is this hour’s cleared price.</p>
-        </div>
+        <PriceLadder s={s} />
       ) : (
         <p className="empty sm">No price data from {isoById(s.id)!.short} yet.</p>
       )}

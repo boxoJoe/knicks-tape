@@ -395,7 +395,7 @@ export function diagnose(s: IsoSnapshot | undefined, cur: CurrentsData): Driver[
     const lo = priced.reduce((a, b) => (b.rt! < a.rt! ? b : a))
     const spread = hi.rt! - lo.rt!
     const top = topConstraint(s.constraints)
-    out.push({ id: 'congestion', label: 'Congestion', score: s3(spread, 10, 40, 150), value: `${usd(spread)} spread`, why: spread < 10 ? `Prices are within ${usd(spread)} of each other across the footprint.` : `${hi.label} is ${usd(spread)} above ${lo.label}${top ? `; the costliest binding limit is ${top.name} at ${usd(Math.abs(top.shadow))}/MWh` : ''}.` })
+    out.push({ id: 'congestion', label: 'Congestion', score: s3(spread, 25, 75, 200), value: `${usd(spread)} spread`, why: spread < 25 ? `Prices are within ${usd(spread)} of each other across the footprint.` : `${hi.label} is ${usd(spread)} above ${lo.label}${top ? `; the costliest binding limit is ${top.name} at ${usd(Math.abs(top.shadow))}/MWh` : ''}.` })
   }
 
   // 2. demand against the forecast
@@ -417,7 +417,7 @@ export function diagnose(s: IsoSnapshot | undefined, cur: CurrentsData): Driver[
   const hub = priced[0]
   if (hub && Number.isFinite(hub.da)) {
     const d = hub.rt! - hub.da!
-    out.push({ id: 'scarcity', label: 'Real-time vs day-ahead price', score: hub.rt! >= 1000 ? 3 : s3(d, 20, 75, 300), value: `${d >= 0 ? '+' : '−'}${usd(Math.abs(d))}`, why: d >= 20 ? `${hub.label} is ${usd(hub.rt!)} in real time against ${usd(hub.da!)} day-ahead: the system is shorter than the day-ahead market expected.` : d <= -20 ? `${hub.label} is ${usd(Math.abs(d))} under its day-ahead price: more supply or less load than expected.` : `${hub.label} is close to its day-ahead price.` })
+    out.push({ id: 'scarcity', label: 'Real-time vs day-ahead price', score: hub.rt! >= 1000 ? 3 : hub.rt! < 60 ? 0 : s3(d, 40, 100, 300), value: `${d >= 0 ? '+' : '−'}${usd(Math.abs(d))}`, why: d >= 20 ? `${hub.label} is ${usd(hub.rt!)} in real time against ${usd(hub.da!)} day-ahead: the system is shorter than the day-ahead market expected.` : d <= -20 ? `${hub.label} is ${usd(Math.abs(d))} under its day-ahead price: more supply or less load than expected.` : `${hub.label} is close to its day-ahead price.` })
   }
 
   // 5. wind and solar against the forecast (or against yesterday where no forecast is published)
@@ -464,22 +464,38 @@ export function diagnose(s: IsoSnapshot | undefined, cur: CurrentsData): Driver[
   const wx = cur.alerts.filter((a) => a.isos.includes(s.id))
   const warn = wx.filter((a) => /warning/i.test(a.event))
   out.push({ id: 'weather', label: 'Weather', score: warn.length >= 3 ? 2 : wx.length ? 1 : 0, value: wx.length ? `${wx.length} warning${wx.length === 1 ? '' : 's'}` : 'quiet', why: wx.length ? `${[...new Set(wx.map((a) => a.event))].slice(0, 3).join(', ')} in ${[...new Set(wx.flatMap((a) => a.states))].slice(0, 6).join(', ')}.` : 'No grid-straining weather warnings in the footprint.' })
+  // Context drivers explain a grid's day; on their own they are not distress, so their scale stops short of red.
+  for (const d of out) d.score = Math.min(d.score, CONTEXT_CAP[d.id] ?? 3) as 0 | 1 | 2 | 3
   return out
 }
+/** How far a driver that only gives context can climb. Reserves and scarcity pricing are the direct signs and are not capped. */
+const CONTEXT_CAP: Partial<Record<Driver['id'], number>> = { supply: 1, imports: 1, congestion: 2, renewables: 2, thermal: 2, weather: 2 }
 export const topConstraint = (cs: Constraint[]) => {
   const rt = cs.filter((c) => c.market === 'RT')
   const pool = rt.length ? rt : cs
   return pool.length ? pool.reduce((a, b) => (Math.abs(b.shadow) > Math.abs(a.shadow) ? b : a)) : undefined
 }
-/** One number per grid: the operator's own declared level, lifted by the worst driver. */
+/**
+ * One level per grid. What can raise it: the operator's own declared condition, thin reserves, and
+ * scarcity pricing. Everything else (a shifted fuel mix, imports, congestion, a forecast miss, weather)
+ * is context: it can put a grid on Watch, and a large forecast miss counts as Tight only when prices
+ * confirm it. A change in the supply mix alone never reads as a grid in trouble.
+ */
 export function stress(s: IsoSnapshot | undefined, drivers: Driver[]): { score: 0 | 1 | 2 | 3; level: Level; lead?: Driver } {
   const declared = ({ normal: 0, watch: 1, alert: 2, emergency: 3 } as const)[s?.status?.level ?? 'normal']
-  const lead = [...drivers].sort((a, b) => b.score - a.score)[0]
-  const score = Math.max(declared, lead?.score ?? 0) as 0 | 1 | 2 | 3
-  return { score, level: (['normal', 'watch', 'alert', 'emergency'] as const)[score], lead: lead && lead.score > 0 ? lead : undefined }
+  const direct = drivers.filter((d) => d.id === 'reserves' || d.id === 'scarcity').sort((a, b) => b.score - a.score)
+  const context = drivers.filter((d) => d.id !== 'reserves' && d.id !== 'scarcity').sort((a, b) => b.score - a.score)
+  const rt = s?.prices.find((p) => Number.isFinite(p.rt))?.rt
+  const price = rt === undefined ? 0 : rt >= 1000 ? 3 : rt >= 400 ? 2 : rt >= 150 ? 1 : 0
+  const hard = Math.max(direct[0]?.score ?? 0, price)
+  let score = Math.max(declared, hard)
+  if (score < 1 && (context[0]?.score ?? 0) >= 2) score = 1
+  if (score < 2 && hard >= 1 && (drivers.find((d) => d.id === 'demand')?.score ?? 0) >= 2) score = 2
+  const lead = direct[0]?.score ? direct[0] : context[0]?.score ? context[0] : undefined
+  return { score: score as 0 | 1 | 2 | 3, level: (['normal', 'watch', 'alert', 'emergency'] as const)[score], lead: score > 0 ? lead : undefined }
 }
 export const STRESS_COLOR = ['#22c55e', '#eab308', '#f97316', '#ef4444'] as const
-export const STRESS_WORD = ['Calm', 'Watch', 'Strained', 'Severe'] as const
+export const STRESS_WORD = ['Normal', 'Watch', 'Tight', 'Emergency'] as const
 
 /** Panels appear only when at least two operators can fill them, so no region gets a view the others lack. */
 export function sharedBy(cur: CurrentsData, has: (s: IsoSnapshot) => boolean): boolean {

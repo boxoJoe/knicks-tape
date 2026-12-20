@@ -8,7 +8,7 @@ import type { GeoJSONSource, Map as MlMap, Marker, StyleSpecification } from 'ma
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { ISOS, isoById, PLANNING_REGIONS, type IsoId } from '../../data/currents'
 import geo from '../../data/currents-geo.json'
-import { priceColor, pricePoint, reactorSite, STATE_CENTER, STRESS_COLOR } from '../../data/currents-grid'
+import { priceColor, pricePoint, reactorSite, STATE_CENTER, STRESS_COLOR, STRESS_WORD } from '../../data/currents-grid'
 import { useApp } from '../../state'
 import { ExtLink } from '../register/parts'
 import { Diagnosis, StressBadge, useDiagnosis } from './Diagnosis'
@@ -100,7 +100,7 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
       const none = !s || (!s.prices.length && !s.load?.actual.length && !s.mix?.rows.length)
       out[i.id] =
         mode === 'stress'
-          ? { fill: none ? '#64748b' : STRESS_COLOR[d.score], value: none ? '' : d.lead ? d.lead.label : 'Calm', sub: none ? 'no data yet' : d.lead ? d.lead.value : fmtGW(load) }
+          ? { fill: none ? '#64748b' : STRESS_COLOR[d.score], value: none ? '' : d.lead ? d.lead.label : 'Normal', sub: none ? 'no data yet' : d.lead ? d.lead.value : fmtGW(load) }
           : mode === 'price'
             ? { fill: priceColor(price), value: fmtPrice(price), sub: s?.prices[0]?.label ?? '' }
             : { fill: missColor(miss), value: miss !== undefined ? `${miss >= 0 ? '+' : '−'}${Math.abs(miss).toFixed(1)}%` : '—', sub: fmtGW(load) }
@@ -269,7 +269,7 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
   const ranked = [...ISOS].sort((a, b) => Number(has(b.id)) - Number(has(a.id)) || diag[b.id].score - diag[a.id].score)
   const legend =
     mode === 'stress'
-      ? (['Calm', 'Watch', 'Strained', 'Severe'] as const).map((l, i) => ({ l, c: STRESS_COLOR[i] }))
+      ? STRESS_WORD.map((l, i) => ({ l, c: STRESS_COLOR[i] }))
       : mode === 'price'
         ? [0, 25, 40, 60, 100, 250].map((p) => ({ l: `$${p}+`, c: priceColor(p + 1) }))
         : [{ l: 'under', c: missColor(-5) }, { l: 'on forecast', c: missColor(0) }, { l: '+2%', c: missColor(2) }, { l: '+4%', c: missColor(5) }, { l: '+8%', c: missColor(9) }]
