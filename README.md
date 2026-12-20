@@ -223,7 +223,10 @@ papers of record, specialist outlets, and the government's own feeds). The
 intelligence data is `scripts/snapshot-register.ts` -> `src/data/register.json`
 -> `dist/register.json`; parsers live in `src/data/register.ts`.
 
-**Refresh: every 5 minutes.** The deploy workflow now runs on `*/5` (all
+**Refresh: every 5 minutes.** GitHub's own schedule proved unreliable (a
+`*/5` schedule fired about hourly), so `.github/workflows/tick.yml` keeps time:
+each run starts a build, waits five minutes and starts the next run of itself,
+with a 15-minute schedule as a safety net. The deploy workflow serves (all
 apps ride along), and the app re-reads the site's files plus the sources any
 device may read directly (USGS, NWS, Federal Register, Polymarket) every 5
 minutes and whenever it comes back to the foreground. GitHub sometimes starts
