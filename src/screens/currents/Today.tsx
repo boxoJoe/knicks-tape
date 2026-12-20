@@ -1,21 +1,16 @@
-// Currents' front page: how every grid is running right now, what is due or
-// meeting today, what the trade press is covering, then the ranked news.
+// Currents' front page, in four glances: how every grid is running, the week's
+// deadlines and meetings, anything breaking, and the handful of stories that matter.
 import { useEffect, useMemo, useState } from 'react'
-import { Chips } from '../../components/ui'
 import { PostRow } from '../../components/Social'
-import { SourceBar } from '../../components/SourceBar'
-import { ISOS, ISO_WORDS, type IsoId } from '../../data/currents'
-import { CURRENTS_REFRESH_MS } from '../../data/currents-state'
-import { sourceById } from '../../data/sources'
+import { ISOS, type IsoSnapshot, type Point } from '../../data/currents'
+import { FUELS, priceColor, STRESS_COLOR, STRESS_WORD } from '../../data/currents-grid'
 import type { Story, StoryTag } from '../../data/types'
 import { ago } from '../../lib/time'
 import { useApp } from '../../state'
-import { MostCovered } from '../register/Briefing'
 import { burstIds, ExtLink, Mod, outletOf, StoryList } from '../register/parts'
 import { searchFor } from '../Search'
-import { STRESS_COLOR } from '../../data/currents-grid'
 import { useDiagnosis } from './Diagnosis'
-import { fmtClock, fmtDay, fmtGW, fmtPrice, MastArt, nowValue, untilLabel, useCurrentsStories, valueAt } from './parts'
+import { fmtClock, fmtDay, fmtGW, MastArt, nowValue, untilLabel, useCurrentsStories, valueAt } from './parts'
 
 export const CUR_DESKS: { id: 'all' | StoryTag; label: string }[] = [
   { id: 'all', label: 'Top' },
@@ -39,43 +34,95 @@ function useClock(ms = 30000) {
   }, [ms])
 }
 
-/** One tile per grid operator: condition, load against the day-ahead forecast, the lead hub price. */
+const DAY = 864e5
+const reporting = (s?: IsoSnapshot) => !!s && (s.prices.length > 0 || !!s.load?.actual.length)
+
+/** The last day of load as a small line, with the forecast behind it as a dashed guide. */
+function Spark({ actual, forecast, color }: { actual: Point[]; forecast?: Point[]; color: string }) {
+  const from = Date.now() - DAY
+  const to = Date.now() + 3 * 3600e3
+  const a = actual.filter((p) => new Date(p.t).getTime() >= from)
+  const f = (forecast ?? []).filter((p) => new Date(p.t).getTime() >= from && new Date(p.t).getTime() <= to)
+  if (a.length < 2) return <svg className="cur-spark" viewBox="0 0 100 30" aria-hidden="true" />
+  const all = [...a, ...f].map((p) => p.v)
+  const lo = Math.min(...all)
+  const hi = Math.max(...all)
+  const x = (t: string) => ((new Date(t).getTime() - from) / (to - from)) * 100
+  const y = (v: number) => 27 - ((v - lo) / Math.max(1, hi - lo)) * 24
+  const line = (pts: Point[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`).join('')
+  const last = a.at(-1)!
+  return (
+    <svg className="cur-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
+      {f.length > 1 && <path d={line(f)} className="fc" />}
+      <path d={`${line(a)}L${x(last.t).toFixed(1)} 30L${x(a[0].t).toFixed(1)} 30Z`} fill={color} opacity="0.14" stroke="none" />
+      <path d={line(a)} stroke={color} />
+      <line x1={x(last.t)} x2={x(last.t)} y1="0" y2="30" className="now" />
+    </svg>
+  )
+}
+
+/** One line per grid operator: stress, the day's load curve, load now, the lead hub price, the fuel mix. */
 export function GridBoard({ go }: { go: (r: string) => void }) {
   const { cur, setIsoPick } = useApp()
   const diag = useDiagnosis()
+  // the most strained first, so the row that needs attention is at the top
+  const rows = ISOS.map((i, n) => ({ i, n, s: cur.isos[i.id], d: diag[i.id] })).sort((a, b) => Number(reporting(b.s)) - Number(reporting(a.s)) || b.d.score - a.d.score || a.n - b.n)
   return (
-    <div className="cur-board" role="list">
-      {ISOS.map((i) => {
-        const s = cur.isos[i.id]
+    <div className="cur-pulse-list" role="list">
+      {rows.map(({ i, s, d }) => {
+        const has = reporting(s)
         const load = nowValue(s?.load?.actual)
+        const fcs = s?.load?.dayAhead?.length ? s.load.dayAhead : s?.load?.latest
         const t = s?.load?.actual.at(-1)?.t
-        const fc = t ? valueAt(s?.load?.dayAhead?.length ? s.load.dayAhead : s?.load?.latest, t) : undefined
+        const fc = t ? valueAt(fcs, t) : undefined
         const miss = load && fc ? ((load - fc) / fc) * 100 : undefined
-        const hub = s?.prices[0]
-        const has = !!s && (s.prices.length > 0 || !!s.load?.actual.length)
-        const score = diag[i.id].score
-        const level = has ? (['normal', 'watch', 'alert', 'emergency'] as const)[score] : undefined
+        const hub = s?.prices.find((p) => Number.isFinite(p.rt))
+        const mix = s?.mix?.rows.at(-1)
+        const score = has ? d.score : 0
         return (
           <button
             key={i.id}
             role="listitem"
-            className={`cur-tile ${level ?? 'none'}`}
-            style={{ ['--iso' as string]: i.color }}
+            className={`cur-pulse-row${has ? '' : ' off'}`}
             onClick={() => {
               setIsoPick(i.id)
               go('cur-grid')
             }}
           >
-            <span className="cur-tile-h">
+            <span className="cur-pulse-name">
+              <i style={{ background: has ? STRESS_COLOR[score] : 'transparent', boxShadow: has && score >= 2 ? `0 0 0 4px ${STRESS_COLOR[score]}33` : undefined }} />
               <b>{i.short}</b>
-              <i style={{ background: has ? STRESS_COLOR[score] : 'transparent' }} title={diag[i.id].lead?.why ?? s?.status?.title} />
             </span>
-            <strong>{fmtGW(load)}</strong>
-            <small>{has && diag[i.id].lead ? `${diag[i.id].lead!.label}: ${diag[i.id].lead!.value}` : miss !== undefined ? `${miss >= 0 ? '+' : '−'}${Math.abs(miss).toFixed(1)}% vs forecast` : load ? 'load now' : 'load —'}</small>
-            <small className="cur-tile-p">{hub ? `${hub.label.replace(/ hub$/, '')} ${fmtPrice(hub.rt)}` : ''}</small>
+            <span className="cur-pulse-chart">
+              {has ? <Spark actual={s!.load?.actual ?? []} forecast={fcs} color={i.color} /> : <small>{s?.missing?.length ? 'Waiting on a data source' : 'No reading yet'}</small>}
+              {mix && (
+                <span className="cur-pulse-mix" aria-hidden="true">
+                  {FUELS.filter((f) => (mix[f.id] ?? 0) > 0).map((f) => (
+                    <i key={f.id} style={{ flexGrow: mix[f.id], background: f.color }} />
+                  ))}
+                </span>
+              )}
+            </span>
+            <span className="cur-pulse-load">
+              <strong>{has ? fmtGW(load) : '—'}</strong>
+              {miss !== undefined && <small className={Math.abs(miss) >= 3 ? 'hot' : undefined}>{miss >= 0 ? '+' : '−'}{Math.abs(miss).toFixed(1)}%</small>}
+            </span>
+            <span className="cur-pulse-price" style={{ background: hub ? priceColor(hub.rt) : 'transparent' }}>{hub ? `$${Math.round(hub.rt!)}` : ''}</span>
+            {has && d.lead && score >= 1 && (
+              <span className="cur-pulse-why" style={{ color: STRESS_COLOR[score] }}>
+                {STRESS_WORD[score]}: <em>{d.lead.id === 'demand' && miss !== undefined ? `load running ${miss >= 0 ? 'over' : 'under'} forecast` : `${d.lead.label.toLowerCase()}, ${d.lead.value}`}</em>
+              </span>
+            )}
           </button>
         )
       })}
+      <p className="cur-pulse-key">
+        <span><i className="l" /> load, last 24 h</span>
+        <span><i className="d" /> forecast</span>
+        <span>% = load against forecast</span>
+        <span>$ = hub price per MWh</span>
+        <span className="mixkey">{FUELS.slice(0, 6).map((f) => <i key={f.id} style={{ background: f.color }} title={f.label} />)} fuel mix</span>
+      </p>
     </div>
   )
 }
@@ -84,38 +131,26 @@ function Masthead() {
   const { cur, feed } = useApp()
   useClock()
   const stamp = [feed.updatedAt, cur.updatedAt].filter(Boolean).sort().at(-1) ?? null
-  const next = stamp ? Math.max(0, Math.ceil((new Date(stamp).getTime() + CURRENTS_REFRESH_MS - Date.now()) / 60000)) : null
   const diag = useDiagnosis()
-  const stressed = ISOS.filter((i) => diag[i.id].score >= 2 && (cur.isos[i.id]?.prices.length || cur.isos[i.id]?.load?.actual.length))
-  const due = cur.filings.filter((f) => f.comment && new Date(f.comment).getTime() > Date.now() && new Date(f.comment).getTime() < Date.now() + 7 * 864e5).length
-  const meetings = cur.meetings.filter((m) => new Date(m.start).toDateString() === new Date().toDateString()).length
+  const live = ISOS.filter((i) => reporting(cur.isos[i.id]))
+  const strained = live.filter((i) => diag[i.id].score >= 2)
+  const watch = live.filter((i) => diag[i.id].score === 1)
+  const total = live.reduce((a, i) => a + (nowValue(cur.isos[i.id]?.load?.actual) ?? 0), 0)
+  const worst = Math.max(0, ...live.map((i) => diag[i.id].score)) as 0 | 1 | 2 | 3
+  const headline = !live.length ? 'Waiting for grid data' : strained.length ? `${strained.length > 2 ? `${strained.length} grids` : strained.map((i) => i.short).join(' and ')} strained` : watch.length ? `${watch.length > 2 ? `${watch.length} grids` : watch.map((i) => i.short).join(' and ')} on watch` : 'All grids calm'
   return (
-    <header className="hero cur-hero">
+    <header className="hero cur-hero cur-hero-slim">
       <MastArt />
       <div className="cur-mast">
-        <p className="cur-dateline">{new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>
-        <h1>Currents</h1>
-        <p className="cur-edition">
-          Grid · FERC · Markets{stamp ? ` · Updated ${fmtClock(stamp)}` : ''}
-          {next !== null && <span> · next in {next || '<1'} min</span>}
+        <p className="cur-dateline">
+          Currents · {new Date().toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}
+          {stamp ? ` · ${fmtClock(stamp)}` : ''}
         </p>
-      </div>
-      <div className="strip cur-strip">
-        <div>
-          <span>Grid conditions</span>
-          <b>{stressed.length ? `${stressed.length} strained` : 'All calm'}</b>
-          <small>{stressed.length ? stressed.map((i) => i.short).join(', ') : `${ISOS.filter((i) => cur.isos[i.id]?.prices.length || cur.isos[i.id]?.load?.actual.length).length} of 7 operators reporting`}</small>
-        </div>
-        <div>
-          <span>FERC deadlines</span>
-          <b>{due}</b>
-          <small>comment dates this week</small>
-        </div>
-        <div>
-          <span>Meetings</span>
-          <b>{meetings}</b>
-          <small>stakeholder meetings today</small>
-        </div>
+        <h1 style={{ ['--tone' as string]: STRESS_COLOR[worst] }}>{headline}</h1>
+        <p className="cur-edition">
+          {live.length} of 7 operators reporting{total > 0 ? ` · ${Math.round(total / 1000)} GW on the wire` : ''}
+          {strained.length > 0 && watch.length > 0 ? ` · ${watch.length} more on watch` : ''}
+        </p>
       </div>
     </header>
   )
@@ -145,153 +180,148 @@ function Breaking({ stories, open }: { stories: Story[]; open: (s: Story) => voi
   )
 }
 
-/** Today and the days just ahead: comment deadlines, meetings, the open meeting. */
-export function Agenda({ go, days = 3, limit = 8 }: { go: (r: string) => void; days?: number; limit?: number }) {
+interface AgendaItem {
+  t: string
+  kind: 'deadline' | 'meeting' | 'ferc'
+  title: string
+  sub: string
+  url?: string
+  allDay?: boolean
+}
+function useAgenda(days: number): AgendaItem[] {
   const { cur } = useApp()
-  const end = Date.now() + days * 864e5
-  const items = useMemo(() => {
-    const out: { t: string; kind: 'deadline' | 'meeting' | 'ferc'; title: string; sub: string; url?: string; org?: string }[] = []
+  return useMemo(() => {
+    const start = new Date().setHours(0, 0, 0, 0)
+    const end = start + days * DAY
+    const out: AgendaItem[] = []
     // the dockets the market follows most: anything filed by an RTO/ISO, and rulemakings
     for (const f of cur.filings) {
       if (!f.comment) continue
       const t = new Date(f.comment).getTime()
       if (t < Date.now() || t > end) continue
       if (!f.iso && !/^(RM|AD|EL)/.test(f.docket)) continue
-      out.push({ t: f.comment, kind: 'deadline', title: `${f.docket}: ${f.applicant}`, sub: f.description, url: f.url, org: f.iso })
+      out.push({ t: f.comment, kind: 'deadline', title: `${f.docket}: ${f.applicant}`, sub: f.description, url: f.url })
     }
-    for (const d of cur.ferc) if (d.commentsClose && new Date(`${d.commentsClose}T22:00:00Z`).getTime() > Date.now() && new Date(`${d.commentsClose}T22:00:00Z`).getTime() < end) out.push({ t: `${d.commentsClose}T22:00:00Z`, kind: 'deadline', title: `Comments due: ${d.title}`, sub: d.dockets.join(', '), url: d.url })
+    for (const d of cur.ferc) {
+      const t = d.commentsClose ? new Date(`${d.commentsClose}T22:00:00Z`).getTime() : 0
+      if (t > Date.now() && t < end) out.push({ t: `${d.commentsClose}T22:00:00Z`, kind: 'deadline', title: `Comments due: ${d.title}`, sub: d.dockets.join(', '), url: d.url })
+    }
     for (const m of cur.meetings) {
       const t = new Date(m.start).getTime()
-      if (t < Date.now() - 3 * 3600e3 || t > end) continue
-      out.push({ t: m.start, kind: m.org === 'FERC' ? 'ferc' : 'meeting', title: m.title, sub: `${m.org === 'ISONE' ? 'ISO-NE' : m.org}${m.allDay ? '' : ` · ${fmtClock(m.start)}`}${m.location ? ` · ${m.location}` : ''}`, url: m.url, org: m.org })
+      if (t < start || t > end) continue
+      out.push({ t: m.start, kind: m.org === 'FERC' ? 'ferc' : 'meeting', title: m.title, sub: m.org === 'ISONE' ? 'ISO-NE' : m.org, url: m.url, allDay: m.allDay })
     }
     return out.sort((a, b) => a.t.localeCompare(b.t))
-  }, [cur, end])
+  }, [cur, days])
+}
+
+/** The week as seven day cells, each a small stack of what is due and meeting; tap a day for its list. */
+export function Agenda({ go, limit = 5 }: { go: (r: string) => void; limit?: number }) {
+  const items = useAgenda(7)
+  const days = useMemo(() => {
+    const start = new Date().setHours(0, 0, 0, 0)
+    return Array.from({ length: 7 }, (_, n) => {
+      const d0 = start + n * DAY
+      const list = items.filter((x) => new Date(x.t).getTime() >= d0 && new Date(x.t).getTime() < d0 + DAY)
+      return { d0, list, due: list.filter((x) => x.kind === 'deadline').length, meet: list.filter((x) => x.kind !== 'deadline').length }
+    })
+  }, [items])
+  const first = Math.max(0, days.findIndex((d) => d.list.length))
+  const [pick, setPick] = useState<number | null>(null)
+  const [all, setAll] = useState(false)
+  const sel = days[pick ?? first]
+  const max = Math.max(1, ...days.map((d) => d.list.length))
   if (!items.length) return null
+  // deadlines lead, then FERC's own meetings, then the rest in time order
+  const ranked = [...sel.list].sort((a, b) => Number(b.kind === 'deadline') - Number(a.kind === 'deadline') || Number(b.kind === 'ferc') - Number(a.kind === 'ferc') || a.t.localeCompare(b.t))
+  const shown = all ? ranked : ranked.slice(0, limit)
   return (
-    <Mod title="On the calendar" note={`Deadlines and meetings, next ${days} days`} action={<button className="reg-more" onClick={() => go('cur-dockets')}>All deadlines</button>}>
-      <ul className="cur-agenda">
-        {items.slice(0, limit).map((x, i) => (
+    <Mod title="This week" className="cur-week-mod" action={<button className="reg-more" onClick={() => go('cur-meetings')}>Full calendar</button>}>
+      <div className="cur-week" role="tablist">
+        {days.map((d, n) => (
+          <button key={d.d0} role="tab" aria-selected={d === sel} className={d === sel ? 'on' : undefined} disabled={!d.list.length} onClick={() => { setPick(n); setAll(false) }}>
+            <small>{n === 0 ? 'Today' : new Date(d.d0).toLocaleDateString([], { weekday: 'short' })}</small>
+            <span className="cur-week-bar" aria-hidden="true">
+              <i className="meet" style={{ height: `${(d.meet / max) * 100}%` }} />
+              <i className="due" style={{ height: `${(d.due / max) * 100}%` }} />
+            </span>
+            <b>{d.list.length || '·'}</b>
+          </button>
+        ))}
+      </div>
+      <p className="cur-week-sum">
+        <strong>{sel === days[0] ? 'Today' : fmtDay(new Date(sel.d0).toISOString(), { weekday: 'long', month: 'short', day: 'numeric' })}</strong>
+        <span className="due"><i /> {sel.due} due</span>
+        <span className="meet"><i /> {sel.meet} meeting{sel.meet === 1 ? '' : 's'}</span>
+      </p>
+      <ul className="cur-agenda compact">
+        {shown.map((x, i) => (
           <li key={i} className={x.kind}>
             <span className="cur-when">
-              <b>{fmtDay(x.t, { weekday: 'short' })}</b>
-              <small>{x.kind === 'deadline' ? untilLabel(x.t) : x.title.length && !/T12:00/.test(x.t) ? fmtClock(x.t) : ''}</small>
+              <b>{x.kind === 'deadline' ? 'Due' : x.allDay ? 'All day' : fmtClock(x.t)}</b>
+              <small>{x.kind === 'deadline' ? untilLabel(x.t) : x.sub}</small>
             </span>
             <span className="cur-what">
-              <i className="cur-kind">{x.kind === 'deadline' ? 'Due' : x.kind === 'ferc' ? 'FERC' : 'Meeting'}</i>
               {x.url ? <ExtLink href={x.url}>{x.title}</ExtLink> : <strong>{x.title}</strong>}
-              <small>{x.sub}</small>
+              {x.kind === 'deadline' && x.sub && <small>{x.sub}</small>}
             </span>
           </li>
         ))}
       </ul>
-      {items.length > limit && <button className="reg-more" onClick={() => go('cur-meetings')}>{items.length - limit} more on the calendar</button>}
-    </Mod>
-  )
-}
-
-/** Which grid operators the news is about today. */
-function IsoCoverage({ stories }: { stories: Story[] }) {
-  const day = stories.filter((s) => Date.now() - new Date(s.publishedAt).getTime() < 2 * 864e5)
-  const rows = ISOS.map((i) => ({ i, n: day.filter((s) => ISO_WORDS[i.id as IsoId].test(`${s.title} ${s.dek ?? ''}`)).length })).sort((a, b) => b.n - a.n)
-  const max = Math.max(1, ...rows.map((r) => r.n))
-  return (
-    <Mod title="Who's in the news" note="Stories naming each operator, last 48 hours">
-      <div className="bars">
-        {rows.map(({ i, n }) => (
-          <div key={i.id} className="bar">
-            <span className="bar-l">{i.short}</span>
-            <span className="bar-t">
-              <i style={{ width: `${(n / max) * 100}%`, background: i.color }} />
-            </span>
-            <b>{n}</b>
-          </div>
-        ))}
-      </div>
+      {ranked.length > limit && !all && <button className="reg-more" onClick={() => setAll(true)}>{ranked.length - limit} more this day</button>}
     </Mod>
   )
 }
 
 function Following({ stories, pick }: { stories: Story[]; pick: (q: string) => void }) {
-  const { teamFollows, toggleTeamFollow } = useApp()
-  const rows = teamFollows.map((f) => {
-    const terms = f.toLowerCase().split(/\s+/)
-    const hits = stories.filter((s) => terms.every((t) => `${s.title} ${s.dek ?? ''} ${outletOf(s)}`.toLowerCase().includes(t)))
-    return { f, n: hits.filter((s) => Date.now() - new Date(s.publishedAt).getTime() < 864e5).length, top: hits[0] }
-  })
-  if (!rows.length) return null
+  const { teamFollows } = useApp()
+  if (!teamFollows.length) return null
   return (
-    <Mod title="Following" note="Your topics, last 24 hours">
-      <ul className="reg-follows">
-        {rows.map(({ f, n, top }) => (
-          <li key={f}>
-            <button className="reg-follow" onClick={() => pick(f)}>
-              <span>
-                <strong>{f}</strong>
-                <b>{n}</b>
-              </span>
-              <small>{top ? `${top.title} · ${outletOf(top)}, ${ago(top.publishedAt)}` : 'Nothing filed yet'}</small>
-            </button>
-            <button className="reg-unfollow" onClick={() => toggleTeamFollow(f)} aria-label={`Stop following ${f}`}>×</button>
-          </li>
-        ))}
-      </ul>
-    </Mod>
-  )
-}
-
-export function CurrentsToday({ open, activeId, wide, go }: { open: (s: Story) => void; activeId?: string; wide: boolean; go: (r: string) => void }) {
-  const app = useApp()
-  const raw = useCurrentsStories()
-  // Brattle has its own tab; the front page is the industry's news.
-  const all = useMemo(() => raw.filter((s) => !(s.tags.includes('brattle') && s.tags.length === 1)), [raw])
-  const [desk, setDesk] = useState<'all' | StoryTag>('all')
-  const [src, setSrc] = useState('all')
-  const byDesk = useMemo(() => (desk === 'all' ? all : all.filter((s) => s.tags.includes(desk))), [all, desk])
-  const list = src === 'all' ? byDesk : byDesk.filter((s) => (s.outlet ? `g:${s.outlet}` : s.sourceId) === src)
-  const sourceOpts = useMemo(() => {
-    const m = new Map<string, { id: string; label: string; count: number; sourceId: string }>()
-    for (const s of byDesk) {
-      const id = s.outlet ? `g:${s.outlet}` : s.sourceId
-      const c = m.get(id) ?? { id, label: s.outlet ?? sourceById(s.sourceId).name, count: 0, sourceId: s.sourceId }
-      c.count++
-      m.set(id, c)
-    }
-    return [...m.values()]
-  }, [byDesk])
-  const posts = app.feed.posts.slice(0, 5)
-  const beat = posts.length > 0 && (
-    <Mod title="The beat" note="Reporters and analysts on Bluesky" action={<button className="reg-more" onClick={() => go('cur-beat')}>All posts</button>}>
-      <div className="posts">{posts.map((p) => <PostRow key={p.id} p={p} />)}</div>
-    </Mod>
-  )
-  const top = desk === 'all' && src === 'all'
-  return (
-    <div className="screen today cur-front">
-      <Masthead />
-      <GridBoard go={go} />
-      <Breaking stories={all} open={open} />
-      <Agenda go={go} />
-      <Following stories={all} pick={(f) => searchFor('currents', f, app.setSearchQ)} />
-      {top && <MostCovered stories={all} open={open} />}
-      <div className="filters">
-        <Chips value={desk} options={CUR_DESKS} onChange={(d) => { setDesk(d); setSrc('all') }} />
-        <SourceBar value={src} options={sourceOpts} total={byDesk.length} onChange={setSrc} />
-      </div>
-      <StoryList stories={list} open={open} activeId={activeId} limit={120} empty="Nothing on this desk yet. Feeds refresh every 5 minutes." interleave={top ? { 4: <IsoCoverage stories={all} />, 8: !wide && beat } : undefined} />
+    <div className="cur-follow-row">
+      <span>Following</span>
+      {teamFollows.map((f) => {
+        const terms = f.toLowerCase().split(/\s+/)
+        const n = stories.filter((s) => Date.now() - new Date(s.publishedAt).getTime() < DAY && terms.every((t) => `${s.title} ${s.dek ?? ''} ${outletOf(s)}`.toLowerCase().includes(t))).length
+        return (
+          <button key={f} onClick={() => pick(f)} className={n ? 'has' : undefined}>
+            {f} <b>{n}</b>
+          </button>
+        )
+      })}
     </div>
   )
 }
 
-/** Right-hand column on the wide layout: the calendar and the beat. */
+export function CurrentsToday({ open, activeId, go }: { open: (s: Story) => void; activeId?: string; wide: boolean; go: (r: string) => void }) {
+  const app = useApp()
+  const raw = useCurrentsStories()
+  // Brattle has its own tab; the front page is the industry's news.
+  const all = useMemo(() => raw.filter((s) => !(s.tags.includes('brattle') && s.tags.length === 1)), [raw])
+  const [more, setMore] = useState(false)
+  return (
+    <div className="screen today cur-front">
+      <Masthead />
+      <Breaking stories={all} open={open} />
+      <GridBoard go={go} />
+      <Agenda go={go} />
+      <Mod title="Top stories" className="cur-top-mod" action={<button className="reg-more" onClick={() => go('cur-news')}>All news</button>}>
+        <Following stories={all} pick={(f) => searchFor('currents', f, app.setSearchQ)} />
+        <StoryList stories={all} open={open} activeId={activeId} limit={more ? 30 : 6} empty="No stories yet. Feeds refresh every 5 minutes." />
+        {!more && all.length > 6 && <button className="reg-more cur-more-wide" onClick={() => setMore(true)}>Show more stories</button>}
+        {more && <button className="reg-more cur-more-wide" onClick={() => go('cur-news')}>Open the news desk</button>}
+      </Mod>
+    </div>
+  )
+}
+
+/** Right-hand column on the wide layout: the newest stories and the beat. */
 export function CurrentsRail({ go, open }: { go: (r: string) => void; open: (s: Story) => void }) {
   const app = useApp()
   const stories = useCurrentsStories()
-  const latest = useMemo(() => [...stories].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 10), [stories])
+  const latest = useMemo(() => [...stories].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 12), [stories])
   const burst = burstIds(stories, outletOf)
   return (
     <div className="rail reg-rail cur-rail">
-      <Agenda go={go} days={7} limit={12} />
       <Mod title="Latest" note="Newest first" action={<button className="reg-more" onClick={() => go('cur-news')}>All news</button>}>
         <ul className="cur-latest">
           {latest.map((s) => (

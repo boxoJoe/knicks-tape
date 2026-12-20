@@ -356,3 +356,69 @@
   .cur-mk.region span { font-size: 10.5px; max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cur-tile strong { font-size: 16px; white-space: nowrap; }
 }
+
+/* ---------- Today: slim masthead, grid pulse, week ribbon ---------- */
+:root[data-brand='currents'] .hero.cur-hero.cur-hero-slim { min-height: 0; }
+.cur-hero-slim .cur-mast { padding: calc(var(--safe-t) + 14px) 16px 14px; padding-inline-end: 64px; }
+:root[data-brand='currents'] .cur-hero.cur-hero-slim .cur-mast h1 { font: 800 clamp(26px, 6.4vw, 40px)/1.05 var(--text); letter-spacing: -0.03em; margin: 4px 0 5px; text-shadow: none; display: flex; align-items: center; gap: 10px; }
+.cur-hero-slim .cur-mast h1::before { content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 5px color-mix(in srgb, var(--tone) 25%, transparent), 0 0 18px var(--tone); }
+.cur-hero-slim .cur-edition { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 13px; }
+.cur-pulse-list { display: grid; padding: 4px 12px 0; }
+.cur-pulse-row { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto 46px; align-items: center; column-gap: 10px; padding: 7px 4px; text-align: start; border-bottom: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.cur-pulse-row:hover { background: var(--surface); }
+.cur-pulse-row.off { opacity: 0.55; }
+.cur-pulse-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cur-pulse-name i { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--line); }
+.cur-pulse-name b { font: 800 14px/1 var(--text); letter-spacing: 0.02em; white-space: nowrap; }
+.cur-pulse-chart { display: grid; gap: 3px; min-width: 0; }
+.cur-pulse-chart small { color: var(--muted); font-size: 12px; }
+.cur-spark { display: block; width: 100%; height: 30px; overflow: visible; }
+.cur-spark path { fill: none; stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.cur-spark .fc { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.7; }
+.cur-spark .now { stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0.35; }
+.cur-pulse-mix { display: flex; height: 4px; border-radius: 2px; overflow: hidden; opacity: 0.9; }
+.cur-pulse-mix i { display: block; min-width: 0; }
+.cur-pulse-load { display: grid; justify-items: end; gap: 1px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cur-pulse-load strong { font: 800 15px/1.1 var(--text); }
+.cur-pulse-load small { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.cur-pulse-load small.hot { color: #f97316; }
+.cur-pulse-price { justify-self: end; min-width: 44px; text-align: center; padding: 5px 4px; border-radius: 7px; color: #fff; font: 800 13px/1 var(--text); font-variant-numeric: tabular-nums; }
+.cur-pulse-why { grid-column: 2 / -1; font: 700 12px/1.3 var(--text); margin-top: 3px; }
+.cur-pulse-why em { font-style: normal; font-weight: 500; color: var(--ink); }
+.cur-pulse-key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 4px 0; color: var(--muted); font-size: 11px; }
+.cur-pulse-key span { display: inline-flex; align-items: center; gap: 4px; }
+.cur-pulse-key i.l { width: 14px; height: 2px; background: var(--accent-ink); }
+.cur-pulse-key i.d { width: 14px; height: 0; border-top: 1.5px dashed var(--muted); }
+.cur-pulse-key .mixkey i { width: 6px; height: 6px; border-radius: 1px; margin-inline-end: -3px; }
+.cur-pulse-key .mixkey i:last-of-type { margin-inline-end: 2px; }
+.cur-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cur-week button { display: grid; justify-items: center; gap: 4px; padding: 6px 0 5px; border-radius: 10px; color: var(--muted); }
+.cur-week button.on { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent-ink); }
+.cur-week button:disabled { opacity: 0.45; }
+.cur-week small { font: 700 11px/1 var(--text); letter-spacing: 0.04em; text-transform: uppercase; }
+.cur-week b { font: 800 13px/1 var(--text); font-variant-numeric: tabular-nums; color: var(--ink); }
+.cur-week-bar { display: flex; flex-direction: column-reverse; justify-content: flex-start; width: 16px; height: 34px; border-radius: 4px; background: color-mix(in srgb, var(--muted) 14%, transparent); overflow: hidden; }
+.cur-week-bar i { display: block; width: 100%; }
+.cur-week-bar .meet, .cur-week-sum .meet i { background: #22d3ee; }
+.cur-week-bar .due, .cur-week-sum .due i { background: #ef4444; }
+.cur-week-sum { display: flex; align-items: center; gap: 12px; margin: 10px 0 2px; font-size: 13px; color: var(--muted); }
+.cur-week-sum strong { color: var(--ink); font-size: 14px; margin-inline-end: auto; }
+.cur-week-sum span { display: inline-flex; align-items: center; gap: 5px; }
+.cur-week-sum i { width: 8px; height: 8px; border-radius: 2px; }
+.cur-agenda.compact li { grid-template-columns: 68px 1fr; padding: 7px 0; }
+.cur-agenda.compact li:last-child { border-bottom: 0; }
+.cur-agenda.compact .cur-when b { font-size: 13px; }
+.cur-agenda.compact li.deadline .cur-when b { color: #dc2626; }
+.cur-agenda.compact .cur-what a, .cur-agenda.compact .cur-what strong { font-size: 14.5px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cur-agenda.compact .cur-what small { -webkit-line-clamp: 1; }
+.cur-follow-row { display: flex; gap: 6px; align-items: center; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+.cur-follow-row > span { font: 700 11px/1 var(--text); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); flex: none; }
+.cur-follow-row button { flex: none; padding: 5px 10px; border-radius: 999px; background: var(--surface); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.cur-follow-row button b { color: var(--muted); margin-inline-start: 3px; }
+.cur-follow-row button.has b { color: var(--accent-ink); }
+.cur-more-wide { display: block; width: 100%; padding: 12px 0 4px; text-align: center; }
+@media (min-width: 600px) {
+  .cur-pulse-row { grid-template-columns: 92px minmax(0, 1fr) auto 54px; column-gap: 14px; }
+  .cur-spark { height: 34px; }
+  .cur-week-bar { width: 22px; height: 40px; }
+}
