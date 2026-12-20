@@ -11,7 +11,10 @@ type Item = { t: string; story?: Story; post?: Post }
 type F = 'all' | 'breaking' | 'stories' | 'posts' | 'official'
 
 /** Everything as it lands: stories and newsroom posts, newest first. */
-export function useWire(f: F = 'all', limit = 250) {
+/** Who an item on the wire comes from: the outlet, or the account for a post. */
+const from = (i: Item) => (i.story ? outletOf(i.story) : i.post!.name || i.post!.handle)
+
+export function useWire(f: F = 'all', limit = 250, source = '') {
   const stories = useRegisterFeed()
   const posts = useRegisterPosts()
   return useMemo(() => {
@@ -26,8 +29,14 @@ export function useWire(f: F = 'all', limit = 250) {
     if (f === 'stories') list = list.filter((i) => i.story && sourceById(i.story.sourceId).kind !== 'gov')
     if (f === 'posts') list = list.filter((i) => i.post)
     if (f === 'official') list = list.filter((i) => i.story && sourceById(i.story.sourceId).kind === 'gov')
-    return list.sort((a, b) => b.t.localeCompare(a.t)).slice(0, limit)
-  }, [stories, posts, f, limit])
+    // Sources that have anything on the wire right now, busiest first.
+    const n = new Map<string, number>()
+    for (const i of list) n.set(from(i), (n.get(from(i)) ?? 0) + 1)
+    const sources = [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, count]) => ({ name, count }))
+    if (source) list = list.filter((i) => from(i) === source)
+    const items = list.sort((a, b) => b.t.localeCompare(a.t)).slice(0, limit)
+    return { items, sources }
+  }, [stories, posts, f, limit, source])
 }
 
 /** The wire's rows: an hour heading, then time, outlet and headline (or the post). */
@@ -69,13 +78,32 @@ export function WireList({ items, open, activeId }: { items: Item[]; open: (s: S
 
 export function Wire({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
   const [f, setF] = useState<F>('all')
-  const items = useWire(f)
+  const [source, setSource] = useState('')
+  const { items, sources } = useWire(f, 250, source)
+  // A source picked under one filter may have nothing under the next; keep it listed.
+  const listed = source && !sources.some((x) => x.name === source) ? [{ name: source, count: 0 }, ...sources] : sources
   return (
     <div className="screen reg-wire">
       <p className="reg-sub">Everything as it lands, newest first. Refreshes every 5 minutes; pull down to check now.</p>
       <Chips value={f} onChange={setF} options={[{ id: 'all', label: 'Everything' }, { id: 'breaking', label: 'Breaking' }, { id: 'stories', label: 'Stories' }, { id: 'posts', label: 'Bluesky' }, { id: 'official', label: 'Official' }]} />
+      <label className="reg-sort reg-wire-src">
+        Source
+        <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Filter the wire by source">
+          <option value="">All sources</option>
+          {listed.map((x) => (
+            <option key={x.name} value={x.name}>
+              {x.name} ({x.count})
+            </option>
+          ))}
+        </select>
+        {source && (
+          <button className="reg-more" onClick={() => setSource('')}>
+            Clear
+          </button>
+        )}
+      </label>
       <WireList items={items} open={open} activeId={activeId} />
-      {!items.length && <p className="empty">Nothing on the wire yet.</p>}
+      {!items.length && <p className="empty">{source ? `Nothing from ${source} here in the last day and a half.` : 'Nothing on the wire yet.'}</p>}
     </div>
   )
 }

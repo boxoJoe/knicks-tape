@@ -314,3 +314,6 @@
 .reg-switch { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: none; }
 .reg-switch .subchip { white-space: nowrap; }
 .reg-world { scroll-margin-top: 96px; }
+
+.reg-wire-src { margin: 4px 0 2px; }
+.reg-wire-src select { max-width: 230px; }
