@@ -2,8 +2,8 @@
 // A setting kept on this device only (off by default), so the public site
 // never routes anyone else's taps anywhere new.
 //   off      – open the publisher's page, as before
-//   shortcut – hand the article link to the iOS Shortcuts app, which runs the
-//              shortcut named SHORTCUT_NAME (it opens the link through unwall.app)
+//   shortcut – hand the unwall.app link to the iOS Shortcuts app, which runs the
+//              shortcut named SHORTCUT_NAME (one action: Open URLs)
 //   unwall   – open the link on unwall.app directly, no shortcut needed
 export type ReadOnRoute = 'off' | 'shortcut' | 'unwall'
 
@@ -15,12 +15,12 @@ export function unwallUrl(url: string) {
   return `https://unwall.app/${url.replace(/^https?:\/\//i, '')}`
 }
 
-/** Runs the Shortcuts app's "Unwall" shortcut with the original article link as its input. */
+/** Runs the Shortcuts app's "Unwall" shortcut with the story's unwall.app link as its input. */
 export function shortcutUrl(url: string) {
   return `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}&input=text&text=${encodeURIComponent(url)}`
 }
 
 export function routedUrl(url: string, route: ReadOnRoute) {
   if (!/^https?:\/\//i.test(url)) return url
-  return route === 'shortcut' ? shortcutUrl(url) : route === 'unwall' ? unwallUrl(url) : url
+  return route === 'shortcut' ? shortcutUrl(unwallUrl(url)) : route === 'unwall' ? unwallUrl(url) : url
 }

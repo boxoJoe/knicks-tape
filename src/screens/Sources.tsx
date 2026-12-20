@@ -127,7 +127,7 @@ export function Sources({ sections, tabCount, onOrder, onReset }: { sections: Se
             </div>
             {app.readOnRoute === 'shortcut' && (
               <p className="intro">
-                The app hands the story’s link to the Shortcuts app and runs the shortcut named “{SHORTCUT_NAME}”. Make it once in Shortcuts: Replace Text (find <code>^https?://</code>, Regular Expression on, replace with nothing, in Shortcut Input), then URL <code>https://unwall.app/</code> followed by Updated Text, then Open URLs.
+                Opens each story through a shortcut named “{SHORTCUT_NAME}”. Make it once in the Shortcuts app: tap +, name it {SHORTCUT_NAME}, and add the one action Open URLs.
               </p>
             )}
           </>
