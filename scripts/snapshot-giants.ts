@@ -6,7 +6,7 @@
 //   node scripts/snapshot-giants.ts      (Node 22.18+, behind a proxy add NODE_USE_ENV_PROXY=1)
 // Each section falls back to the last good copy, so one bad fetch never blanks the app.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { EMPTY_GIANTS, fetchGiants, myStanding, recordText, type Giants } from '../src/data/nfl.ts'
+import { EMPTY_GIANTS, fetchGiants, myStanding, parseCapSpace, parsePodcast, recordText, type Giants, type Podcast } from '../src/data/nfl.ts'
 
 const OUT = process.env.OUT ?? new URL('../src/data/giants.json', import.meta.url).pathname
 const UA = 'Mozilla/5.0 (compatible; RoyalBlue/0.1; +https://github.com/boxojoe/knicks-tape)'
@@ -39,6 +39,51 @@ prev = { ...EMPTY_GIANTS, ...(prev ?? {}) }
 
 const report: string[] = []
 const g = await fetchGiants(get, prev, (s) => report.push(s), true)
+
+// Cap space from Over The Cap (ESPN's free API has salaries but no cap numbers).
+g.cap = prev.cap
+try {
+  const cap = parseCapSpace(await get('https://overthecap.com/salary-cap-space'))
+  if (cap) {
+    g.cap = cap
+    report.push(`ok   cap space    ${(cap.space / 1e6).toFixed(1)}M this season${cap.next !== undefined ? `, ${(cap.next / 1e6).toFixed(1)}M next` : ''}`)
+  } else report.push('FAIL cap space    table not recognised (kept last copy)')
+} catch (e) {
+  report.push(`FAIL cap space    ${(e as Error).message} (kept last copy)`)
+}
+
+// Podcasts: find each show's feed once through Apple's podcast directory, then read its newest episodes.
+const SHOWS: { id: string; term: string; name: RegExp; link: string }[] = [
+  { id: 'huddle', term: 'Giants Huddle New York Giants', name: /giants huddle/i, link: 'https://www.giants.com/podcasts/' },
+  { id: 'bbv', term: 'Big Blue View New York Giants', name: /big blue view/i, link: 'https://www.bigblueview.com/pages/podcasts' },
+  { id: 'talkin', term: "Talkin' Giants", name: /talkin.? giants/i, link: 'https://www.youtube.com/@TalkinGiants' },
+  { id: 'lockedon', term: 'Locked On Giants', name: /locked on giants/i, link: 'https://www.youtube.com/@LockedOnGiantsNFL' },
+  { id: 'bbkl', term: 'Big Blue Kickoff Live', name: /big blue kickoff/i, link: 'https://www.giants.com/podcasts/' },
+]
+const pods: Podcast[] = []
+for (const sh of SHOWS) {
+  const old = prev.podcasts?.find((p) => p.id === sh.id)
+  try {
+    let feed = old?.feed
+    let show = old?.show
+    if (!feed) {
+      const r = JSON.parse(await get(`https://itunes.apple.com/search?media=podcast&entity=podcast&limit=8&term=${encodeURIComponent(sh.term)}`))
+      const hit = (r.results ?? []).find((x: { collectionName?: string; feedUrl?: string }) => sh.name.test(x.collectionName ?? '') && x.feedUrl)
+      feed = hit?.feedUrl
+      show = hit?.collectionName
+    }
+    if (!feed) throw new Error('show not found in the directory')
+    const episodes = parsePodcast(await get(feed))
+    if (!episodes.length) throw new Error('no playable episodes in the feed')
+    pods.push({ id: sh.id, show: show ?? sh.term, link: sh.link, feed, episodes })
+    report.push(`ok   podcast ${sh.id.padEnd(9)} ${episodes.length} episodes (${show})`)
+  } catch (e) {
+    if (old) pods.push(old)
+    report.push(`FAIL podcast ${sh.id.padEnd(9)} ${(e as Error).message}${old ? ' (kept last copy)' : ''}`)
+  }
+}
+g.podcasts = pods
+
 writeFileSync(OUT, JSON.stringify(g))
 const me = myStanding(g)
 console.log(report.join('\n'))

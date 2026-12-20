@@ -11,11 +11,11 @@ const t = 'giants' as const
 
 export const GIANTS_SOURCES: Source[] = [
   // Team
-  { id: 'nyg-com', name: 'Giants.com', short: 'NYG', kind: 'team', access: 'free', url: 'https://www.giants.com/news/', topic: t, color: '#0b2265' },
+  { id: 'nyg-com', name: 'Giants.com', short: 'NYG', kind: 'team', access: 'free', agg: 'gnews', url: 'https://www.giants.com/news/', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=site:giants.com+when:4d&hl=en-US&gl=US&ceid=US:en' }, topic: t, color: '#0b2265' },
 
   // Blogs – free, most publish the full article in RSS
   { id: 'bbv', name: 'Big Blue View', short: 'BBV', kind: 'blog', access: 'free', url: 'https://www.bigblueview.com', feed: { type: 'rss', url: 'https://www.bigblueview.com/rss/current.xml' }, fullText: true, topic: t, color: '#1d47b8' },
-  { id: 'giantswire', name: 'Giants Wire', short: 'GW', kind: 'news', access: 'free', url: 'https://giantswire.usatoday.com', feed: { type: 'rss', url: 'https://giantswire.usatoday.com/feed/' }, fullText: true, topic: t, color: '#009bff' },
+  { id: 'giantswire', name: 'Giants Wire', short: 'GW', kind: 'news', access: 'free', agg: 'gnews', url: 'https://giantswire.usatoday.com', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=site:giantswire.usatoday.com+when:4d&hl=en-US&gl=US&ceid=US:en' }, topic: t, color: '#009bff' },
   { id: 'esny-nyg', name: 'Elite Sports NY', short: 'ESNY', kind: 'blog', access: 'free', url: 'https://elitesportsny.com/category/nfl/new-york-giants/', feed: { type: 'rss', url: 'https://elitesportsny.com/feed/', match: NFL_GIANTS }, fullText: true, topic: t, color: '#111' },
 
   // News – free
@@ -25,11 +25,11 @@ export const GIANTS_SOURCES: Source[] = [
   { id: 'nyg-bing', name: 'Bing News', short: 'B', kind: 'news', access: 'free', agg: 'bing', url: 'https://www.bing.com/news/search?q=New+York+Giants', feed: { type: 'rss', url: 'https://www.bing.com/news/search?q=%22New+York+Giants%22&qft=sortbydate%3d%221%22&format=rss', match: NFL_GIANTS }, topic: t, color: '#00809d' },
   { id: 'nyg-gnews', name: 'Google News', short: 'G', kind: 'news', access: 'free', agg: 'gnews', url: 'https://news.google.com', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=%22New+York+Giants%22+NFL+when:2d&hl=en-US&gl=US&ceid=US:en' }, topic: t, color: '#4285f4' },
 
-  // Paid / metered (headlines + link out)
-  { id: 'athletic-nyg', name: 'The Athletic', short: 'TA', kind: 'news', access: 'paid', url: 'https://www.nytimes.com/athletic/nfl/team/giants/', topic: t, color: '#1a1a1a' },
-  { id: 'dn-nyg', name: 'NY Daily News', short: 'DN', kind: 'news', access: 'metered', url: 'https://www.nydailynews.com/sports/football/giants/', topic: t, color: '#0b4d8f' },
-  { id: 'newsday-nyg', name: 'Newsday', short: 'ND', kind: 'news', access: 'paid', url: 'https://www.newsday.com/sports/football/giants', topic: t, color: '#00467f' },
-  { id: 'njcom-nyg', name: 'NJ.com', short: 'NJ', kind: 'news', access: 'metered', url: 'https://www.nj.com/giants/', topic: t, color: '#2b5797' },
+  // Paid / metered: headlines through Google News, link out to the publisher
+  { id: 'athletic-nyg', name: 'The Athletic', short: 'TA', kind: 'news', access: 'paid', agg: 'gnews', url: 'https://www.nytimes.com/athletic/nfl/team/giants/', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=site:nytimes.com/athletic+%22New+York+Giants%22+when:4d&hl=en-US&gl=US&ceid=US:en', match: GIANTS_RE }, topic: t, color: '#1a1a1a' },
+  { id: 'dn-nyg', name: 'NY Daily News', short: 'DN', kind: 'news', access: 'metered', agg: 'gnews', url: 'https://www.nydailynews.com/sports/football/giants/', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=site:nydailynews.com+%22Giants%22+NFL+when:4d&hl=en-US&gl=US&ceid=US:en', match: GIANTS_RE }, topic: t, color: '#0b4d8f' },
+  { id: 'newsday-nyg', name: 'Newsday', short: 'ND', kind: 'news', access: 'paid', agg: 'gnews', url: 'https://www.newsday.com/sports/football/giants', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=site:newsday.com/sports/football/giants+when:7d&hl=en-US&gl=US&ceid=US:en' }, topic: t, color: '#00467f' },
+  { id: 'njcom-nyg', name: 'NJ.com', short: 'NJ', kind: 'news', access: 'metered', agg: 'gnews', url: 'https://www.nj.com/giants/', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=site:nj.com/giants+when:7d&hl=en-US&gl=US&ceid=US:en' }, topic: t, color: '#2b5797' },
   { id: 'sny-nyg', name: 'SNY', short: 'SNY', kind: 'news', access: 'free', url: 'https://sny.tv/teams/giants', topic: t, color: '#00539b' },
 
   // YouTube
