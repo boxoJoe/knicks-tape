@@ -4,6 +4,7 @@ import type { Story } from './data/types'
 import { tap, thump } from './lib/haptics'
 import { usePosture } from './lib/posture'
 import { usePullToRefresh } from './lib/pullToRefresh'
+import { useBackToClose } from './lib/backSwipe'
 import { GameDay } from './screens/GameDay'
 import { ParadeMark } from './components/Skyline'
 import { Beat } from './screens/Beat'
@@ -73,6 +74,7 @@ function Shell() {
   const [more, setMore] = useState(false)
   const [bb, setBb] = useState(0)
   const { refresh, feed } = useApp()
+  useBackToClose(story !== null, () => setStory(null))
   const contentEl = useCallback(() => document.querySelector<HTMLElement>('.content'), [])
   const ptr = usePullToRefresh(contentEl, refresh, ['today', 'scores', 'watch', 'beat', 'schedule', 'league', 'game', 'team', 'rumors'].includes(route), tap)
 
