@@ -41,7 +41,7 @@ export function GolfSchedule({ go }: { go: (r: string) => void }) {
     <div className="screen golf-sched">
       <TourChips
         value={tour}
-        tours={[...STROKE_TOURS, 'mens-olympics-golf', 'womens-olympics-golf']}
+        tours={[...STROKE_TOURS, 'more', 'mens-olympics-golf', 'womens-olympics-golf']}
         extra={[
           { id: 'big', label: 'Big events' },
           { id: 'all', label: 'All tours' },

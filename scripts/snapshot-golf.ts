@@ -7,11 +7,13 @@
 // (restored between runs by actions/cache) and fetched only once.
 // Each section falls back to the last good copy, so one bad fetch never blanks the app.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { FULL_CHANNELS, isFullEvent, isRecentEvent, parseChannelVideos, scoreboardTv } from '../src/data/golf-watch.ts'
+import { FULL_CHANNELS, isFullEvent, isRecentEvent, keepFromChannel, parseChannelVideos, scoreboardTv } from '../src/data/golf-watch.ts'
 import {
   EMPTY_GOLF,
   STROKE_TOURS,
   fetchLeaderboard,
+  norm,
+  parsePgatourLeaderboard,
   fetchMatches,
   fetchOwgr,
   fetchWomensRanking,
@@ -86,7 +88,7 @@ const keepFrom = new Date(Date.UTC(y - 1, 6, 1)).toISOString()
 for (const [k, e] of events) if (e.end < keepFrom && !e.tour.includes('olympics')) events.delete(k)
 
 // 2. Finished events: results once, from the cache after that.
-const done = [...events.values()].filter((e) => new Date(e.end).getTime() + 86400e3 < Date.now() && !cache[e.id])
+const done = [...events.values()].filter((e) => e.tour !== 'more' && new Date(e.end).getTime() + 86400e3 < Date.now() && !cache[e.id])
 let fetched = 0
 await pool(done, 6, async (e) => {
   try {
@@ -121,6 +123,25 @@ for (const tour of STROKE_TOURS) {
     }
   }
 }
+// 3b. Specials ESPN leaves out (PNC Championship, Grant Thornton…): whatever pgatour.com's leaderboard shows.
+for (const e of events.values()) if (e.tour === 'more' && prev.boards[e.id]) boards[e.id] = prev.boards[e.id]
+try {
+  const r = parsePgatourLeaderboard(await fetch('https://www.pgatour.com/leaderboard', { headers: { 'User-Agent': 'Mozilla/5.0', 'Accept-Language': 'en-US' }, signal: AbortSignal.timeout(20000) }).then((x) => (x.ok ? x.text() : Promise.reject(new Error(`HTTP ${x.status}`)))))
+  const onEspn = r && [...events.values()].some((e) => e.tour !== 'more' && norm(e.name) === norm(r.event.name) && Math.abs(new Date(e.start).getTime() - new Date(r.event.start).getTime()) < 5 * 864e5)
+  if (r && !onEspn) {
+    events.set(`more:${r.event.id}`, r.event)
+    boards[r.event.id] = r.board
+  }
+  report.push(`ok   pgatour      ${r ? `${r.event.name} (${r.event.state}, ${r.board.length} players)${onEspn ? ', already on ESPN' : ''}` : 'no leaderboard on the page'}`)
+} catch (e) {
+  report.push(`FAIL pgatour      ${(e as Error).message} (kept last copy)`)
+}
+// A special that has ended but wasn't re-read: final.
+for (const [k, e] of events)
+  if (e.tour === 'more' && e.state !== 'post' && new Date(e.end).getTime() + 36 * 3600e3 < Date.now()) {
+    const top = boards[e.id]?.[0]
+    events.set(k, { ...e, state: 'post', detail: undefined, winner: top ? { id: top.id, name: top.name, toPar: top.toPar } : e.winner })
+  }
 report.push(`ok   boards       ${Object.keys(boards).length} leaderboards (${Object.values(boards).reduce((n, b) => n + b.length, 0)} players)`)
 
 // 4. Season race per tour, from this season's finished events.
@@ -181,7 +202,7 @@ let fullEvents = prev.fullEvents ?? []
     try {
       const list = parseChannelVideos(await yt(`https://www.youtube.com/@${c.handle}/${c.tab}`), c.sourceId)
       pages++
-      for (const v of list) if (isFullEvent(v.title, v.secs) && isRecentEvent(v.title, [...events.values()]) && !found.has(v.id)) found.set(v.id, v)
+      for (const v of list) if (isFullEvent(v.title, v.secs) && isRecentEvent(v.title, [...events.values()]) && keepFromChannel(v.sourceId, v.title, [...events.values()]) && !found.has(v.id)) found.set(v.id, v)
     } catch {
       /* keep going */
     }

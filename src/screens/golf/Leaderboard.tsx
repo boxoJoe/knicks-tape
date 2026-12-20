@@ -3,7 +3,8 @@
 // "My players" are pinned to the top.
 import { useMemo, useState } from 'react'
 import { Icon } from '../../components/Icon'
-import { featured, STROKE_TOURS, tourEvents, type TourId } from '../../data/golf'
+import { BOARD_TOURS, featured, tourById, tourEvents, type GolfEvent, type TourId } from '../../data/golf'
+import { gameTime } from '../../lib/time'
 import { tap } from '../../lib/haptics'
 import { useApp } from '../../state'
 import { EventHead, PlayerRow, TourChips, useBoard, usePlayerCard } from './parts'
@@ -11,7 +12,10 @@ import { EventHead, PlayerRow, TourChips, useBoard, usePlayerCard } from './part
 export function Leaderboard({ wide }: { wide: boolean }) {
   const app = useApp()
   const { golf, favs, focus } = app
-  const [tour, setTour] = useState<TourId>(() => focus?.tour ?? ((STROKE_TOURS.find((t) => featured(golf, t)?.state === 'in') ?? 'pga') as TourId))
+  // Opens on what's being played today: a live event on any tour (PGA first), else one starting today.
+  // (Follows the data as it loads until a tour is picked.)
+  const [picked, setTour] = useState<TourId | null>(null)
+  const tour: TourId = picked ?? focus?.tour ?? todayTour(golf.events) ?? 'pga'
   const [pick, setPick] = useState<string | null>(focus?.id ?? null)
   const [q, setQ] = useState('')
   const events = tourEvents(golf, tour).filter((e) => !e.canceled)
@@ -28,11 +32,20 @@ export function Leaderboard({ wide }: { wide: boolean }) {
     <div className="screen golf-board">
       <TourChips
         value={tour}
-        tours={STROKE_TOURS}
+        tours={BOARD_TOURS}
         onChange={(t) => {
           tap()
           setTour(t as TourId)
           setPick(null)
+          app.setFocus(null)
+        }}
+      />
+      <AlsoToday
+        tour={tour}
+        onPick={(e) => {
+          tap()
+          setTour(e.tour)
+          setPick(e.id)
           app.setFocus(null)
         }}
       />
@@ -74,7 +87,7 @@ export function Leaderboard({ wide }: { wide: boolean }) {
                   </h2>
                   <div className="lb">
                     {mine.map((p) => (
-                      <PlayerRow key={`m${p.id}`} p={p} ev={ev} rounds={wide} fav onOpen={() => openPlayer(p.id, p.name, ev.tour)} />
+                      <PlayerRow key={`m${p.id}`} p={p} ev={ev} rounds={wide} fav onOpen={() => ev.tour !== 'more' && openPlayer(p.id, p.name, ev.tour)} />
                     ))}
                   </div>
                 </section>
@@ -97,7 +110,7 @@ export function Leaderboard({ wide }: { wide: boolean }) {
                 {rows.map((p, i) => (
                   <div key={p.id} style={{ display: 'contents' }}>
                     {i === firstOut && firstOut > 0 && <div className="cut-line">{ev.state === 'post' ? 'Cut' : 'Cut line'}{ev.cut ? ` · ${ev.cut}` : ''}</div>}
-                    <PlayerRow p={p} ev={ev} rounds={wide} fav={favIds.has(p.id)} onOpen={() => openPlayer(p.id, p.name, ev.tour)} />
+                    <PlayerRow p={p} ev={ev} rounds={wide} fav={favIds.has(p.id)} onOpen={() => ev.tour !== 'more' && openPlayer(p.id, p.name, ev.tour)} />
                   </div>
                 ))}
               </div>
@@ -109,6 +122,40 @@ export function Leaderboard({ wide }: { wide: boolean }) {
         </>
       )}
       {card}
+    </div>
+  )
+}
+
+const isToday = (e: GolfEvent, now = Date.now()) => e.state === 'in' || (e.state !== 'post' && new Date(e.start).getTime() <= now + 18 * 3600e3 && new Date(e.end).getTime() + 30 * 3600e3 >= now)
+function todayTour(events: GolfEvent[]): TourId | undefined {
+  const live = events.filter((e) => BOARD_TOURS.includes(e.tour) && !e.canceled && isToday(e))
+  return BOARD_TOURS.find((t) => live.some((e) => e.tour === t && e.state === 'in')) ?? BOARD_TOURS.find((t) => live.some((e) => e.tour === t))
+}
+
+/** Everything else on today: other tours' live events, and TGL/WTGL matches (they have their own tab). */
+function AlsoToday({ tour, onPick }: { tour: TourId; onPick: (e: GolfEvent) => void }) {
+  const { golf } = useApp()
+  const now = Date.now()
+  const others = golf.events.filter((e) => BOARD_TOURS.includes(e.tour) && e.tour !== tour && !e.canceled && isToday(e, now))
+  const day = new Date().toDateString()
+  const matches = golf.matches.filter((m) => m.state === 'in' || (m.state === 'pre' && new Date(m.date).toDateString() === day))
+  if (!others.length && !matches.length) return null
+  return (
+    <div className="also-today">
+      <span className="also-k">Also today</span>
+      {others.map((e) => (
+        <button key={e.id} className="also-ev" onClick={() => onPick(e)}>
+          <i className="tour-dot" style={{ background: tourById(e.tour).color }} />
+          {tourById(e.tour).short} · {e.name.replace(/ presented by .*/i, '')}
+          {e.state === 'in' ? <b className="live-dot">Live</b> : null}
+        </button>
+      ))}
+      {matches.map((m) => (
+        <a key={m.id} className="also-ev" href="#golf-tgl">
+          <i className="tour-dot" style={{ background: tourById(m.tour).color }} />
+          {tourById(m.tour).short} · {m.away.abbr} vs {m.home.abbr} {m.state === 'in' ? <b className="live-dot">Live</b> : gameTime(m.date)}
+        </a>
+      ))}
     </div>
   )
 }

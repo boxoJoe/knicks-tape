@@ -1,5 +1,5 @@
 import { Course } from '../../components/Course'
-import { featured, lastResult, STROKE_TOURS, tourById, type GolfEvent } from '../../data/golf'
+import { featured, lastResult, BOARD_TOURS, tourById, type GolfEvent } from '../../data/golf'
 import { gameDay } from '../../lib/time'
 import { useApp } from '../../state'
 import { parClass } from './parts'
@@ -9,11 +9,11 @@ const last = (n: string) => n.split(' ').slice(-1)[0]
 export function GolfHero() {
   const { golf } = useApp()
   // What's on now anywhere, else the next start across the tours, else the PGA Tour's last result.
-  const evs = STROKE_TOURS.map((t) => featured(golf, t)).filter(Boolean) as GolfEvent[]
+  const evs = BOARD_TOURS.map((t) => featured(golf, t)).filter(Boolean) as GolfEvent[]
   const live = evs.filter((e) => e.state === 'in')
-  const next = golf.events.filter((e) => e.state === 'pre' && !e.canceled && STROKE_TOURS.includes(e.tour)).sort((a, b) => a.start.localeCompare(b.start))[0]
+  const next = golf.events.filter((e) => e.state === 'pre' && !e.canceled && BOARD_TOURS.includes(e.tour)).sort((a, b) => a.start.localeCompare(b.start))[0]
   const lead = live[0] && golf.boards[live[0].id]?.[0]
-  const recent = STROKE_TOURS.map((t) => lastResult(golf, t)).filter((e): e is GolfEvent => !!e?.winner).sort((a, b) => b.end.localeCompare(a.end))[0]
+  const recent = BOARD_TOURS.map((t) => lastResult(golf, t)).filter((e): e is GolfEvent => !!e?.winner).sort((a, b) => b.end.localeCompare(a.end))[0]
   const tglNext = golf.matches.find((m) => m.state !== 'post')
   return (
     <header className="hero">

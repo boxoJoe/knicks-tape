@@ -3,8 +3,8 @@
 import { useMemo } from 'react'
 import { Icon } from '../../components/Icon'
 import { VideoRow } from '../../components/Social'
-import { STROKE_TOURS, tourById, type GolfEvent, type TeamMatch, type TourId } from '../../data/golf'
-import { isFullRound, isRecentEvent, runtime, thumb, watchPlan, watchUrl } from '../../data/golf-watch'
+import { BOARD_TOURS, tourById, type GolfEvent, type TeamMatch, type TourId } from '../../data/golf'
+import { isFullRound, isProGolf, isRecentEvent, playedAt, runtime, thumb, watchPlan, watchUrl } from '../../data/golf-watch'
 import type { Video } from '../../data/types'
 import { gameDay, gameTime } from '../../lib/time'
 import { useApp } from '../../state'
@@ -26,7 +26,7 @@ function useSlots(): Slot[] {
     const now = Date.now()
     const week = now + 7 * 864e5
     const ev = (e: GolfEvent): Slot => ({ key: `${e.tour}:${e.id}`, tour: e.tour, name: clean(e.name), live: e.state === 'in', when: e.state === 'in' ? (e.detail ?? 'Live now') : `${gameDay(e.start)}`, tv: e.tv })
-    const strokes = golf.events.filter((e) => !e.canceled && (STROKE_TOURS.includes(e.tour) || e.tour.includes('olympics')) && e.state !== 'post' && !/q-school|qualifying/i.test(e.name))
+    const strokes = golf.events.filter((e) => !e.canceled && (BOARD_TOURS.includes(e.tour) || e.tour.includes('olympics')) && e.state !== 'post' && !/q-school|qualifying/i.test(e.name))
     const matches = golf.matches.filter((m) => m.state !== 'post')
     const team = (m: (typeof matches)[number]): Slot => ({ key: `${m.tour}:${m.id}`, tour: m.tour, name: `${m.away.name} vs ${m.home.name}`, live: m.state === 'in', when: m.state === 'in' ? m.detail : `${gameDay(m.date)} ${gameTime(m.date)}`, tv: m.tv })
     const all = [
@@ -82,28 +82,31 @@ export function WatchGuide({ limit }: { limit?: number }) {
   )
 }
 
-/** Recent full events, newest first: full rounds, matches, broadcasts and extended coverage, plus TGL/WTGL replays. */
-type Item = { kind: 'video'; at: string; v: Video } | { kind: 'match'; at: string; m: TeamMatch }
+/** Recent full events, sorted by when the golf was played: full rounds, matches, extended coverage, plus TGL/WTGL replays. */
+type Item = { kind: 'video'; at: string; pro: boolean; v: Video } | { kind: 'match'; at: string; pro: true; m: TeamMatch }
 export function useFullEvents(): Item[] {
   const { feed, golf } = useApp()
   return useMemo(() => {
     const seen = new Set<string>()
     const items: Item[] = []
+    const add = (v: Video) => items.push({ kind: 'video', at: playedAt(v.title, v.publishedAt, golf.events, golf.matches), pro: isProGolf(v.sourceId), v })
     for (const e of golf.fullEvents ?? []) {
       seen.add(e.id)
-      items.push({ kind: 'video', at: e.publishedAt, v: { id: e.id, sourceId: e.sourceId, title: e.title, description: runtime(e.secs), url: watchUrl(e.id), publishedAt: e.publishedAt, thumb: thumb(e.id) } })
+      add({ id: e.id, sourceId: e.sourceId, title: e.title, description: runtime(e.secs), url: watchUrl(e.id), publishedAt: e.publishedAt, thumb: thumb(e.id) })
     }
     // Between site updates: full rounds from the channels' feeds.
     for (const v of feed.videos) {
       const id = v.url.match(/v=([\w-]{11})/)?.[1] ?? v.id
-      if (!seen.has(id) && isFullRound(v.title) && isRecentEvent(v.title, golf.events)) items.push({ kind: 'video', at: v.publishedAt, v })
+      if (!seen.has(id) && isFullRound(v.title) && isRecentEvent(v.title, golf.events)) add(v)
     }
     // TGL and WTGL air on ESPN; finished matches from the last three weeks replay in the ESPN app.
     const since = new Date(Date.now() - 21 * 864e5).toISOString()
-    for (const m of golf.matches) if (m.state === 'post' && m.date >= since) items.push({ kind: 'match', at: m.date, m })
+    for (const m of golf.matches) if (m.state === 'post' && m.date >= since) items.push({ kind: 'match', at: m.date, pro: true, m })
     return items.sort((a, b) => b.at.localeCompare(a.at))
   }, [feed.videos, golf.fullEvents, golf.matches, golf.events])
 }
+
+const played = (iso: string) => new Date(iso).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
 
 function MatchReplay({ m }: { m: TeamMatch }) {
   const t = tourById(m.tour)
@@ -136,14 +139,30 @@ function MatchReplay({ m }: { m: TeamMatch }) {
 }
 
 export function FullRounds({ limit }: { limit?: number }) {
-  const items = useFullEvents().slice(0, limit)
-  if (!items.length) return <p className="empty sm">Full events load with the next site update.</p>
+  const all = useFullEvents()
+  if (!all.length) return <p className="empty sm">Full events load with the next site update.</p>
+  const block = (title: string, items: Item[]) =>
+    items.length > 0 && (
+      <section className="module">
+        <h2 className="h2">{title}</h2>
+        <div className="videos">
+          {items.slice(0, limit).map((x) =>
+            x.kind === 'match' ? (
+              <MatchReplay key={x.m.id} m={x.m} />
+            ) : (
+              <div key={x.v.id} className="fe-row">
+                <span className="fe-day">{x.at === x.v.publishedAt ? "Posted" : "Played"} {played(x.at)}</span>
+                <VideoRow v={x.v} compact />
+              </div>
+            ),
+          )}
+        </div>
+      </section>
+    )
   return (
-    <section className="module">
-      <h2 className="h2">Recent full events</h2>
-      <div className="videos">
-        {items.map((x) => (x.kind === 'match' ? <MatchReplay key={x.m.id} m={x.m} /> : <VideoRow key={x.v.id} v={x.v} compact />))}
-      </div>
-    </section>
+    <>
+      {block('Pro golf', all.filter((x) => x.pro))}
+      {block('YouTube golf', all.filter((x) => !x.pro))}
+    </>
   )
 }

@@ -10,7 +10,7 @@ const SITE = 'https://site.api.espn.com/apis/site/v2/sports/golf'
 const ATHLETE = 'https://site.api.espn.com/apis/common/v3/sports/golf'
 
 // ---------- tours ----------
-export type TourId = 'pga' | 'ntw' | 'eur' | 'liv' | 'lpga' | 'champions-tour' | 'tgl' | 'wtgl' | 'mens-olympics-golf' | 'womens-olympics-golf'
+export type TourId = 'pga' | 'ntw' | 'eur' | 'liv' | 'lpga' | 'champions-tour' | 'tgl' | 'wtgl' | 'mens-olympics-golf' | 'womens-olympics-golf' | 'more'
 export interface Tour {
   id: TourId
   name: string
@@ -30,10 +30,14 @@ export const TOURS: Tour[] = [
   { id: 'wtgl', name: 'WTGL', short: 'WTGL', color: '#4b2a7b', team: true },
   { id: 'mens-olympics-golf', name: 'Olympics (men)', short: 'OLY', color: '#0085c7' },
   { id: 'womens-olympics-golf', name: 'Olympics (women)', short: 'OLYW', color: '#0085c7' },
+  // Events ESPN doesn't carry (PNC Championship, Grant Thornton and other specials), read from pgatour.com at build time.
+  { id: 'more', name: 'Specials', short: 'Specials', color: '#b8860b' },
 ]
 export const tourById = (id: string) => TOURS.find((t) => t.id === id) ?? TOURS[0]
 /** Tours with a regular stroke-play schedule (team leagues and the Olympics handled separately). */
 export const STROKE_TOURS: TourId[] = ['pga', 'ntw', 'eur', 'liv', 'lpga', 'champions-tour']
+/** Leaderboard tours: the stroke-play tours plus specials (from pgatour.com, refreshed with each site build). */
+export const BOARD_TOURS: TourId[] = [...STROKE_TOURS, 'more']
 
 // ---------- types ----------
 export type GState = 'pre' | 'in' | 'post'
@@ -561,3 +565,73 @@ export const worldRank = (g: Golf, name: string) => {
 }
 export const parValue = parToNum
 export const money = (n?: number) => (n ? `$${n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 1 : 2) + 'M' : Math.round(n / 1e3) + 'K'}` : '')
+
+// ---------- pgatour.com: specials ESPN leaves out (PNC Championship, Grant Thornton…) ----------
+interface PtPlayer { id: string; player?: { displayName?: string; country?: string; amateur?: boolean }; scoringData?: { position?: string; total?: string; score?: string; thru?: string; rounds?: { value?: number }[]; playerState?: string; movementAmount?: string; movementDirection?: string } }
+interface PtTournament { tournamentId?: string; id?: string; tournamentName?: string; tournamentStatus?: string; displayDate?: string; roundDisplay?: string; roundStatusDisplay?: string; currentRound?: number; tournamentLocation?: string }
+const PT_MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+/** "Dec 19 - 20, 2026" or "Dec 31 - Jan 2, 2027" → start and end dates (noon UTC). */
+export function ptDates(text: string): { start: string; end: string } | null {
+  const m = text.match(/([A-Za-z]{3})\w* (\d+)\s*-\s*(?:([A-Za-z]{3})\w* )?(\d+),?\s*(\d{4})/)
+  if (!m) return null
+  const mo = (x: string) => PT_MONTHS.indexOf(x.toLowerCase())
+  const y = Number(m[5])
+  const m1 = mo(m[1])
+  const m2 = m[3] ? mo(m[3]) : m1
+  const end = new Date(Date.UTC(y, m2, Number(m[4]), 12))
+  const start = new Date(Date.UTC(m2 < m1 ? y - 1 : y, m1, Number(m[2]), 12))
+  return { start: start.toISOString(), end: end.toISOString() }
+}
+/** The event pgatour.com's leaderboard page shows right now, with its board. */
+export function parsePgatourLeaderboard(html: string): { event: GolfEvent; board: GolfPlayer[] } | null {
+  const raw = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/)?.[1]
+  if (!raw) return null
+  const queries = (JSON.parse(raw) as { props?: { pageProps?: { dehydratedState?: { queries?: { queryKey: unknown[]; state: { data: unknown } }[] } } } }).props?.pageProps?.dehydratedState?.queries ?? []
+  const data = (key: string) => queries.filter((q) => q.queryKey[0] === key).map((q) => q.state.data)
+  const lb = data('leaderboard')[0] as { tournamentId: string; tournamentStatus?: string; players?: PtPlayer[]; rounds?: unknown[] } | undefined
+  if (!lb?.players?.length) return null
+  const t = (data('tournament') as PtTournament[]).find((x) => x.tournamentId === lb.tournamentId)
+  const listed = ((data('tournaments')[0] as PtTournament[] | undefined) ?? []).find((x) => x.tournamentName === t?.tournamentName)
+  const dates = ptDates(listed?.displayDate ?? '')
+  if (!t?.tournamentName || !dates) return null
+  const status = t.tournamentStatus ?? lb.tournamentStatus
+  const state: GState = status === 'COMPLETED' ? 'post' : status === 'IN_PROGRESS' ? 'in' : 'pre'
+  const rounds = lb.rounds?.length ?? 4
+  const board: GolfPlayer[] = lb.players
+    .filter((p) => p.player?.displayName)
+    .map((p, i) => {
+      const sd = p.scoringData ?? {}
+      const pos = sd.position && sd.position !== '-' ? sd.position : ''
+      const move = Number(sd.movementAmount)
+      return {
+        id: `pt${p.id}`,
+        name: p.player!.displayName!,
+        country: p.player?.country,
+        pos,
+        sort: i,
+        toPar: sd.total && sd.total !== '-' ? sd.total : 'E',
+        today: sd.score && sd.score !== '-' ? sd.score : undefined,
+        thru: sd.thru || undefined,
+        rounds: Array.from({ length: rounds }, (_, r) => sd.rounds?.[r]?.value || null),
+        move: Number.isFinite(move) && move ? (sd.movementDirection === 'DOWN' ? -move : move) : undefined,
+        out: /CUT|WD|DQ|MDF/i.test(pos) || undefined,
+        amateur: p.player?.amateur || undefined,
+      }
+    })
+  const winner = state === 'post' && board[0] ? { id: board[0].id, name: board[0].name, toPar: board[0].toPar } : undefined
+  return {
+    event: {
+      id: `pt-${lb.tournamentId}`,
+      tour: 'more',
+      name: t.tournamentName,
+      ...dates,
+      state,
+      detail: state === 'in' ? `${t.roundDisplay ?? ''} · updates every 20 min`.replace(/^ · /, '') : undefined,
+      round: t.currentRound,
+      rounds,
+      link: `https://www.pgatour.com/leaderboard`,
+      winner,
+    },
+    board,
+  }
+}
