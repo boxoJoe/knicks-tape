@@ -1,26 +1,35 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cachedResult, refreshFeeds, snapshotResult, type FeedResult } from './data/feeds'
-import { getSources } from './data/repository'
 import { useSportsState } from './data/sports'
 import { usePersistent } from './lib/storage'
 import { Capacitor } from '@capacitor/core'
 import { open as openVault, type FullText } from './data/vault'
+import { BRANDS, type Brand, type BrandConfig } from './brand'
+import { useUfcState } from './data/ufc-state'
 
-function useAppState() {
-  const all = getSources().map((s) => s.id)
-  const [enabled, setEnabled] = usePersistent<string[]>('enabled', all)
-  const [subscribed, setSubscribed] = usePersistent<string[]>('subscribed', [])
-  const [saved, setSaved] = usePersistent<string[]>('saved', [])
-  const [hidePaywalled, setHidePaywalled] = usePersistent('hidePaywalled', false)
+function useAppState(brand: Brand) {
+  const cfg = BRANDS[brand]
+  const k = cfg.keys
+  const all = cfg.sources.map((s) => s.id)
+  const [enabled, setEnabled] = usePersistent<string[]>(`${k}enabled`, all)
+  const [subscribed, setSubscribed] = usePersistent<string[]>(`${k}subscribed`, [])
+  const [saved, setSaved] = usePersistent<string[]>(`${k}saved`, [])
+  const [hidePaywalled, setHidePaywalled] = usePersistent(`${k}hidePaywalled`, false)
   const [potg, setPotg] = usePersistent<string | null>('potg.g6', null)
-  const sportsState = useSportsState()
-  const feeds = useFeeds(enabled)
-  const vault = useVault(feeds.feed.updatedAt)
+  // Only the app on screen talks to the network.
+  const sportsState = useSportsState(brand === 'knicks')
+  const ufcState = useUfcState(brand === 'ufc')
+  const feeds = useFeeds(enabled, cfg)
+  const vault = useVault(feeds.feed.updatedAt, cfg)
 
   const toggle = (list: string[], set: (v: string[]) => void) => (id: string) =>
     set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
 
   return {
+    brand,
+    cfg,
+    sources: cfg.sources,
+    accounts: cfg.accounts,
     enabled: useMemo(() => new Set(enabled), [enabled]),
     subscribed: useMemo(() => new Set(subscribed), [subscribed]),
     saved: useMemo(() => new Set(saved), [saved]),
@@ -32,10 +41,11 @@ function useAppState() {
     potg,
     setPotg,
     ...sportsState,
+    ...ufcState,
     ...feeds,
     ...vault,
     refresh: async () => {
-      await Promise.all([feeds.refresh(), sportsState.refreshSports()])
+      await Promise.all([feeds.refresh(), brand === 'ufc' ? ufcState.refreshUfc() : sportsState.refreshSports()])
     },
   }
 }
@@ -43,23 +53,25 @@ function useAppState() {
 const EMPTY: FeedResult = { stories: [], videos: [], posts: [], mode: 'cached', updatedAt: null, failed: [] }
 const REFRESH_MS = 5 * 60 * 1000
 
-function useFeeds(enabledIds: string[]) {
-  const [feed, setFeed] = useState<FeedResult>(() => snapshotResult() ?? EMPTY)
+function useFeeds(enabledIds: string[], cfg: BrandConfig) {
+  const [feed, setFeed] = useState<FeedResult>(() => snapshotResult(cfg) ?? EMPTY)
   const [refreshing, setRefreshing] = useState(false)
   const key = enabledIds.join(',')
 
   const refresh = useCallback(async () => {
     setRefreshing(true)
-    const r = await refreshFeeds(new Set(key.split(',')))
+    const r = await refreshFeeds(new Set(key.split(',')), cfg)
     if (r) setFeed(r)
     setRefreshing(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
   // (also triggered by pull-to-refresh in App.tsx)
 
   useEffect(() => {
-    cachedResult().then((c) => {
+    cachedResult(cfg).then((c) => {
       if (c) setFeed((cur) => (!cur.stories.length || (cur.updatedAt ?? '') < (c.updatedAt ?? '') ? c : cur))
     })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -78,7 +90,7 @@ function useFeeds(enabledIds: string[]) {
 
 
 // Private reader: the owner's passphrase unlocks the encrypted full-text file on this device.
-function useVault(stamp: string | null) {
+function useVault(stamp: string | null, cfg: BrandConfig) {
   const [pass, setPass] = usePersistent<string>('readerKey', '')
   const [fullText, setFullText] = useState<FullText>({})
   const [vaultState, setVaultState] = useState<'off' | 'locked' | 'open' | 'wrong' | 'none'>('off')
@@ -87,7 +99,7 @@ function useVault(stamp: string | null) {
     let alive = true
     ;(async () => {
       try {
-        const r = await fetch(`${new URL('./', location.href)}full.enc.json?t=${Date.now()}`, { cache: 'no-store' })
+        const r = await fetch(`${new URL('./', location.href)}${cfg.vaultFile}?t=${Date.now()}`, { cache: 'no-store' })
         if (!r.ok) return alive && setVaultState('none')
         const v = await r.json()
         if (!pass) return alive && setVaultState('locked')
@@ -102,15 +114,15 @@ function useVault(stamp: string | null) {
     return () => {
       alive = false
     }
-  }, [pass, stamp])
+  }, [pass, stamp, cfg.vaultFile])
   return { fullText, vaultState, readerKey: pass, setReaderKey: setPass }
 }
 
 type AppState = ReturnType<typeof useAppState>
 const Ctx = createContext<AppState | null>(null)
 
-export function AppProvider({ children }: { children: ReactNode }) {
-  return <Ctx.Provider value={useAppState()}>{children}</Ctx.Provider>
+export function AppProvider({ brand, children }: { brand: Brand; children: ReactNode }) {
+  return <Ctx.Provider value={useAppState(brand)}>{children}</Ctx.Provider>
 }
 
 export const useApp = () => useContext(Ctx)!

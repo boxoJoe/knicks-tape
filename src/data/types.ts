@@ -12,7 +12,12 @@ export interface Source {
   access: Access
   url: string
   /** Where an adapter pulls from (RSS, Reddit JSON, YouTube channel feed, etc.). */
-  feed?: { type: 'rss' | 'reddit' | 'youtube' | 'api'; url: string; knicksOnly?: boolean }
+  /** knicksOnly: keep only Knicks items. match: keep only items matching this regex (case-insensitive). */
+  feed?: { type: 'rss' | 'reddit' | 'youtube' | 'api'; url: string; knicksOnly?: boolean; match?: string }
+  /** Which app the source belongs to. Default: the Knicks. */
+  topic?: 'ufc'
+  /** News aggregator: Google News (links can't be resolved) or Bing News (links unwrap). */
+  agg?: 'gnews' | 'bing'
   color: string
   /** Feed carries the whole article, so it can be read inside the app. */
   fullText?: boolean
@@ -128,4 +133,6 @@ export interface Account {
   handle: string
   name: string
   role: string // "SNY", "Fan", "The Athletic"…
+  /** Mixed-topic accounts: keep only posts matching this regex. */
+  match?: string
 }

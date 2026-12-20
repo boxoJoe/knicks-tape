@@ -59,7 +59,7 @@ async function loadRemote(prev: Sports): Promise<Sports | null> {
   return fetchSports(apiGet, undefined, prev)
 }
 
-export function useSportsState() {
+export function useSportsState(active = true) {
   const [sports, setSports] = useState<Sports>(SNAP)
   const latest = useRef(sports)
   latest.current = sports
@@ -83,6 +83,7 @@ export function useSportsState() {
   }, [])
 
   useEffect(() => {
+    if (!active) return
     load<Sports | null>('sportsCache', null).then((c) => c && setSports((cur) => (c.updatedAt > cur.updatedAt ? c : cur)))
     refresh()
     const id = setInterval(refresh, 10 * 60e3)
@@ -92,11 +93,11 @@ export function useSportsState() {
       clearInterval(id)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [refresh])
+  }, [refresh, active])
 
   // Live game: poll every 20 seconds while a Knicks game is on.
   const game = currentGame(sports)
-  const gameId = game?.id
+  const gameId = active ? game?.id : undefined
   useEffect(() => {
     if (!gameId) return
     let stop = false

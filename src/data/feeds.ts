@@ -5,7 +5,9 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { fetchSource, type Fetcher } from './adapters'
 import snapshot from './snapshot.json'
-import { BLUESKY, SOURCES } from './sources'
+import ufcSnapshot from './ufc-snapshot.json'
+import { sourceById } from './sources'
+import type { BrandConfig } from '../brand'
 import { fetchAuthorPosts, fetchVideos } from './social'
 import type { Post, Story, Video } from './types'
 import { load, save } from '../lib/storage'
@@ -45,7 +47,10 @@ const withTimeout = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Prom
 // Same story from a direct feed and from Google News: keep the direct one.
 export function dedupe(list: Story[]) {
   const seen = new Set<string>()
-  const agg = (s: Story) => (s.sourceId === 'gnews' ? 2 : s.sourceId === 'bing' ? 1 : 0)
+  const agg = (s: Story) => {
+    const a = sourceById(s.sourceId).agg
+    return a === 'gnews' ? 2 : a === 'bing' ? 1 : 0
+  }
   const ordered = [...list].sort((a, b) => agg(a) - agg(b))
   return ordered.filter((s) => {
     const key = s.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 60)
@@ -55,20 +60,22 @@ export function dedupe(list: Story[]) {
   })
 }
 
-const snap = snapshot as { generatedAt: string | null; stories: Story[]; videos?: Video[]; posts?: Post[] }
-export const snapshotResult = (): FeedResult | null =>
-  snap.stories.length ? { stories: dedupe(snap.stories), videos: snap.videos ?? [], posts: snap.posts ?? [], mode: 'snapshot', updatedAt: snap.generatedAt, failed: [] } : null
+type Snap = { generatedAt: string | null; stories: Story[]; videos?: Video[]; posts?: Post[] }
+export const snapshotResult = (b: BrandConfig): FeedResult | null => {
+  const snap = (b.id === 'ufc' ? ufcSnapshot : snapshot) as Snap
+  return snap.stories.length ? { stories: dedupe(snap.stories), videos: snap.videos ?? [], posts: snap.posts ?? [], mode: 'snapshot', updatedAt: snap.generatedAt, failed: [] } : null
+}
 
-export async function cachedResult(): Promise<FeedResult | null> {
-  const c = await load<{ stories: Story[]; videos?: Video[]; posts?: Post[]; updatedAt: string } | null>('feedCache', null)
+export async function cachedResult(b: BrandConfig): Promise<FeedResult | null> {
+  const c = await load<{ stories: Story[]; videos?: Video[]; posts?: Post[]; updatedAt: string } | null>(`${b.keys}feedCache`, null)
   return c?.stories.length ? { stories: c.stories, videos: c.videos ?? [], posts: c.posts ?? [], mode: 'cached', updatedAt: c.updatedAt, failed: [] } : null
 }
 
 // Web build: the scheduled GitHub Action rebuilds ./data.json every 20 minutes.
-async function webResult(): Promise<FeedResult | null> {
+async function webResult(b: BrandConfig): Promise<FeedResult | null> {
   if (Capacitor.isNativePlatform() || import.meta.env.DEV || import.meta.env.MODE === 'preview') return null
   try {
-    const r = await fetch(`${new URL('./', location.href)}data.json?t=${Date.now()}`, { cache: 'no-store' })
+    const r = await fetch(`${new URL('./', location.href)}${b.dataFile}?t=${Date.now()}`, { cache: 'no-store' })
     if (!r.ok) return null
     const j = (await r.json()) as { generatedAt: string; stories: Story[]; videos?: Video[]; posts?: Post[] }
     return j.stories?.length ? { stories: dedupe(j.stories), videos: j.videos ?? [], posts: j.posts ?? [], mode: 'snapshot', updatedAt: j.generatedAt, failed: [] } : null
@@ -78,9 +85,10 @@ async function webResult(): Promise<FeedResult | null> {
 }
 
 /** Fetch every enabled source in parallel. Never throws. */
-export async function refreshFeeds(enabled: Set<string>): Promise<FeedResult | null> {
+export async function refreshFeeds(enabled: Set<string>, b: BrandConfig): Promise<FeedResult | null> {
   const get = fetcher()
-  if (!get) return webResult()
+  if (!get) return webResult(b)
+  const SOURCES = b.sources
   const failed: string[] = []
   const soft = <T,>(id: string, p: Promise<T[]>) =>
     withTimeout(p, 12000).catch(() => {
@@ -105,7 +113,7 @@ export async function refreshFeeds(enabled: Set<string>): Promise<FeedResult | n
         ),
       ),
     ),
-    Promise.all(BLUESKY.map((a) => soft(`bsky:${a.handle}`, fetchAuthorPosts(a, get)))),
+    Promise.all(b.accounts.map((a) => soft(`bsky:${a.handle}`, fetchAuthorPosts(a, get)))),
   ])
   save('ytChannelIds', ytIds)
 
@@ -114,6 +122,6 @@ export async function refreshFeeds(enabled: Set<string>): Promise<FeedResult | n
   const videos = vids.flat().sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
   const allPosts = posts.flat().sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   const updatedAt = new Date().toISOString()
-  save('feedCache', { stories, videos, posts: allPosts, updatedAt })
+  save(`${b.keys}feedCache`, { stories, videos, posts: allPosts, updatedAt })
   return { stories, videos, posts: allPosts, mode: 'live', updatedAt, failed }
 }

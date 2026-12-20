@@ -39,7 +39,10 @@ export function parseYouTube(src: Source, xml: string): Video[] {
         views: Number(attr(e, 'media:statistics', 'views')) || undefined,
       }
     })
-    .filter((v) => !src.feed?.knicksOnly || KNICKS.test(`${v.title} ${v.description}`))
+    .filter((v) => {
+      const only = src.feed?.match ? new RegExp(src.feed.match, 'i') : src.feed?.knicksOnly ? KNICKS : null
+      return !only || only.test(`${v.title} ${v.description}`)
+    })
 }
 
 export async function fetchVideos(src: Source, get: Fetcher, knownId?: string | null): Promise<{ videos: Video[]; channelId: string | null }> {
@@ -84,7 +87,8 @@ export async function fetchAuthorPosts(acct: Account, get: Fetcher, limit = 15):
   const raw = await get(`${BSKY}/app.bsky.feed.getAuthorFeed?actor=${encodeURIComponent(acct.handle)}&limit=${limit}&filter=posts_no_replies`)
   const { feed } = JSON.parse(raw) as { feed: BskyFeedItem[] }
   const cutoff = Date.now() - 10 * 864e5 // keep the beat fresh: last 10 days
-  return feed.filter((i) => !i.reason && !i.post.record.reply && new Date(i.post.record.createdAt).getTime() > cutoff).map(toPost)
+  const only = acct.match ? new RegExp(acct.match, 'i') : null
+  return feed.filter((i) => !i.reason && !i.post.record.reply && new Date(i.post.record.createdAt).getTime() > cutoff && (!only || only.test(i.post.record.text))).map(toPost)
 }
 
 /** Find accounts by keyword (used to build the BLUESKY list). */

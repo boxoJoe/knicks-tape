@@ -3,12 +3,11 @@ import { Icon } from '../components/Icon'
 import { VideoRow } from '../components/Social'
 import { Monogram } from '../components/ui'
 import { SourceBar } from '../components/SourceBar'
-import { getSources } from '../data/repository'
 import { useApp } from '../state'
 
 export function Watch() {
-  const { feed } = useApp()
-  const channels = getSources().filter((s) => s.kind === 'video')
+  const { feed, sources } = useApp()
+  const channels = sources.filter((s) => s.kind === 'video')
   const [ch, setCh] = useState('all')
   const videos = feed.videos.filter((v) => ch === 'all' || v.sourceId === ch)
   return (
@@ -25,7 +24,7 @@ export function Watch() {
       )}
       <h2 className="h2">Channels & podcasts</h2>
       <div className="channels">
-        {getSources()
+        {sources
           .filter((s) => s.kind === 'video' || s.kind === 'podcast')
           .map((s) => (
             <a key={s.id} className="channel" href={s.url} target="_blank" rel="noreferrer">

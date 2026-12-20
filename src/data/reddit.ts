@@ -19,7 +19,8 @@ export async function fetchRedditHot(src: Source, creds: RedditCreds, limit = 30
   })
   if (!tok.ok) throw new Error(`token HTTP ${tok.status}`)
   const { access_token } = (await tok.json()) as { access_token: string }
-  const r = await fetch(`https://oauth.reddit.com/r/NYKnicks/hot?limit=${limit}&raw_json=1`, {
+  const sub = src.feed?.url.match(/\/r\/([^/]+)/)?.[1] ?? 'NYKnicks'
+  const r = await fetch(`https://oauth.reddit.com/r/${sub}/hot?limit=${limit}&raw_json=1`, {
     headers: { Authorization: `Bearer ${access_token}`, 'User-Agent': creds.userAgent },
   })
   if (!r.ok) throw new Error(`hot HTTP ${r.status}`)

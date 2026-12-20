@@ -8,10 +8,14 @@ import { useFeed } from './Today'
 
 const RUMOR = /\btrade[sd]?\b|trade (talk|market|deadline|target|rumou?r)|rumou?r|deadline|free agen|buyout|waive[sd]?|\bsign(s|ed|ing)\b|extension|two-way|10-day|in talks|interest in|sources?:|per sources|up for grabs/i
 
+// UFC: bookings, targets, callouts, pull-outs and contract news.
+const UFC_RUMOR = /in talks|targeted|targeting|verbal|agreement|expected to (face|fight|meet)|booked|set to (face|fight|meet)|rebook|sources?:|per sources|callout|calls out|next fight|contract|title shot|rematch|pulls? out|withdraw|replace|injur|released|signs/i
+
 export function Rumors({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
   const app = useApp()
   const stories = useFeed('rumor').sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
-  const posts = app.feed.posts.filter((p) => RUMOR.test(p.text)).slice(0, 15)
+  const re = app.brand === 'ufc' ? UFC_RUMOR : RUMOR
+  const posts = app.feed.posts.filter((p) => re.test(p.text)).slice(0, 15)
   return (
     <div className="screen">
       {posts.length > 0 && (
@@ -25,7 +29,7 @@ export function Rumors({ open, activeId }: { open: (s: Story) => void; activeId?
       )}
       <Section title="Reports and rumors">
         {stories.length === 0 ? (
-          <p className="empty">No trade or signing chatter in the feeds right now.</p>
+          <p className="empty">{app.brand === 'ufc' ? 'No booking chatter in the feeds right now.' : 'No trade or signing chatter in the feeds right now.'}</p>
         ) : (
           <div className="feed">
             {stories.map((s) => (
