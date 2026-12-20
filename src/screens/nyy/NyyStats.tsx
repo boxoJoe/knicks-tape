@@ -198,7 +198,7 @@ function LineTable({ title, line, cols }: { title: string; line?: Record<string,
       <table className="st-table">
         <thead>
           <tr>
-            <th className="l">{title}</th>
+            <th className="l" />
             {c.map((k) => (
               <th key={k}>{k}</th>
             ))}
@@ -206,7 +206,9 @@ function LineTable({ title, line, cols }: { title: string; line?: Record<string,
         </thead>
         <tbody>
           <tr>
-            <td className="l" />
+            <td className="l">
+              <b>{title}</b>
+            </td>
             {c.map((k) => (
               <td key={k}>{line[k]}</td>
             ))}

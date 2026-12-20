@@ -7,7 +7,7 @@
 // (restored between runs by actions/cache) and fetched only once.
 // Each section falls back to the last good copy, so one bad fetch never blanks the app.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { parseLockups, recentList, REPLAY_CHANNELS, REPLAY_LIST, replayVideo, scoreboardTv } from '../src/data/golf-watch.ts'
+import { FULL_CHANNELS, isFullEvent, isRecentEvent, parseChannelVideos, scoreboardTv } from '../src/data/golf-watch.ts'
 import {
   EMPTY_GOLF,
   STROKE_TOURS,
@@ -171,33 +171,32 @@ try {
   report.push(`FAIL women's rank ${(e as Error).message} (kept last copy; the app falls back to the LPGA points list)`)
 }
 
-// 6. Full rounds and matches: playlists from the tours' and creators' YouTube channels.
-let replays = prev.replays ?? []
-try {
+// 6. Recent full events: long uploads and past live streams from the tours' and creators' channels.
+let fullEvents = prev.fullEvents ?? []
+{
   const yt = (url: string) => fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0', Cookie: 'CONSENT=YES+1; SOCS=CAI', 'Accept-Language': 'en-US' }, signal: AbortSignal.timeout(20000) }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
-  const found: NonNullable<Golf['replays']> = []
-  await pool(REPLAY_CHANNELS, 4, async (c) => {
+  const found = new Map<string, NonNullable<Golf['fullEvents']>[number]>()
+  let pages = 0
+  await pool(FULL_CHANNELS.flatMap((c) => ['videos', 'streams'].map((tab) => ({ ...c, tab }))), 4, async (c) => {
     try {
-      const lists = parseLockups(await yt(`https://www.youtube.com/@${c.handle}/playlists`)).filter((l) => /^PL[\w-]{16,}$/.test(l.id) && REPLAY_LIST.test(l.title) && recentList(l.title, y))
-      for (const l of lists.slice(0, 4)) {
-        const videos = parseLockups(await yt(`https://www.youtube.com/playlist?list=${l.id}`)).filter((v) => /^[\w-]{11}$/.test(v.id) && replayVideo(v.title)).slice(0, 24)
-        if (videos.length) found.push({ list: l.id, title: l.title, sourceId: c.sourceId, videos })
-      }
+      const list = parseChannelVideos(await yt(`https://www.youtube.com/@${c.handle}/${c.tab}`), c.sourceId)
+      pages++
+      for (const v of list) if (isFullEvent(v.title, v.secs) && isRecentEvent(v.title, [...events.values()]) && !found.has(v.id)) found.set(v.id, v)
     } catch {
       /* keep going */
     }
   })
-  if (found.length >= 3) replays = REPLAY_CHANNELS.flatMap((c) => found.filter((r) => r.sourceId === c.sourceId))
-  report.push(`ok   replays      ${found.length} full-round playlists (${found.reduce((n, r) => n + r.videos.length, 0)} videos)`)
-} catch (e) {
-  report.push(`FAIL replays      ${(e as Error).message} (kept last copy)`)
+  const cutoff = new Date(Date.now() - 120 * 864e5).toISOString()
+  const fresh = [...found.values()].filter((v) => v.publishedAt >= cutoff).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+  if (pages >= FULL_CHANNELS.length / 2) fullEvents = fresh.slice(0, 60)
+  report.push(`${pages ? 'ok  ' : 'FAIL'} full events  ${fresh.length} from ${pages} channel pages${pages ? '' : ' (kept last copy)'}`)
 }
 
 for (const [k, e] of events) {
   const tv = tvById[e.id] || e.tv || prev.events.find((p) => p.id === e.id)?.tv
   if (tv) events.set(k, { ...e, tv })
 }
-const out: Golf = { updatedAt: new Date().toISOString(), events: [...events.values()].sort((a, b) => a.start.localeCompare(b.start)), boards, matches, season, seasonYear, owgr, owgrAt, wwgr, wwgrAt, replays }
+const out: Golf = { updatedAt: new Date().toISOString(), events: [...events.values()].sort((a, b) => a.start.localeCompare(b.start)), boards, matches, season, seasonYear, owgr, owgrAt, wwgr, wwgrAt, fullEvents }
 writeFileSync(OUT, JSON.stringify(out))
 mkdirSync(new URL('../.cache/', import.meta.url).pathname, { recursive: true })
 writeFileSync(CACHE, JSON.stringify(cache))

@@ -78,8 +78,21 @@ function baseballTags(text: string): StoryTag[] {
 }
 const GEAR_RE = /\b(driver|drivers|fairway woods?|hybrids?|irons|wedges?|putters?|golf balls?|shafts?|launch monitor|rangefinder|witb|what'?s in the bag|equipment|gear|club review|new clubs?|conforming list|prototype)\b/i
 
+// Football (Royal Blue): signings, cuts and trades are the "rumors"; the injury report is the "injuries".
+function nflTags(text: string): StoryTag[] {
+  const t: StoryTag[] = []
+  if (/\btrade[sd]?\b|rumou?r|free agen|\bsign(s|ed|ing)?\b|re-?sign|waive[sd]?|\bcut[s]?\b|releas(e|es|ed)|claim(s|ed)? off|practice squad|elevat|activat|extension|contract|interest(ed)? in|target|sources?:|per sources|in talks|hot seat|fired|hire[sd]?|interview(s|ed)? for|coordinator|draft pick|mock draft/i.test(text)) t.push('rumor')
+  if (/injur|questionable|doubtful|\bruled out\b|out (for|vs|against|sunday)|\bIR\b|injured reserve|concussion|hamstring|ankle|knee|acl|mcl|shoulder|groin|limited|did not practice|\bdnp\b|week-to-week|day-to-day|pup\b|return(s|ing)? from|carted/i.test(text)) t.push('injury')
+  if (/recap|takeaways|grades|observations|snap counts|\bbeat\b|beats|fall to|falls to|loss to|lose to|win over|wins?\b|victory|defeat|final score|game (thread|preview)|preview|prediction|keys to|what we learned|instant reaction|by the numbers/i.test(text)) t.push('game')
+  if (/film|breakdown|analysis|all-22|deep dive|numbers|stats|pff|grade|why |how |ranking|power rank|playoff (picture|odds|scenarios)|draft order|mock draft/i.test(text)) t.push('analysis')
+  if (/highlight|watch:|video|every (catch|sack|touchdown)|top plays|mic'?d up/i.test(text)) t.push('highlight')
+  if (/press conference|presser|said|says|media availability|locker room/i.test(text)) t.push('presser')
+  return t
+}
+
 function tagsFor(text: string, topic?: Source['topic'], gear?: boolean): StoryTag[] {
   if (topic === 'ufc') return ufcTags(text)
+  if (topic === 'giants') return nflTags(text)
   if (topic === 'golf') return golfTags(text, gear)
   if (topic === 'nyy') return baseballTags(text)
   const t: StoryTag[] = []
