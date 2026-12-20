@@ -147,9 +147,18 @@ like `web:knicks-tape:v0.1 (by /u/yourname)`.
 
 Set an Actions secret `READER_KEY` (a passphrase). The scheduled build then collects full article text as before but writes it only to `full.enc.json`, encrypted with that passphrase (AES-256-GCM, PBKDF2-SHA256, `src/data/vault.ts`). The public site serves ciphertext only. In the app, Sources → Private reader → enter the passphrase once per device; the reader then shows full text. Without the secret, nothing changes.
 
+## UFCTape (second app, same site)
+
+Tap the logo (top right when folded, top left in the side rail when open) for the bing bong and the app switcher. Pick **UFCTape** to turn the whole app into a UFC fan app; the choice is remembered on the device. A direct link also works: `…/knicks-tape/?app=ufc`.
+
+- **Tabs:** Today (MMA news, results, bookings, pull-outs), Fight Night (countdowns, full card, tale of the tape, picks; live results every 20 s), Events (every upcoming card and recent results), The beat (MMA writers on Bluesky), Watch (UFC, ESPN MMA, MMA Fighting, Helwani, Luke Thomas and more), Rankings (official ufc.com rankings with who each fighter faces next), Fighters (search, profiles, recent results), My picks (scored automatically), Rumors, Saved, Sources.
+- **Code:** `src/brand.ts` (the two apps), `src/data/ufc-sources.ts` (sources), `src/data/ufc.ts` (ESPN events/cards/fighters + ufc.com rankings parser), `src/data/ufc-state.ts` (live refresh), `src/screens/ufc/`, `scripts/snapshot-ufc.ts`. The theme switches with `<html data-brand="ufc">`.
+- **Data on the site:** the same 20-minute GitHub build writes `ufc-data.json` (news, videos, posts; excerpt only), `ufc.json` (events, results, fighter profiles, rankings) and, with `READER_KEY`, `ufc-full.enc.json`. Fight cards and live results also come straight from ESPN in the browser.
+- Each UFC step is soft: if a source fails, the build keeps the last good copy and the Knicks side still deploys.
+
 ## Runs on its own (no Claude needed)
 
-Nothing in the live app depends on Claude or on this project staying active.
+Nothing in the live app (Knicks Tape or UFCTape) depends on Claude or on this project staying active.
 
 - **Hosting and refresh:** GitHub Pages plus `.github/workflows/deploy.yml`, which rebuilds every 20 minutes on GitHub's servers. Scores and stats are read by the app straight from ESPN's public API.
 - **Staying switched on:** GitHub disables scheduled workflows after 60 days without repository activity. `.github/workflows/keepalive.yml` re-enables every workflow weekly, so the schedule keeps running untouched.

@@ -1,4 +1,5 @@
 import type { Account, Source } from './types'
+import { UFC_SOURCES } from './ufc-sources.ts'
 
 // The source registry. Adding a source = adding a row here. Rows with a `feed`
 // are fetched live by ./feeds.ts. `knicksOnly` filters a league-wide feed down
@@ -21,8 +22,8 @@ export const SOURCES: Source[] = [
   { id: 'si', name: 'Knicks On SI', short: 'SI', kind: 'news', access: 'free', url: 'https://www.si.com/nba/knicks', color: '#0a0a0a' },
   { id: 'espn', name: 'ESPN', short: 'E', kind: 'news', access: 'free', url: 'https://www.espn.com/nba/team/_/name/ny/new-york-knicks', feed: { type: 'rss', url: 'https://www.espn.com/espn/rss/nba/news', knicksOnly: true }, color: '#d00' },
   { id: 'cbs', name: 'CBS Sports', short: 'CBS', kind: 'news', access: 'free', url: 'https://www.cbssports.com/nba/teams/NY/new-york-knicks/', feed: { type: 'rss', url: 'https://www.cbssports.com/rss/headlines/nba/', knicksOnly: true }, color: '#0d3a7a' },
-  { id: 'bing', name: 'Bing News', short: 'B', kind: 'news', access: 'free', url: 'https://www.bing.com/news/search?q=New+York+Knicks', feed: { type: 'rss', url: 'https://www.bing.com/news/search?q=%22New+York+Knicks%22&qft=sortbydate%3d%221%22&format=rss', knicksOnly: true }, color: '#00809d' },
-  { id: 'gnews', name: 'Google News', short: 'G', kind: 'news', access: 'free', url: 'https://news.google.com', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=%22New+York+Knicks%22+when:2d&hl=en-US&gl=US&ceid=US:en' }, color: '#4285f4' },
+  { id: 'bing', name: 'Bing News', short: 'B', kind: 'news', access: 'free', agg: 'bing', url: 'https://www.bing.com/news/search?q=New+York+Knicks', feed: { type: 'rss', url: 'https://www.bing.com/news/search?q=%22New+York+Knicks%22&qft=sortbydate%3d%221%22&format=rss', knicksOnly: true }, color: '#00809d' },
+  { id: 'gnews', name: 'Google News', short: 'G', kind: 'news', access: 'free', agg: 'gnews', url: 'https://news.google.com', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=%22New+York+Knicks%22+when:2d&hl=en-US&gl=US&ceid=US:en' }, color: '#4285f4' },
 
   // News – paid / metered (headlines + link out)
   { id: 'athletic', name: 'The Athletic', short: 'TA', kind: 'news', access: 'paid', url: 'https://www.nytimes.com/athletic/nba/team/knicks/', color: '#1a1a1a' },
@@ -64,7 +65,7 @@ export const BLUESKY: Account[] = [
 ]
 
 
-export const sourceById = (id: string) => SOURCES.find((s) => s.id === id) ?? SOURCES[0]
+export const sourceById = (id: string) => SOURCES.find((s) => s.id === id) ?? UFC_SOURCES.find((s) => s.id === id) ?? SOURCES[0]
 
 export const KIND_LABEL: Record<Source['kind'], string> = {
   news: 'News',

@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Monogram, Section } from '../components/ui'
-import { getSources } from '../data/repository'
 import { KIND_LABEL } from '../data/sources'
 import type { Source } from '../data/types'
 import { useApp } from '../state'
@@ -16,7 +15,7 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: () => void; la
 export function Sources() {
   const app = useApp()
   const [draft, setDraft] = useState('')
-  const groups = getSources().reduce<Record<string, Source[]>>((acc, s) => {
+  const groups = app.sources.reduce<Record<string, Source[]>>((acc, s) => {
     ;(acc[s.kind] ??= []).push(s)
     return acc
   }, {})

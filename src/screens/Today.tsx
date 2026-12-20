@@ -9,14 +9,24 @@ import { sourceById } from '../data/sources'
 import type { Story } from '../data/types'
 import { gameDay, gameTime } from '../lib/time'
 import { useApp } from '../state'
+import { UfcHero } from './ufc/UfcHero'
 
-type Filter = 'all' | 'news' | 'blog' | 'rumor' | 'injury' | 'social'
+type Filter = 'all' | 'news' | 'blog' | 'rumor' | 'injury' | 'social' | 'result'
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'Top' },
   { id: 'news', label: 'News' },
   { id: 'blog', label: 'Blogs' },
   { id: 'rumor', label: 'Rumors' },
   { id: 'injury', label: 'Injuries' },
+  { id: 'social', label: 'Reddit' },
+]
+const UFC_FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'Top' },
+  { id: 'result', label: 'Results' },
+  { id: 'rumor', label: 'Bookings' },
+  { id: 'injury', label: 'Pull-outs' },
+  { id: 'news', label: 'News' },
+  { id: 'blog', label: 'Blogs' },
   { id: 'social', label: 'Reddit' },
 ]
 
@@ -35,6 +45,8 @@ export function useFeed(filter: Filter | 'watch' = 'all') {
         return list.filter((s) => s.tags.includes('rumor'))
       case 'injury':
         return list.filter((s) => s.tags.includes('injury'))
+      case 'result':
+        return list.filter((s) => s.tags.includes('game'))
       case 'social':
         return list.filter((s) => kind(s) === 'social')
       case 'watch':
@@ -46,6 +58,11 @@ export function useFeed(filter: Filter | 'watch' = 'all') {
 }
 
 function Hero() {
+  const app = useApp()
+  return app.brand === 'ufc' ? <UfcHero /> : <KnicksHero />
+}
+
+function KnicksHero() {
   const { sports } = useApp()
   const r = record(sports)
   const next = nextGame(sports)
@@ -123,7 +140,7 @@ export function Rail() {
       </section>
       <section className="module">
         <h2 className="h2">Watch</h2>
-        {app.feed.videos.length ? <div className="videos">{app.feed.videos.slice(0, 6).map((v) => <VideoRow key={v.id} v={v} compact />)}</div> : <p className="empty sm">Knicks videos load in the app.</p>}
+        {app.feed.videos.length ? <div className="videos">{app.feed.videos.slice(0, 6).map((v) => <VideoRow key={v.id} v={v} compact />)}</div> : <p className="empty sm">Videos load in the app.</p>}
       </section>
     </div>
   )
@@ -170,7 +187,7 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
       <Hero />
       <Ticker items={top.slice(0, 10)} />
       <div className="filters">
-        <Chips value={filter} options={FILTERS} onChange={(f) => { setFilter(f); setSrc('all') }} />
+        <Chips value={filter} options={app.brand === 'ufc' ? UFC_FILTERS : FILTERS} onChange={(f) => { setFilter(f); setSrc('all') }} />
         <SourceBar value={src} options={sourceOpts} total={byType.length} onChange={setSrc} />
       </div>
       <div className="feed">

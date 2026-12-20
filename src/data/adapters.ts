@@ -38,7 +38,23 @@ export const PLAYER_NAMES: Record<string, RegExp> = {
   mcbride: /mcbride|deuce/i, shamet: /shamet/i, kolek: /kolek/i, clarkson: /clarkson/i, alvarado: /alvarado/i, drummond: /drummond/i,
   wiseman: /wiseman/i, knecht: /knecht/i, dadiet: /dadiet/i, diawara: /diawara/i,
 }
-function tagsFor(text: string): StoryTag[] {
+/** Regex a league-wide feed is filtered by, if any. */
+export const relevance = (src: Source) => (src.feed?.match ? new RegExp(src.feed.match, 'i') : src.feed?.knicksOnly ? KNICKS : null)
+
+// UFC: bookings and fight talk are the "rumors"; pull-outs are the "injuries".
+function ufcTags(text: string): StoryTag[] {
+  const t: StoryTag[] = []
+  if (/in talks|targeted|targeting|verbal|agreement|expected to (face|fight|meet)|booked|set to (face|fight|meet)|re-?booked|sources?:|per sources|deal for|callout|calls out|wants (a |to )?fight|next fight|contract|re-?signs|signs with|released|title shot|rematch|free agen/i.test(text)) t.push('rumor')
+  if (/injur|withdraw|pulls? out|out of (ufc|the fight|his|her)|replace(s|d|ment)|medical suspension|surgery|torn|broken|scrapped|cancel+ed|off the card|miss(es|ed) weight|usada|drug test|suspend/i.test(text)) t.push('injury')
+  if (/results?|recap|def\.|defeats|beats|knocks? out|\bko\b|tko|submits|submission|scorecard|decision|wins|retains|stuns|upset|post-fight|bonuses/i.test(text)) t.push('game')
+  if (/breakdown|analysis|predictions?|picks|odds|betting|preview|film|technique|how |why |ranking|power rank/i.test(text)) t.push('analysis')
+  if (/highlight|watch:|video|full fight|face-?off|weigh-?in|media day|press conference/i.test(text)) t.push('highlight')
+  if (/press conference|media day|post-fight presser/i.test(text)) t.push('presser')
+  return t
+}
+
+function tagsFor(text: string, topic?: Source['topic']): StoryTag[] {
+  if (topic === 'ufc') return ufcTags(text)
   const t: StoryTag[] = []
   if (/trade|rumou?r|target|interest|deadline|free agen|sign(s|ed|ing)? |extension/i.test(text)) t.push('rumor')
   if (/injur|ankle|knee|hamstring|out for|questionable|day-to-day|sidelined|return(s)? from/i.test(text)) t.push('injury')
@@ -63,17 +79,17 @@ export function parseRss(src: Source, xml: string): Story[] {
     let link = tag(it, 'link') || attr(it, 'link', 'href') || src.url
     // Bing News wraps the publisher's address in a redirect: unwrap it.
     const wrapped = link.match(/[?&]url=([^&]+)/)
-    if (src.id === 'bing' && wrapped) link = decodeURIComponent(wrapped[1])
+    if (src.agg === 'bing' && wrapped) link = decodeURIComponent(wrapped[1])
     const date = tag(it, 'pubDate') || tag(it, 'published') || tag(it, 'updated') || tag(it, 'dc:date')
     const author = tag(it, 'dc:creator') || tag(tag(it, 'author') ? it : '', 'name') || tag(it, 'author').replace(/<[^>]+>/g, '')
     const full = tag(it, 'content:encoded') || tag(it, 'content')
     const desc = tag(it, 'description') || tag(it, 'summary')
     let outlet: string | undefined
-    if (src.id === 'gnews') {
+    if (src.agg === 'gnews') {
       outlet = tag(it, 'source')
       if (outlet && title.endsWith(` - ${outlet}`)) title = title.slice(0, -(outlet.length + 3))
     }
-    if (src.id === 'bing') {
+    if (src.agg === 'bing') {
       outlet = tag(it, 'News:Source') || undefined
       try {
         outlet ??= new URL(link).hostname.replace(/^www\./, '')
@@ -81,11 +97,12 @@ export function parseRss(src: Source, xml: string): Story[] {
         /* keep undefined */
       }
     }
-    const body = src.id === 'gnews' ? [] : paragraphs(full || desc)
-    const dek = src.id === 'gnews' ? undefined : (paragraphs(desc)[0] ?? body[0] ?? '').slice(0, 220) || undefined
+    const body = src.agg === 'gnews' ? [] : paragraphs(full || desc)
+    const dek = src.agg === 'gnews' ? undefined : (paragraphs(desc)[0] ?? body[0] ?? '').slice(0, 220) || undefined
     const text = `${title} ${dek ?? ''} ${body.slice(0, 4).join(' ')}`
     const cats = (it.match(/<category[^>]*>[\s\S]*?<\/category>/gi) ?? []).map((c) => decode(c.replace(/<[^>]+>/g, ''))).join(' ')
-    if (src.feed?.knicksOnly && !KNICKS.test(`${title} ${dek ?? ''} ${cats}`)) continue
+    const only = relevance(src)
+    if (only && !only.test(`${title} ${dek ?? ''} ${cats}`)) continue
     const words = body.join(' ').split(/\s+/).length
     const isFull = !!full && words > 120
     out.push({
@@ -96,13 +113,13 @@ export function parseRss(src: Source, xml: string): Story[] {
       author: author || undefined,
       url: link,
       publishedAt: new Date(date || Date.now()).toISOString(),
-      tags: tagsFor(text),
-      players: playersIn(text),
+      tags: tagsFor(text, src.topic),
+      players: src.topic ? [] : playersIn(text),
       minutes: isFull ? Math.max(1, Math.round(words / 230)) : undefined,
       body: body.length ? body : undefined,
       full: isFull,
       outlet,
-      hot: isFull ? 75 : src.id === 'gnews' ? 45 : src.id === 'bing' ? 48 : 58,
+      hot: isFull ? 75 : src.agg === 'gnews' ? 45 : src.agg === 'bing' ? 48 : 58,
     })
   }
   return out
@@ -123,8 +140,8 @@ export function parseReddit(src: Source, raw: string): Story[] {
       author: p.author ? `u/${p.author}` : undefined,
       url: `https://www.reddit.com${p.permalink}`,
       publishedAt: new Date(p.created_utc * 1000).toISOString(),
-      tags: tagsFor(p.title),
-      players: playersIn(p.title),
+      tags: tagsFor(p.title, src.topic),
+      players: src.topic ? [] : playersIn(p.title),
       body: p.selftext ? paragraphs(p.selftext.replace(/\n\n/g, '</p>')) : undefined,
       hot: Math.min(100, 30 + Math.round(Math.log10(p.score + 1) * 18)),
     }))

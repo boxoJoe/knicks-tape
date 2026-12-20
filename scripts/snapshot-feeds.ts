@@ -4,7 +4,8 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import { seal } from '../src/data/vault.ts'
 import { fetchSource } from '../src/data/adapters.ts'
-import { BLUESKY, SOURCES } from '../src/data/sources.ts'
+import { BLUESKY as KNICKS_BLUESKY, SOURCES as KNICKS_SOURCES } from '../src/data/sources.ts'
+import { UFC_BLUESKY, UFC_SOURCES } from '../src/data/ufc-sources.ts'
 import { fetchAuthorPosts, fetchVideos } from '../src/data/social.ts'
 import { canExtract, extractText } from '../src/data/extract.ts'
 import { parseHTML } from 'linkedom'
@@ -13,11 +14,15 @@ import { fetchRedditHot } from '../src/data/reddit.ts'
 // PUBLIC=1: build for the public website. Stories keep only a short excerpt and
 // a link; no full article text is stored or served.
 const PUBLIC = process.env.PUBLIC === '1'
+// BRAND=ufc: build UFCTape's feeds (ufc-snapshot.json / ufc-full.enc.json) instead of the Knicks'.
+const UFC = process.env.BRAND === 'ufc'
+const SOURCES = UFC ? UFC_SOURCES : KNICKS_SOURCES
+const BLUESKY = UFC ? UFC_BLUESKY : KNICKS_BLUESKY
 // READER_KEY: the owner's passphrase. With it, full text is still collected but
 // written only as an encrypted vault (full.enc.json) that the app unlocks on the device.
 const READER_KEY = (process.env.READER_KEY ?? '').trim()
-const VAULT_OUT = process.env.VAULT_OUT ?? new URL('../full.enc.json', import.meta.url).pathname
-const OUT = process.env.OUT ?? new URL('../src/data/snapshot.json', import.meta.url).pathname
+const VAULT_OUT = process.env.VAULT_OUT ?? new URL(UFC ? '../ufc-full.enc.json' : '../full.enc.json', import.meta.url).pathname
+const OUT = process.env.OUT ?? new URL(UFC ? '../src/data/ufc-snapshot.json' : '../src/data/snapshot.json', import.meta.url).pathname
 
 const UA = 'Mozilla/5.0 (compatible; KnicksTape/0.1; RSS reader)'
 const get = async (url: string) => {
@@ -32,11 +37,11 @@ for (const s of SOURCES.filter((x) => x.feed && x.feed.type !== 'youtube')) {
   try {
     if (s.feed!.type === 'reddit' && process.env.REDDIT_CLIENT_ID) {
       const r = await fetchRedditHot(s, { clientId: process.env.REDDIT_CLIENT_ID, clientSecret: process.env.REDDIT_CLIENT_SECRET ?? '', userAgent: process.env.REDDIT_USER_AGENT ?? 'web:knicks-tape:v0.1' })
-      report.push(`ok   reddit (API)  ${r.length} posts`)
+      report.push(`ok   ${s.id} (API)  ${r.length} posts`)
       all.push(...r.slice(0, 20))
       continue
     }
-    const stories = (await fetchSource(s, get)).slice(0, s.id === 'gnews' ? 25 : 15)
+    const stories = (await fetchSource(s, get)).slice(0, s.agg === 'gnews' ? 25 : 15)
     const full = stories.filter((x) => x.full).length
     report.push(`ok   ${s.id.padEnd(12)} ${String(stories.length).padStart(3)} stories, ${full} full text`)
     all.push(...stories)
