@@ -10,6 +10,7 @@ import type { Story, StoryTag } from '../../data/types'
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { Monogram } from '../../components/ui'
+import { searchFor } from '../Search'
 import { arrivedAt, Bars, DESK_COLOR, DESKS, fmtDate, fmtTime, hourly, MastArt, matcher, Mod, outletOf, pct, QuoteTile, Spark, StoryList, useRegisterPosts, useRegisterStories, type Desk } from './parts'
 import { REGISTER_REFRESH_MS } from '../../data/register-state'
 
@@ -308,7 +309,8 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
   const all = useRegisterStories()
   const [desk, setDesk] = useState<Desk>('all')
   const [src, setSrc] = useState('all')
-  const [q, setQ] = useState('')
+  // Search has its own tab now (Joe, 2026-12-20); a Following row opens it.
+  const q = ''
   const [onlyNew, setOnlyNew] = useState(false)
   const since = app.regSince
   const fresh = useMemo(() => (since ? all.filter((s) => arrivedAt(s) > since && sourceById(s.sourceId).kind !== 'gov') : []), [all, since])
@@ -343,26 +345,15 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
     </Mod>
   )
   const top = desk === 'all' && src === 'all' && query.length < 2 && !onlyNew
-  const followed = app.follows.some((f) => f.toLowerCase() === query.toLowerCase())
   return (
     <div className="screen today reg-front">
       <Masthead stories={all} />
       <Ticker items={latest} />
       <Breaking stories={all} open={open} />
       {since && query.length < 2 && fresh.length > 0 && <Away fresh={fresh} since={since} open={open} showing={onlyNew} onShow={() => setOnlyNew(!onlyNew)} onDone={() => { setOnlyNew(false); app.markSeen() }} />}
-      <Following stories={all} pick={setQ} active={query} />
+      <Following stories={all} pick={(f) => searchFor('register', f, app.setSearchQ)} active={query} />
       {top && <MostCovered stories={all} open={open} />}
       <div className="filters">
-        <div className="reg-search">
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search every story: a topic, a person, a bill" aria-label="Search stories" enterKeyHint="search" />
-          {query.length >= 2 && (
-            <>
-              <small>{byDesk.length} found</small>
-              <button className={followed ? 'on' : undefined} onClick={() => app.toggleFollow(query)}>{followed ? 'Following' : 'Follow'}</button>
-              <button onClick={() => setQ('')} aria-label="Clear search">Clear</button>
-            </>
-          )}
-        </div>
         {query.length < 2 && <Chips value={desk} options={[...DESKS, ...REGIONS.map((r) => ({ id: `region:${r.id}` as Desk, label: r.label }))]} onChange={(d) => { setDesk(d); setSrc('all'); setOnlyNew(false) }} />}
         <SourceBar value={src} options={sourceOpts} total={byDesk.length} onChange={setSrc} />
       </div>

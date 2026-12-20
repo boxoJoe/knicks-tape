@@ -22,6 +22,8 @@ function useAppState(brand: Brand) {
   // Sports apps: players, fighters, golfers or topics the reader follows, each with its own row on Today.
   // (The Register keeps its own list under register.follows.)
   const [teamFollows, setTeamFollows] = usePersistent<string[]>(`${k}followTopics`, [])
+  // The Search tab's query, kept while switching tabs (a Following row on the front page fills it in).
+  const [searchQ, setSearchQ] = useState('')
   const [potg, setPotg] = usePersistent<string | null>('potg.g6', null)
   // Only the app on screen talks to the network.
   const sportsState = useSportsState(brand === 'knicks')
@@ -51,6 +53,8 @@ function useAppState(brand: Brand) {
     setHidePaywalled,
     potg,
     setPotg,
+    searchQ,
+    setSearchQ,
     teamFollows,
     toggleTeamFollow: (q: string) => {
       const t = q.trim().replace(/\s+/g, ' ')

@@ -9,6 +9,7 @@ import { sourceById } from '../data/sources'
 import type { Story, StoryTag } from '../data/types'
 import { junk } from '../data/adapters'
 import { bursts, matcher, outletName, type Burst } from '../data/storytools'
+import { searchFor } from './Search'
 import { ago } from '../lib/time'
 import { gameDay, gameTime } from '../lib/time'
 import { useApp } from '../state'
@@ -210,7 +211,7 @@ function BreakingBar({ items, open }: { items: Burst[]; open: (s: Story) => void
 }
 
 /** Followed players, fighters, golfers or topics, each with its own row: stories in the last 24 hours and the newest headline. */
-function Following({ stories, pick, active }: { stories: Story[]; pick: (q: string) => void; active: string }) {
+function Following({ stories, pick }: { stories: Story[]; pick: (q: string) => void }) {
   const { teamFollows, toggleTeamFollow } = useApp()
   const rows = useMemo(
     () =>
@@ -226,8 +227,8 @@ function Following({ stories, pick, active }: { stories: Story[]; pick: (q: stri
       <h2 className="h2">Following</h2>
       <ul>
         {rows.map(({ f, n, top }) => (
-          <li key={f} className={active.toLowerCase() === f.toLowerCase() ? 'on' : undefined}>
-            <button className="follow-row" onClick={() => pick(active.toLowerCase() === f.toLowerCase() ? '' : f)}>
+          <li key={f}>
+            <button className="follow-row" onClick={() => pick(f)}>
               <span>
                 <strong>{f}</strong>
                 <b title="Stories in the last 24 hours">{n}</b>
@@ -242,14 +243,6 @@ function Following({ stories, pick, active }: { stories: Story[]; pick: (q: stri
       </ul>
     </section>
   )
-}
-
-const SEARCH_HINT: Record<string, string> = {
-  knicks: 'Search: a player, a trade, a rival',
-  ufc: 'Search: a fighter, a card, a division',
-  golf: 'Search: a golfer, an event, a club',
-  giants: 'Search: a player, a coach, a pick',
-  nyy: 'Search: a player, a free agent',
 }
 
 /** Right-hand column on the unfolded landscape layout, until a story is opened. */
@@ -284,16 +277,10 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
   const app = useApp()
   const [filter, setFilter] = useState<Filter>('all')
   const [src, setSrc] = useState('all')
-  const [q, setQ] = useState('')
-  const query = q.trim()
-  const searching = query.length >= 2
   const { list: everything, breaking } = useRanked()
-  const chipped = useFeed(filter)
-  // A search looks through every story on file (about two days), newest first, whatever chip is on.
-  const byType = useMemo(() => (searching ? everything.filter(matcher(query)).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)) : chipped), [searching, everything, query, chipped])
+  const byType = useFeed(filter)
   const feed = src === 'all' ? byType : byType.filter((s) => (s.outlet ? `g:${s.outlet}` : s.sourceId) === src)
-  const followed = app.teamFollows.some((f) => f.toLowerCase() === query.toLowerCase())
-  const plain = filter === 'all' && src === 'all' && !searching
+  const plain = filter === 'all' && src === 'all'
   const sourceOpts = useMemo(() => {
     const m = new Map<string, { id: string; label: string; count: number; sourceId: string }>()
     for (const s of byType) {
@@ -338,27 +325,13 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
     <div className="screen today">
       <Hero />
       <Ticker items={top.slice(0, 10)} />
-      {!searching && <BreakingBar items={breaking} open={open} />}
-      <Following stories={everything} pick={(f) => { setQ(f); setSrc('all') }} active={query} />
+      <BreakingBar items={breaking} open={open} />
+      <Following stories={everything} pick={(f) => searchFor(app.brand, f, app.setSearchQ)} />
       <div className="filters">
-        <div className="story-search">
-          <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setSrc('all') }} placeholder={SEARCH_HINT[app.brand] ?? 'Search every story'} aria-label="Search stories" enterKeyHint="search" />
-          {searching && (
-            <>
-              <small>{byType.length} found</small>
-              <button className={followed ? 'on' : undefined} onClick={() => app.toggleTeamFollow(query)} aria-pressed={followed}>
-                {followed ? 'Following' : 'Follow'}
-              </button>
-              <button onClick={() => setQ('')} aria-label="Clear search">
-                Clear
-              </button>
-            </>
-          )}
-        </div>
-        {!searching && <Chips value={filter} options={app.brand === 'ufc' ? UFC_FILTERS : app.brand === 'golf' ? GOLF_FILTERS : app.brand === 'nyy' ? NYY_FILTERS : FILTERS} onChange={(f) => { setFilter(f); setSrc('all') }} />}
-        {(searching || filter !== 'highlight') && <SourceBar value={src} options={sourceOpts} total={byType.length} onChange={setSrc} />}
+        <Chips value={filter} options={app.brand === 'ufc' ? UFC_FILTERS : app.brand === 'golf' ? GOLF_FILTERS : app.brand === 'nyy' ? NYY_FILTERS : FILTERS} onChange={(f) => { setFilter(f); setSrc('all') }} />
+        {filter !== 'highlight' && <SourceBar value={src} options={sourceOpts} total={byType.length} onChange={setSrc} />}
       </div>
-      {!searching && filter === 'highlight' && golf && (
+      {filter === 'highlight' && golf && (
         <>
           <section className="module">
             <h2 className="h2">Where to watch</h2>
@@ -368,10 +341,9 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
           <h2 className="h2">Highlights</h2>
         </>
       )}
-      {!searching && filter === 'highlight' && (highlights.length ? <div className="videos">{highlights.map((v) => <VideoRow key={v.id} v={v} />)}</div> : <Empty>No highlight videos right now.</Empty>)}
+      {filter === 'highlight' && (highlights.length ? <div className="videos">{highlights.map((v) => <VideoRow key={v.id} v={v} />)}</div> : <Empty>No highlight videos right now.</Empty>)}
       <div className="feed">
-          {searching && feed.length === 0 && <Empty>Nothing in the last two days mentions “{query}”. Follow it and its row fills in when a story does.</Empty>}
-          {!searching && filter !== 'highlight' && feed.length === 0 && <Empty>Nothing here yet. Turn on more sources in Sources.</Empty>}
+          {filter !== 'highlight' && feed.length === 0 && <Empty>Nothing here yet. Turn on more sources in Sources.</Empty>}
           {feed.map((s, i) => (
             <Fragment key={s.id}>
               {row(s, i)}

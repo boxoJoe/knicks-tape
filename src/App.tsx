@@ -18,6 +18,7 @@ import { Team } from './screens/Team'
 import { League } from './screens/League'
 import { Scores } from './screens/Scores'
 import { Rail, Today } from './screens/Today'
+import { Search } from './screens/Search'
 import { AppProvider, useApp } from './state'
 import { BRANDS, initialBrand, rememberBrand, type Brand } from './brand'
 import { OctagonMark } from './components/Octagon'
@@ -60,16 +61,18 @@ import { World } from './screens/register/World'
 import { Signals } from './screens/register/Signals'
 
 type Route =
+  | 'search' | 'ufc-search' | 'golf-search' | 'nyg-search' | 'nyy-search' | 'reg-search'
   | 'today' | 'scores' | 'watch' | 'beat' | 'schedule' | 'league' | 'game' | 'team' | 'rumors' | 'saved' | 'sources'
   | 'ufc' | 'ufc-fight' | 'ufc-events' | 'ufc-beat' | 'ufc-watch' | 'ufc-rankings' | 'ufc-fighters' | 'ufc-picks' | 'ufc-rumors' | 'ufc-saved' | 'ufc-sources'
   | 'golf' | 'golf-board' | 'golf-schedule' | 'golf-standings' | 'golf-tgl' | 'golf-gear' | 'golf-watch' | 'golf-beat' | 'golf-mine' | 'golf-saved' | 'golf-sources'
   | 'nyg' | 'nyg-game' | 'nyg-scores' | 'nyg-standings' | 'nyg-schedule' | 'nyg-watch' | 'nyg-roster' | 'nyg-stats' | 'nyg-office' | 'nyg-rumors' | 'nyg-saved' | 'nyg-sources'
   | 'reg' | 'reg-wire' | 'reg-congress' | 'reg-hearings' | 'reg-elections' | 'reg-world' | 'reg-signals' | 'reg-beat' | 'reg-saved' | 'reg-sources'
   | 'nyy' | 'nyy-game' | 'nyy-scores' | 'nyy-schedule' | 'nyy-standings' | 'nyy-stats' | 'nyy-stove' | 'nyy-beat' | 'nyy-watch' | 'nyy-saved' | 'nyy-sources'
-type NavItem = { id: Route; label: string; icon: string; title: string }
+type NavItem = { id: Route; label: string; icon: string; title: string; short?: string } // short: label in the phone tab bar
 
 const KNICKS_NAV: NavItem[] = [
   { id: 'today', label: 'Today', icon: 'today', title: 'Today' },
+  { id: 'search', label: 'Search', icon: 'search', title: 'Search' },
   { id: 'scores', label: 'Scores', icon: 'game', title: 'NBA scores' },
   { id: 'watch', label: 'Watch', icon: 'media', title: 'Watch' },
   { id: 'beat', label: 'The beat', icon: 'chat', title: 'The beat' },
@@ -83,7 +86,8 @@ const KNICKS_NAV: NavItem[] = [
 ]
 const UFC_NAV: NavItem[] = [
   { id: 'ufc', label: 'Today', icon: 'today', title: 'Today' },
-  { id: 'ufc-fight', label: 'Fight Night', icon: 'tv', title: 'Fight Night' },
+  { id: 'ufc-search', label: 'Search', icon: 'search', title: 'Search' },
+  { id: 'ufc-fight', label: 'Fight Night', short: 'Fight', icon: 'tv', title: 'Fight Night' },
   { id: 'ufc-events', label: 'Events', icon: 'schedule', title: 'Events & results' },
   { id: 'ufc-beat', label: 'The beat', icon: 'chat', title: 'The beat' },
   { id: 'ufc-watch', label: 'Watch', icon: 'media', title: 'Watch' },
@@ -96,7 +100,8 @@ const UFC_NAV: NavItem[] = [
 ]
 const GOLF_NAV: NavItem[] = [
   { id: 'golf', label: 'Today', icon: 'today', title: 'Today' },
-  { id: 'golf-board', label: 'Leaderboard', icon: 'flag', title: 'Leaderboard' },
+  { id: 'golf-search', label: 'Search', icon: 'search', title: 'Search' },
+  { id: 'golf-board', label: 'Leaderboard', short: 'Board', icon: 'flag', title: 'Leaderboard' },
   { id: 'golf-gear', label: 'Gear', icon: 'club', title: 'Equipment' },
   { id: 'golf-watch', label: 'Watch', icon: 'media', title: 'Watch' },
   { id: 'golf-schedule', label: 'Schedule', icon: 'schedule', title: 'Schedule & results' },
@@ -109,6 +114,7 @@ const GOLF_NAV: NavItem[] = [
 ]
 const GIANTS_NAV: NavItem[] = [
   { id: 'nyg', label: 'Today', icon: 'today', title: 'Today' },
+  { id: 'nyg-search', label: 'Search', icon: 'search', title: 'Search' },
   { id: 'nyg-game', label: 'Game Day', icon: 'football', title: 'Game Day' },
   { id: 'nyg-scores', label: 'Scores', icon: 'grid', title: 'NFL scores' },
   { id: 'nyg-standings', label: 'Standings', icon: 'trophy', title: 'Standings & playoff picture' },
@@ -123,6 +129,7 @@ const GIANTS_NAV: NavItem[] = [
 ]
 const NYY_NAV: NavItem[] = [
   { id: 'nyy', label: 'Today', icon: 'today', title: 'Today' },
+  { id: 'nyy-search', label: 'Search', icon: 'search', title: 'Search' },
   { id: 'nyy-game', label: 'Game Day', icon: 'tv', title: 'Game Day' },
   { id: 'nyy-schedule', label: 'Schedule', icon: 'schedule', title: 'Schedule & results' },
   { id: 'nyy-stats', label: 'Stats', icon: 'team', title: 'Yankees stats' },
@@ -137,7 +144,8 @@ const NYY_NAV: NavItem[] = [
 // The Register: news, politics and world affairs. Reading first, not video.
 const REGISTER_NAV: NavItem[] = [
   { id: 'reg', label: 'Briefing', icon: 'today', title: 'Briefing' },
-  { id: 'reg-wire', label: 'Live wire', icon: 'wire', title: 'Live wire' },
+  { id: 'reg-search', label: 'Search', icon: 'search', title: 'Search' },
+  { id: 'reg-wire', label: 'Live wire', short: 'Wire', icon: 'wire', title: 'Live wire' },
   { id: 'reg-congress', label: 'Congress', icon: 'capitol', title: 'Congress & White House' },
   { id: 'reg-world', label: 'World', icon: 'globe', title: 'World' },
   { id: 'reg-signals', label: 'Signals', icon: 'pulse', title: 'Signals' },
@@ -148,12 +156,12 @@ const REGISTER_NAV: NavItem[] = [
   { id: 'reg-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
 ]
 const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; home: Route }> = {
-  knicks: { nav: KNICKS_NAV, tabs: ['today', 'scores', 'beat', 'watch', 'league'], reader: ['today', 'beat', 'saved', 'rumors'], home: 'today' },
-  ufc: { nav: UFC_NAV, tabs: ['ufc', 'ufc-fight', 'ufc-events', 'ufc-beat', 'ufc-watch'], reader: ['ufc', 'ufc-beat', 'ufc-saved', 'ufc-rumors'], home: 'ufc' },
-  nyy: { nav: NYY_NAV, tabs: ['nyy', 'nyy-game', 'nyy-schedule', 'nyy-stats', 'nyy-stove'], reader: ['nyy', 'nyy-beat', 'nyy-saved', 'nyy-stove'], home: 'nyy' },
-  register: { nav: REGISTER_NAV, tabs: ['reg', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals'], reader: ['reg', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections', 'reg-beat', 'reg-saved'], home: 'reg' },
-  golf: { nav: GOLF_NAV, tabs: ['golf', 'golf-board', 'golf-gear', 'golf-watch', 'golf-standings'], reader: ['golf', 'golf-beat', 'golf-saved', 'golf-gear'], home: 'golf' },
-  giants: { nav: GIANTS_NAV, tabs: ['nyg', 'nyg-game', 'nyg-scores', 'nyg-standings', 'nyg-schedule'], reader: ['nyg', 'nyg-saved', 'nyg-rumors'], home: 'nyg' },
+  knicks: { nav: KNICKS_NAV, tabs: ['today', 'search', 'scores', 'beat', 'watch', 'league'], reader: ['today', 'search', 'beat', 'saved', 'rumors'], home: 'today' },
+  ufc: { nav: UFC_NAV, tabs: ['ufc', 'ufc-search', 'ufc-fight', 'ufc-events', 'ufc-beat', 'ufc-watch'], reader: ['ufc', 'ufc-search', 'ufc-beat', 'ufc-saved', 'ufc-rumors'], home: 'ufc' },
+  nyy: { nav: NYY_NAV, tabs: ['nyy', 'nyy-search', 'nyy-game', 'nyy-schedule', 'nyy-stats', 'nyy-stove'], reader: ['nyy', 'nyy-search', 'nyy-beat', 'nyy-saved', 'nyy-stove'], home: 'nyy' },
+  register: { nav: REGISTER_NAV, tabs: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals'], reader: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections', 'reg-beat', 'reg-saved'], home: 'reg' },
+  golf: { nav: GOLF_NAV, tabs: ['golf', 'golf-search', 'golf-board', 'golf-gear', 'golf-watch', 'golf-standings'], reader: ['golf', 'golf-search', 'golf-beat', 'golf-saved', 'golf-gear'], home: 'golf' },
+  giants: { nav: GIANTS_NAV, tabs: ['nyg', 'nyg-search', 'nyg-game', 'nyg-scores', 'nyg-standings', 'nyg-schedule'], reader: ['nyg', 'nyg-search', 'nyg-saved', 'nyg-rumors'], home: 'nyg' },
 }
 
 // Order of the apps in the logo switcher (Joe, 2026-12-20).
@@ -254,6 +262,13 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
 
   const screen = (() => {
     switch (route) {
+      case 'search':
+      case 'ufc-search':
+      case 'golf-search':
+      case 'nyg-search':
+      case 'nyy-search':
+      case 'reg-search':
+        return <Search open={open} activeId={story?.id} />
       case 'today':
         return <Today open={open} activeId={story?.id} wide={posture === 'wide'} />
       case 'watch':
@@ -434,7 +449,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
             return (
               <button key={id} className={route === id ? 'tab on' : 'tab'} aria-current={route === id ? 'page' : undefined} onClick={() => go(id)}>
                 <Icon name={n.icon} />
-                <span>{n.label}</span>
+                <span>{n.short ?? n.label}</span>
               </button>
             )
           })}
