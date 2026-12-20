@@ -7,6 +7,8 @@ import { fetchSource } from '../src/data/adapters.ts'
 import { BLUESKY as KNICKS_BLUESKY, SOURCES as KNICKS_SOURCES } from '../src/data/sources.ts'
 import { UFC_BLUESKY, UFC_SOURCES } from '../src/data/ufc-sources.ts'
 import { GOLF_BLUESKY, GOLF_SOURCES } from '../src/data/golf-sources.ts'
+import { GIANTS_BLUESKY, GIANTS_SOURCES } from '../src/data/giants-sources.ts'
+import { NYY_BLUESKY, NYY_SOURCES } from '../src/data/nyy-sources.ts'
 import { REGISTER_BLUESKY, REGISTER_SOURCES } from '../src/data/register-sources.ts'
 import { fetchAuthorPosts, fetchVideos } from '../src/data/social.ts'
 import { canExtract, extractText } from '../src/data/extract.ts'
@@ -18,10 +20,12 @@ import { fetchRedditHot } from '../src/data/reddit.ts'
 const PUBLIC = process.env.PUBLIC === '1'
 // BRAND=ufc: build UFCTape's feeds (ufc-snapshot.json / ufc-full.enc.json) instead of the Knicks'.
 // BRAND=golf: GolfGrip's (golf-snapshot.json / golf-full.enc.json).
+// BRAND=giants: Royal Blue's (giants-snapshot.json / giants-full.enc.json).
+// BRAND=nyy: The Pinstripe's (nyy-snapshot.json / nyy-full.enc.json).
 // BRAND=register: The Register's (register-snapshot.json / register-full.enc.json).
-const BRAND = process.env.BRAND === 'ufc' || process.env.BRAND === 'golf' || process.env.BRAND === 'register' ? process.env.BRAND : ''
-const SOURCES = BRAND === 'ufc' ? UFC_SOURCES : BRAND === 'golf' ? GOLF_SOURCES : BRAND === 'register' ? REGISTER_SOURCES : KNICKS_SOURCES
-const BLUESKY = BRAND === 'ufc' ? UFC_BLUESKY : BRAND === 'golf' ? GOLF_BLUESKY : BRAND === 'register' ? REGISTER_BLUESKY : KNICKS_BLUESKY
+const BRAND = ['ufc', 'golf', 'giants', 'nyy', 'register'].includes(process.env.BRAND ?? '') ? process.env.BRAND! : ''
+const SOURCES = BRAND === 'ufc' ? UFC_SOURCES : BRAND === 'golf' ? GOLF_SOURCES : BRAND === 'giants' ? GIANTS_SOURCES : BRAND === 'nyy' ? NYY_SOURCES : BRAND === 'register' ? REGISTER_SOURCES : KNICKS_SOURCES
+const BLUESKY = BRAND === 'ufc' ? UFC_BLUESKY : BRAND === 'golf' ? GOLF_BLUESKY : BRAND === 'giants' ? GIANTS_BLUESKY : BRAND === 'nyy' ? NYY_BLUESKY : BRAND === 'register' ? REGISTER_BLUESKY : KNICKS_BLUESKY
 const pre = BRAND ? `${BRAND}-` : ''
 // READER_KEY: the owner's passphrase. With it, full text is still collected but
 // written only as an encrypted vault (full.enc.json) that the app unlocks on the device.
@@ -49,7 +53,7 @@ const worker = async () => {
       all.push(...r.slice(0, 20))
       continue
     }
-    const stories = (await fetchSource(s, get)).slice(0, s.agg === 'gnews' ? 25 : BRAND === 'register' ? 25 : 15)
+    const stories = (await fetchSource(s, get)).slice(0, s.agg === 'gnews' || BRAND === 'register' ? 25 : 15)
     const full = stories.filter((x) => x.full).length
     report.push(`ok   ${s.id.padEnd(12)} ${String(stories.length).padStart(3)} stories, ${full} full text`)
     all.push(...stories)

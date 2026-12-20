@@ -15,7 +15,7 @@ export interface Source {
   /** knicksOnly: keep only Knicks items. match: keep only items matching this regex (case-insensitive). */
   feed?: { type: 'rss' | 'reddit' | 'youtube' | 'api' | 'espn'; url: string; knicksOnly?: boolean; match?: string; channelId?: string }
   /** Which app the source belongs to. Default: the Knicks. */
-  topic?: 'ufc' | 'golf' | 'register'
+  topic?: 'ufc' | 'golf' | 'nyy' | 'giants' | 'register'
   /** The Register: the desk a source always files under (world, courts, congress…). */
   desk?: StoryTag[]
   /** GolfGrip: equipment / gear outlet (feeds the Equipment tab). */

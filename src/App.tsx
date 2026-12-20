@@ -34,6 +34,21 @@ import { Tgl } from './screens/golf/Tgl'
 import { Equipment } from './screens/golf/Equipment'
 import { GolfWatch } from './screens/golf/GolfWatch'
 import { MyPlayers } from './screens/golf/MyPlayers'
+import { RoyalMark } from './components/RoyalBlue'
+import { GiantsGameDay } from './screens/giants/GiantsGameDay'
+import { GiantsSchedule } from './screens/giants/GiantsSchedule'
+import { GiantsStandings } from './screens/giants/GiantsStandings'
+import { GiantsScores } from './screens/giants/GiantsScores'
+import { GiantsRoster } from './screens/giants/GiantsRoster'
+import { GiantsStats } from './screens/giants/GiantsStats'
+import { PinstripeMark } from './components/Pinstripe'
+import { Ballpark } from './screens/nyy/Ballpark'
+import { NyySchedule } from './screens/nyy/NyySchedule'
+import { NyyStandings } from './screens/nyy/NyyStandings'
+import { NyyStats } from './screens/nyy/NyyStats'
+import { NyyMoves } from './screens/nyy/NyyMoves'
+import { NyyScores } from './screens/nyy/NyyScores'
+import './screens/nyy/nyy.css'
 import { RegisterMark } from './screens/register/parts'
 import { Briefing, RegisterRail } from './screens/register/Briefing'
 import { Wire } from './screens/register/Wire'
@@ -47,7 +62,9 @@ type Route =
   | 'today' | 'scores' | 'watch' | 'beat' | 'schedule' | 'league' | 'game' | 'team' | 'rumors' | 'saved' | 'sources'
   | 'ufc' | 'ufc-fight' | 'ufc-events' | 'ufc-beat' | 'ufc-watch' | 'ufc-rankings' | 'ufc-fighters' | 'ufc-picks' | 'ufc-rumors' | 'ufc-saved' | 'ufc-sources'
   | 'golf' | 'golf-board' | 'golf-schedule' | 'golf-standings' | 'golf-tgl' | 'golf-gear' | 'golf-watch' | 'golf-beat' | 'golf-mine' | 'golf-saved' | 'golf-sources'
+  | 'nyg' | 'nyg-game' | 'nyg-scores' | 'nyg-beat' | 'nyg-standings' | 'nyg-schedule' | 'nyg-watch' | 'nyg-roster' | 'nyg-stats' | 'nyg-rumors' | 'nyg-saved' | 'nyg-sources'
   | 'reg' | 'reg-wire' | 'reg-congress' | 'reg-hearings' | 'reg-elections' | 'reg-world' | 'reg-signals' | 'reg-beat' | 'reg-saved' | 'reg-sources'
+  | 'nyy' | 'nyy-game' | 'nyy-scores' | 'nyy-schedule' | 'nyy-standings' | 'nyy-stats' | 'nyy-stove' | 'nyy-beat' | 'nyy-watch' | 'nyy-saved' | 'nyy-sources'
 type NavItem = { id: Route; label: string; icon: string; title: string }
 
 const KNICKS_NAV: NavItem[] = [
@@ -89,6 +106,33 @@ const GOLF_NAV: NavItem[] = [
   { id: 'golf-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
   { id: 'golf-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
 ]
+const GIANTS_NAV: NavItem[] = [
+  { id: 'nyg', label: 'Today', icon: 'today', title: 'Today' },
+  { id: 'nyg-game', label: 'Game Day', icon: 'football', title: 'Game Day' },
+  { id: 'nyg-scores', label: 'Scores', icon: 'grid', title: 'NFL scores' },
+  { id: 'nyg-beat', label: 'The beat', icon: 'chat', title: 'The beat' },
+  { id: 'nyg-standings', label: 'Standings', icon: 'trophy', title: 'Standings & playoff picture' },
+  { id: 'nyg-schedule', label: 'Schedule', icon: 'schedule', title: 'Schedule' },
+  { id: 'nyg-watch', label: 'Watch', icon: 'media', title: 'Watch' },
+  { id: 'nyg-roster', label: 'Depth chart', icon: 'team', title: 'Depth chart & injuries' },
+  { id: 'nyg-stats', label: 'Stats', icon: 'spark', title: 'Giants stats' },
+  { id: 'nyg-rumors', label: 'Rumors', icon: 'rumor', title: 'Moves & rumors' },
+  { id: 'nyg-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
+  { id: 'nyg-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
+]
+const NYY_NAV: NavItem[] = [
+  { id: 'nyy', label: 'Today', icon: 'today', title: 'Today' },
+  { id: 'nyy-game', label: 'Game Day', icon: 'tv', title: 'Game Day' },
+  { id: 'nyy-schedule', label: 'Schedule', icon: 'schedule', title: 'Schedule & results' },
+  { id: 'nyy-stats', label: 'Stats', icon: 'team', title: 'Yankees stats' },
+  { id: 'nyy-stove', label: 'Hot stove', icon: 'rumor', title: 'Hot stove' },
+  { id: 'nyy-standings', label: 'Standings', icon: 'trophy', title: 'MLB standings' },
+  { id: 'nyy-scores', label: 'Scores', icon: 'grid', title: 'MLB scores' },
+  { id: 'nyy-beat', label: 'The beat', icon: 'chat', title: 'The beat' },
+  { id: 'nyy-watch', label: 'Watch', icon: 'media', title: 'Watch' },
+  { id: 'nyy-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
+  { id: 'nyy-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
+]
 // The Register: news, politics and world affairs. Reading first, not video.
 const REGISTER_NAV: NavItem[] = [
   { id: 'reg', label: 'Briefing', icon: 'today', title: 'Briefing' },
@@ -105,8 +149,10 @@ const REGISTER_NAV: NavItem[] = [
 const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; home: Route }> = {
   knicks: { nav: KNICKS_NAV, tabs: ['today', 'scores', 'beat', 'watch', 'league'], reader: ['today', 'beat', 'saved', 'rumors'], home: 'today' },
   ufc: { nav: UFC_NAV, tabs: ['ufc', 'ufc-fight', 'ufc-events', 'ufc-beat', 'ufc-watch'], reader: ['ufc', 'ufc-beat', 'ufc-saved', 'ufc-rumors'], home: 'ufc' },
-  golf: { nav: GOLF_NAV, tabs: ['golf', 'golf-board', 'golf-gear', 'golf-watch', 'golf-standings'], reader: ['golf', 'golf-beat', 'golf-saved', 'golf-gear'], home: 'golf' },
+  nyy: { nav: NYY_NAV, tabs: ['nyy', 'nyy-game', 'nyy-schedule', 'nyy-stats', 'nyy-stove'], reader: ['nyy', 'nyy-beat', 'nyy-saved', 'nyy-stove'], home: 'nyy' },
   register: { nav: REGISTER_NAV, tabs: ['reg', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals'], reader: ['reg', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections', 'reg-beat', 'reg-saved'], home: 'reg' },
+  golf: { nav: GOLF_NAV, tabs: ['golf', 'golf-board', 'golf-gear', 'golf-watch', 'golf-standings'], reader: ['golf', 'golf-beat', 'golf-saved', 'golf-gear'], home: 'golf' },
+  giants: { nav: GIANTS_NAV, tabs: ['nyg', 'nyg-game', 'nyg-scores', 'nyg-beat', 'nyg-standings'], reader: ['nyg', 'nyg-beat', 'nyg-saved', 'nyg-rumors'], home: 'nyg' },
 }
 
 const fromHash = (brand: Brand): Route => {
@@ -116,7 +162,7 @@ const fromHash = (brand: Brand): Route => {
 }
 
 function BrandMark({ brand, size }: { brand: Brand; size: number }) {
-  return brand === 'ufc' ? <OctagonMark size={size} /> : brand === 'golf' ? <GripMark size={size} /> : brand === 'register' ? <RegisterMark size={size} /> : <ParadeMark size={size} />
+  return brand === 'ufc' ? <OctagonMark size={size} /> : brand === 'golf' ? <GripMark size={size} /> : brand === 'giants' ? <RoyalMark size={size} /> : brand === 'nyy' ? <PinstripeMark size={size} /> : brand === 'register' ? <RegisterMark size={size} /> : <ParadeMark size={size} />
 }
 
 // "Bing bong" – two notes, high then low. Only ever runs from a tap.
@@ -157,7 +203,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   const { refresh, feed } = useApp()
   useBackToClose(story !== null, () => setStory(null))
   const contentEl = useCallback(() => document.querySelector<HTMLElement>('.content'), [])
-  const ptr = usePullToRefresh(contentEl, refresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'reg-saved', 'reg-sources'].includes(route), tap)
+  const ptr = usePullToRefresh(contentEl, refresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'nyy-saved', 'nyy-sources', 'nyg-saved', 'nyg-sources', 'reg-saved', 'reg-sources'].includes(route), tap)
   // The logo: bing bong, then the app switcher.
   const onLogo = () => {
     bingBong()
@@ -227,6 +273,8 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'sources':
       case 'ufc-sources':
       case 'golf-sources':
+      case 'nyg-sources':
+      case 'nyy-sources':
       case 'reg-sources':
         return <Sources />
       case 'reg':
@@ -247,6 +295,26 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         return <Beat open={open} activeId={story?.id} />
       case 'reg-saved':
         return <Saved open={open} activeId={story?.id} />
+      case 'nyy':
+        return <Today open={open} activeId={story?.id} wide={posture === 'wide'} />
+      case 'nyy-game':
+        return <Ballpark tabletop={tabletop} setTabletop={setTabletop} />
+      case 'nyy-schedule':
+        return <NyySchedule go={(r) => go(r as Route)} />
+      case 'nyy-stats':
+        return <NyyStats />
+      case 'nyy-stove':
+        return <NyyMoves open={open} activeId={story?.id} />
+      case 'nyy-standings':
+        return <NyyStandings />
+      case 'nyy-scores':
+        return <NyyScores />
+      case 'nyy-beat':
+        return <Beat open={open} activeId={story?.id} />
+      case 'nyy-watch':
+        return <Watch />
+      case 'nyy-saved':
+        return <Saved open={open} activeId={story?.id} />
       case 'golf':
         return <Today open={open} activeId={story?.id} wide={posture === 'wide'} />
       case 'golf-board':
@@ -266,6 +334,28 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'golf-mine':
         return <MyPlayers />
       case 'golf-saved':
+        return <Saved open={open} activeId={story?.id} />
+      case 'nyg':
+        return <Today open={open} activeId={story?.id} wide={posture === 'wide'} />
+      case 'nyg-game':
+        return <GiantsGameDay tabletop={tabletop} setTabletop={setTabletop} />
+      case 'nyg-scores':
+        return <GiantsScores />
+      case 'nyg-beat':
+        return <Beat open={open} activeId={story?.id} />
+      case 'nyg-standings':
+        return <GiantsStandings />
+      case 'nyg-schedule':
+        return <GiantsSchedule />
+      case 'nyg-watch':
+        return <Watch />
+      case 'nyg-roster':
+        return <GiantsRoster />
+      case 'nyg-stats':
+        return <GiantsStats />
+      case 'nyg-rumors':
+        return <Rumors open={open} activeId={story?.id} />
+      case 'nyg-saved':
         return <Saved open={open} activeId={story?.id} />
       case 'ufc':
         return <Today open={open} activeId={story?.id} wide={posture === 'wide'} />
@@ -291,7 +381,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   })()
 
   return (
-    <div className={`app ${brand} ${posture}${split ? ' split' : ''}${tabletop && (route === 'game' || route === 'ufc-fight') ? ' tt' : ''}`}>
+    <div className={`app ${brand} ${posture}${split ? ' split' : ''}${tabletop && (route === 'game' || route === 'ufc-fight' || route === 'nyy-game' || route === 'nyg-game') ? ' tt' : ''}`}>
       {posture !== 'folded' && (
         <nav className="side" aria-label="Sections">
           <button className="brand" onClick={onLogo} aria-label={`${BRANDS[brand].name}: bing bong, switch apps`} aria-haspopup="dialog">
@@ -386,7 +476,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
                 <BrandMark brand={b} size={44} />
                 <span>
                   <strong>{BRANDS[b].name}</strong>
-                  <small>{b === 'ufc' ? 'Fight cards, results, rankings, MMA news' : b === 'golf' ? 'Leaderboards, every tour, gear, full events' : b === 'register' ? 'News, politics, Congress, elections, world affairs' : 'Knicks news, scores, Game Day'}</small>
+                  <small>{b === 'ufc' ? 'Fight cards, results, rankings, MMA news' : b === 'golf' ? 'Leaderboards, every tour, gear, full events' : b === 'nyy' ? 'Yankees: Game Day pitch by pitch, stats, hot stove' : b === 'giants' ? 'Giants news, live drive tracker, playoff picture' : b === 'register' ? 'News, politics, Congress, elections, world affairs' : 'Knicks news, scores, Game Day'}</small>
                 </span>
                 {b === brand && <Icon name="check" size={20} />}
               </button>

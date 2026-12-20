@@ -65,7 +65,30 @@ function golfTags(text: string, gear?: boolean): StoryTag[] {
   if (/press conference|presser|interview|said|says/i.test(text)) t.push('presser')
   return t
 }
+// Baseball: hot stove moves are the "rumors"; the injured list is "injuries".
+function baseballTags(text: string): StoryTag[] {
+  const t: StoryTag[] = []
+  if (/trade|rumou?r|target|interest(ed)? in|in talks|free agen|sign(s|ed|ing)?\b|agree(s|d)? to|contract|extension|deal\b|offer|waive|claim(s|ed)?|dfa|designated for|non-?tender|arbitration|rule 5|lockout|cba|hot stove|winter meetings|deadline|pursu|mystery team|finalist|posting|posted/i.test(text)) t.push('rumor')
+  if (/injur|injured list|\bil\b|10-day|15-day|60-day|surgery|tommy john|ucl|oblique|hamstring|strain|sprain|fracture|torn|sidelined|rehab|setback|day-to-day|mri|scratched/i.test(text)) t.push('injury')
+  if (/recap|takeaways|walk-?off|beat(s|en)?\b|top(s|ped)?\b|blank|shut ?out|sweep|split|rally|homer(s|ed)?\b|grand slam|fall to|loss to|win over|\bvs\.?|game \d|observations|series (win|loss)|clinch/i.test(text)) t.push('game')
+  if (/film|breakdown|analysis|deep dive|numbers|stats|statcast|projection|why |how |prospect|ranking|grades?\b/i.test(text)) t.push('analysis')
+  if (/highlight|watch:|video/i.test(text)) t.push('highlight')
+  if (/press conference|presser|boone said|cashman said|media availability/i.test(text)) t.push('presser')
+  return t
+}
 const GEAR_RE = /\b(driver|drivers|fairway woods?|hybrids?|irons|wedges?|putters?|golf balls?|shafts?|launch monitor|rangefinder|witb|what'?s in the bag|equipment|gear|club review|new clubs?|conforming list|prototype)\b/i
+
+// Football (Royal Blue): signings, cuts and trades are the "rumors"; the injury report is the "injuries".
+function nflTags(text: string): StoryTag[] {
+  const t: StoryTag[] = []
+  if (/\btrade[sd]?\b|rumou?r|free agen|\bsign(s|ed|ing)?\b|re-?sign|waive[sd]?|\bcut[s]?\b|releas(e|es|ed)|claim(s|ed)? off|practice squad|elevat|activat|extension|contract|interest(ed)? in|target|sources?:|per sources|in talks|hot seat|fired|hire[sd]?|interview(s|ed)? for|coordinator|draft pick|mock draft/i.test(text)) t.push('rumor')
+  if (/injur|questionable|doubtful|\bruled out\b|out (for|vs|against|sunday)|\bIR\b|injured reserve|concussion|hamstring|ankle|knee|acl|mcl|shoulder|groin|limited|did not practice|\bdnp\b|week-to-week|day-to-day|pup\b|return(s|ing)? from|carted/i.test(text)) t.push('injury')
+  if (/recap|takeaways|grades|observations|snap counts|\bbeat\b|beats|fall to|falls to|loss to|lose to|win over|wins?\b|victory|defeat|final score|game (thread|preview)|preview|prediction|keys to|what we learned|instant reaction|by the numbers/i.test(text)) t.push('game')
+  if (/film|breakdown|analysis|all-22|deep dive|numbers|stats|pff|grade|why |how |ranking|power rank|playoff (picture|odds|scenarios)|draft order|mock draft/i.test(text)) t.push('analysis')
+  if (/highlight|watch:|video|every (catch|sack|touchdown)|top plays|mic'?d up/i.test(text)) t.push('highlight')
+  if (/press conference|presser|said|says|media availability|locker room/i.test(text)) t.push('presser')
+  return t
+}
 
 // The Register: which desks a news story belongs on. A source's own desk always applies.
 export const DESK_RE: Partial<Record<StoryTag, RegExp>> = {
@@ -93,7 +116,9 @@ function registerTags(text: string, desk?: StoryTag[]): StoryTag[] {
 function tagsFor(text: string, topic?: Source['topic'], gear?: boolean, desk?: StoryTag[]): StoryTag[] {
   if (topic === 'register') return registerTags(text, desk)
   if (topic === 'ufc') return ufcTags(text)
+  if (topic === 'giants') return nflTags(text)
   if (topic === 'golf') return golfTags(text, gear)
+  if (topic === 'nyy') return baseballTags(text)
   const t: StoryTag[] = []
   if (/trade|rumou?r|target|interest|deadline|free agen|sign(s|ed|ing)? |extension/i.test(text)) t.push('rumor')
   if (/injur|ankle|knee|hamstring|out for|questionable|day-to-day|sidelined|return(s)? from/i.test(text)) t.push('injury')

@@ -1,0 +1,123 @@
+/* ---------- Royal Blue (New York Giants) ----------
+   Knicks Tape's look, moved to the Meadowlands: royal blue for orange-on-blue,
+   Giants red for the second color. Switched on by <html data-brand="giants">. */
+:root[data-brand='giants'] {
+  --blue: #1d47b8;
+  --orange: #d4213d;
+  --bg: light-dark(#ffffff, #040a1c);
+  --surface: light-dark(#eef2fb, #0b1430);
+  --surface2: light-dark(#e1e8f7, #132048);
+  --ink: light-dark(#0a1330, #eef2ff);
+  --muted: light-dark(#4f5d7f, #97a6cc);
+  --line: light-dark(#d9e0f0, #1a2a5a);
+  --accent-ink: light-dark(#1d47b8, #8fb1ff);
+}
+:root[data-brand='giants'] .side { background: light-dark(#eef2fb, #020617); }
+:root[data-brand='giants'] .side-btn.on { background: #1d47b8; color: #fff; }
+:root[data-brand='giants'] .tab.on { color: light-dark(#1d47b8, #8fb1ff); }
+:root[data-brand='giants'] .primary { background: #1d47b8; color: #fff; }
+:root[data-brand='giants'] .chip.on { background: #1d47b8; color: #fff; }
+:root[data-brand='giants'] .hero, :root[data-brand='giants'] .strip { background: #030a1f; }
+:root[data-brand='giants'] .strip span { color: #ff5c73; }
+:root[data-brand='giants'] .bingbong span { color: #1d47b8; -webkit-text-stroke-color: #fff; }
+:root[data-brand='giants'] .bingbong span + span { color: #d4213d; -webkit-text-stroke-color: #fff; }
+:root[data-brand='giants'] .board { background: radial-gradient(120% 140% at 50% 0%, #2a5bd7 0%, #0b2265 55%, #030a1f 100%); box-shadow: 0 18px 40px rgb(11 34 101 / 0.4); }
+:root[data-brand='giants'] .app.tt .gd-top { background: #030a1f; }
+:root[data-brand='giants'] .crest.nyk { background: #1d47b8; color: #fff; box-shadow: inset 0 0 0 3px #d4213d; }
+:root[data-brand='giants'] .plays li.us { border-color: #2a5bd7; }
+:root[data-brand='giants'] tr.me td, :root[data-brand='giants'] tr.me th { background: color-mix(in srgb, #1d47b8 14%, transparent); }
+
+/* W / L / T pills */
+.wl.t { background: var(--muted); }
+
+/* Game Day */
+.nyg-gd .board .next-label { justify-self: center; color: #c9d6ff !important; }
+:root[data-brand='giants'] .tot .edge { color: light-dark(#1d47b8, #8fb1ff); }
+.nyg-gd .board-team .tname { display: inline-flex; align-items: center; gap: 6px; }
+.poss { display: inline-block; width: 10px; height: 7px; border-radius: 50%; background: #c46a2b; box-shadow: 0 0 0 1.5px #fff; }
+.tos { display: inline-flex; gap: 3px; margin-inline-start: 6px; vertical-align: middle; }
+.tos i { width: 10px; height: 3px; border-radius: 2px; background: rgb(255 255 255 / 0.25); }
+.tos i.on { background: #f2c230; }
+.dd { margin: 0; text-align: center; font: 800 20px/1.1 var(--display); letter-spacing: 0.02em; }
+.dd.rz { color: #ff8091; }
+.field { width: 100%; max-width: 620px; justify-self: center; height: auto; display: block; border-radius: 10px; }
+.field .ez { fill: #fff; font: 800 4.2px/1 var(--display); text-anchor: middle; dominant-baseline: middle; letter-spacing: 0.1em; }
+.field .yd { fill: #fff; fill-opacity: 0.55; font: 700 3px/1 var(--display); text-anchor: middle; }
+.lastplay { margin: 0; font-size: 14px; line-height: 1.4; color: #dfe6ff; text-align: center; }
+.odds b { color: #fff; }
+.nfl-watch { flex-wrap: wrap; }
+.nfl-watch .watch-btn { font-size: 13px; }
+
+.winchart { color: var(--ink); background: var(--surface); border-radius: 14px; padding: 10px 12px; display: grid; gap: 6px; }
+.winchart-head { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; color: var(--muted); }
+.winchart-head b { color: var(--ink); font: 800 18px/1 var(--display); }
+.winchart svg { width: 100%; height: 64px; display: block; }
+
+.drives { display: grid; gap: 8px; }
+.drive { border-radius: 12px; background: var(--surface); overflow: hidden; }
+.drive.sc { box-shadow: inset 3px 0 0 #d4213d; }
+.drive.us.sc { box-shadow: inset 3px 0 0 #2a5bd7; }
+.drive-head { width: 100%; display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; text-align: start; }
+.drive-head span { display: grid; gap: 2px; }
+.drive-head small { color: var(--muted); font-size: 12.5px; }
+.drive-plays { list-style: none; margin: 0; padding: 0 12px 10px; display: grid; gap: 8px; }
+.drive-plays li { display: grid; grid-template-columns: 92px 1fr; gap: 8px; font-size: 14px; line-height: 1.35; }
+.drive-plays li.sc { font-weight: 700; }
+.drive-plays .t { display: grid; font-weight: 700; font-size: 12.5px; }
+.drive-plays .t small { color: var(--muted); font-weight: 500; }
+.nfl-scoring { max-height: none; }
+.nfl-scoring li { grid-template-columns: 70px 1fr auto; }
+.sc-type { margin-inline-end: 4px; }
+.nfl-box { margin-top: 8px; }
+.nfl-ts td, .nfl-ts th { font-size: 14px; }
+.nfl-inj li { justify-content: space-between; flex-wrap: nowrap; }
+.nfl-inj li > span:first-child { display: grid; gap: 2px; color: var(--ink) !important; font-size: 15px; }
+.inj-note { color: var(--muted); font-size: 12.5px; }
+.status.doubtful { background: color-mix(in srgb, var(--loss) 12%, transparent); color: var(--loss); }
+.stand.mini td { padding: 6px 4px; font-size: 14px; }
+
+/* Schedule */
+.g-month.bye { color: var(--muted); font-style: italic; }
+
+/* Standings: playoff picture and draft order */
+.seeds { list-style: none; margin: 0; padding: 0; display: grid; }
+.seed-row { display: grid; grid-template-columns: 28px auto 1fr auto; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.seed-row.me { background: color-mix(in srgb, #1d47b8 14%, transparent); border-radius: 8px; }
+.seed-row.out { opacity: 0.55; }
+.seed { font: 800 20px/1 var(--display); text-align: center; color: var(--accent-ink); }
+.seed-team { display: grid; gap: 1px; }
+.seed-team small { color: var(--muted); font-size: 12.5px; }
+.seed-rec { font-variant-numeric: tabular-nums; font-weight: 700; }
+.seeds li:nth-child(7) { border-bottom: 2px solid var(--accent-ink); }
+.seeds.draft li:nth-child(7) { border-bottom: 1px solid var(--line); }
+sup.cl { font-size: 10px; margin-inline-start: 3px; color: var(--muted); }
+
+/* Scores */
+.nfl-cards { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.nfl-card { display: grid; gap: 6px; padding: 10px 12px; border-radius: 14px; background: var(--surface); color: var(--ink); text-decoration: none; }
+.nfl-card.mine { box-shadow: inset 0 0 0 2px #1d47b8; }
+.nfl-line { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; opacity: 0.85; }
+.nfl-line.win, .nfl-card.live .nfl-line { opacity: 1; }
+.nfl-line.win b { color: var(--accent-ink); }
+.nfl-line b { font: 800 24px/1 var(--display); font-variant-numeric: tabular-nums; }
+.nfl-team { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.nfl-team small { color: var(--muted); font-weight: 500; font-size: 12px; }
+.nfl-foot { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.nfl-foot .rz { color: var(--loss); }
+.nfl-last { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+
+/* Depth chart */
+.depth { list-style: none; margin: 0; padding: 0; display: grid; }
+.depth li { display: grid; grid-template-columns: 54px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+.depth-pos { font: 800 15px/1 var(--display); color: var(--accent-ink); letter-spacing: 0.03em; }
+.depth-names { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 14px; }
+.depth-names .dc-first { color: var(--ink); font-weight: 700; font-size: 15px; }
+.depth-names em, .inj-tag { font-style: normal; font-size: 10.5px; font-weight: 800; margin-inline-start: 4px; padding: 1px 4px; border-radius: 4px; background: color-mix(in srgb, var(--orange) 22%, transparent); color: var(--loss); }
+.depth-names em.q { background: color-mix(in srgb, #f2c230 25%, transparent); color: light-dark(#8a6400, #f2c230); }
+
+/* Stats */
+.rank-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rank-list li { position: relative; display: grid; grid-template-columns: 1fr auto 52px; gap: 10px; align-items: center; padding: 8px 6px; font-size: 14.5px; }
+.rank-list li b { font-variant-numeric: tabular-nums; }
+.rank-bar { position: absolute; inset: auto auto 0 0; height: 3px; border-radius: 2px; background: #1d47b8; opacity: 0.55; }
+.nfl-leaders .ll-line { display: block; color: var(--muted); font-size: 12px; }
