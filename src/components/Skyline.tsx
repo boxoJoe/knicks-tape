@@ -1,4 +1,4 @@
-// Black-on-blue Manhattan skyline with orange + white ticker tape falling.
+// Night skyline in black on deep blue with a light fall of parade confetti.
 // Pure SVG so it scales to every screen and costs no network.
 import { useMemo } from 'react'
 
@@ -13,39 +13,39 @@ function rand(seed: number) {
   return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
 }
 
-export function Skyline({ height = 150, tape = 70 }: { height?: number; tape?: number }) {
+export function Skyline({ height = 150, tape = 56 }: { height?: number; tape?: number }) {
   const pieces = useMemo(() => {
     const r = rand(42)
     return Array.from({ length: tape }, (_, i) => ({
       x: r() * 400,
       y: r() * 120 - 10,
-      w: 1.6 + r() * 2.4,
-      h: 4 + r() * 8,
+      w: 1.8 + r() * 1.6,
+      h: 1.8 + r() * 2.6,
       rot: r() * 180,
-      c: ['#F58426', '#ffffff', '#F58426', '#4aa3ff'][i % 4],
-      d: 5 + r() * 6,
-      delay: -r() * 10,
+      c: ['#F58426', '#e9eef5', '#f7a55c', '#5aa9e6'][i % 4],
+      d: 9 + r() * 8,
+      delay: -r() * 16,
     }))
   }, [tape])
   const windows = useMemo(() => {
     const r = rand(7)
     const out: { x: number; y: number }[] = []
     for (const [x, w, h] of TOWERS)
-      for (let yy = 150 - h + 10; yy < 146; yy += 7) for (let xx = x + 4; xx < x + w - 3; xx += 6) if (r() > 0.78) out.push({ x: xx, y: yy })
+      for (let yy = 150 - h + 10; yy < 146; yy += 7) for (let xx = x + 4; xx < x + w - 3; xx += 6) if (r() > 0.88) out.push({ x: xx, y: yy })
     return out
   }, [])
   return (
     <svg className="skyline" viewBox="0 0 400 150" preserveAspectRatio="xMidYMax slice" style={{ height }} aria-hidden="true">
       <defs>
         <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#00335f" />
-          <stop offset="0.7" stopColor="#006BB6" />
-          <stop offset="1" stopColor="#F58426" />
+          <stop offset="0" stopColor="#04101f" />
+          <stop offset="0.65" stopColor="#0a2c52" />
+          <stop offset="1" stopColor="#12508c" />
         </linearGradient>
       </defs>
       <rect width="400" height="150" fill="url(#sky)" />
       {pieces.slice(0, tape / 2).map((p, i) => (
-        <rect key={`b${i}`} className="tape" x={p.x} y={p.y} width={p.w} height={p.h} fill={p.c} opacity="0.55" transform={`rotate(${p.rot} ${p.x} ${p.y})`} style={{ animationDuration: `${p.d}s`, animationDelay: `${p.delay}s` }} />
+        <rect key={`b${i}`} className="cf" x={p.x} y={p.y} width={p.w} height={p.h} rx="0.4" fill={p.c} opacity="0.4" transform={`rotate(${p.rot} ${p.x} ${p.y})`} style={{ animationDuration: `${p.d}s`, animationDelay: `${p.delay}s` }} />
       ))}
       <g fill="#050505">
         {TOWERS.map(([x, w, h, top], i) => (
@@ -58,10 +58,10 @@ export function Skyline({ height = 150, tape = 70 }: { height?: number; tape?: n
         ))}
       </g>
       {windows.map((w, i) => (
-        <rect key={`w${i}`} x={w.x} y={w.y} width="2" height="2.5" fill="#F58426" opacity="0.8" />
+        <rect key={`w${i}`} x={w.x} y={w.y} width="2" height="2.5" fill="#f7b267" opacity="0.5" />
       ))}
       {pieces.slice(tape / 2).map((p, i) => (
-        <rect key={`f${i}`} className="tape" x={p.x} y={p.y} width={p.w} height={p.h} fill={p.c} transform={`rotate(${p.rot} ${p.x} ${p.y})`} style={{ animationDuration: `${p.d}s`, animationDelay: `${p.delay}s` }} />
+        <rect key={`f${i}`} className="cf" x={p.x} y={p.y} width={p.w} height={p.h} rx="0.4" fill={p.c} opacity="0.85" transform={`rotate(${p.rot} ${p.x} ${p.y})`} style={{ animationDuration: `${p.d}s`, animationDelay: `${p.delay}s` }} />
       ))}
     </svg>
   )
