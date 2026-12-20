@@ -149,3 +149,41 @@ sup.cl { font-size: 10px; margin-inline-start: 3px; color: var(--muted); }
 .nfl-inj li { align-items: flex-start; gap: 10px; }
 .nfl-inj li > span:first-child { min-width: 0; flex: 1; }
 .nfl-inj .status { flex: none; }
+
+/* Temporary fantasy matchup (remove with GiantsFantasy.tsx) */
+.fx-head { padding: 6px 0 10px; }
+.fx-kicker { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.fx-livedot { color: #fff; background: #d4213d; border-radius: 99px; padding: 1px 8px; margin-left: 6px; font-weight: 700; }
+.fx-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.fx-team { display: grid; gap: 2px; min-width: 0; }
+.fx-team.r { text-align: right; }
+.fx-team small { color: var(--muted); font-size: 12px; }
+.fx-team strong { font-size: 15px; }
+.fx-big { font-size: 38px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em; opacity: .75; }
+.fx-team.ahead .fx-big { opacity: 1; color: var(--accent, #6f95ff); }
+.fx-bar { height: 6px; border-radius: 99px; background: #d4213d; margin: 12px 0 6px; overflow: hidden; }
+.fx-bar i { display: block; height: 100%; background: #1d47b8; transition: width .6s; }
+.fx-margin { margin: 0; font-size: 13px; color: var(--muted); text-align: center; }
+.fx-rows { display: grid; margin-top: 8px; }
+.fx-row { display: grid; grid-template-columns: 1fr 40px 1fr; align-items: stretch; border-top: 1px solid var(--line, rgba(128,128,128,.22)); }
+.fx-slot { display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--muted); text-align: center; background: rgba(128,128,128,.08); }
+.fx-cell { display: flex; justify-content: space-between; gap: 6px; padding: 9px 8px; min-width: 0; }
+.fx-cell.r { flex-direction: row-reverse; text-align: right; }
+.fx-cell.live { background: rgba(29,71,184,.16); }
+.fx-who { display: grid; gap: 1px; min-width: 0; }
+.fx-who b { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx-who small { color: var(--muted); font-size: 11.5px; }
+.fx-who .fx-line { color: var(--ink); }
+.fx-pts { display: grid; align-content: center; text-align: right; flex: none; font-variant-numeric: tabular-nums; }
+.fx-cell.r .fx-pts { text-align: left; }
+.fx-pts b { font-size: 17px; }
+.fx-pts small { color: var(--muted); font-size: 11.5px; }
+.fx-cell.done .fx-pts small { text-decoration: line-through; }
+.fx-sum .fx-cell { font-size: 18px; font-variant-numeric: tabular-nums; }
+.fx-sum .fx-slot { font-size: 9.5px; }
+.fx-opts { display: flex; align-items: center; gap: 6px; margin: 14px 0 4px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.fx-opts button { border: 1px solid var(--line, rgba(128,128,128,.35)); background: transparent; color: var(--ink); border-radius: 99px; padding: 5px 12px; font-size: 13px; }
+.fx-opts button.on { background: #1d47b8; border-color: #1d47b8; color: #fff; }
+.fx-strip { display: flex; align-items: center; gap: 8px; margin: 10px 14px 0; padding: 8px 12px; border-radius: 12px; background: rgba(11,34,101,.72); color: #fff; text-decoration: none; font-variant-numeric: tabular-nums; position: relative; z-index: 2; }
+.fx-strip span { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; opacity: .75; }
+.fx-strip small { flex: 1; min-width: 0; text-align: center; font-size: 11.5px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

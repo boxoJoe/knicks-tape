@@ -43,6 +43,8 @@ import { GiantsScores } from './screens/giants/GiantsScores'
 import { GiantsRoster } from './screens/giants/GiantsRoster'
 import { GiantsStats } from './screens/giants/GiantsStats'
 import { GiantsOffice } from './screens/giants/GiantsOffice'
+import { GiantsFantasy } from './screens/giants/GiantsFantasy'
+import { fantasyOn } from './data/fantasy'
 import { PinstripeMark } from './components/Pinstripe'
 import { Ballpark } from './screens/nyy/Ballpark'
 import { NyySchedule } from './screens/nyy/NyySchedule'
@@ -67,7 +69,7 @@ type Route =
   | 'today' | 'scores' | 'watch' | 'beat' | 'schedule' | 'league' | 'game' | 'team' | 'rumors' | 'saved' | 'sources'
   | 'ufc' | 'ufc-fight' | 'ufc-events' | 'ufc-beat' | 'ufc-watch' | 'ufc-rankings' | 'ufc-fighters' | 'ufc-picks' | 'ufc-rumors' | 'ufc-saved' | 'ufc-sources'
   | 'golf' | 'golf-board' | 'golf-schedule' | 'golf-standings' | 'golf-tgl' | 'golf-gear' | 'golf-watch' | 'golf-beat' | 'golf-mine' | 'golf-saved' | 'golf-sources'
-  | 'nyg' | 'nyg-game' | 'nyg-scores' | 'nyg-standings' | 'nyg-schedule' | 'nyg-watch' | 'nyg-roster' | 'nyg-stats' | 'nyg-office' | 'nyg-rumors' | 'nyg-saved' | 'nyg-sources'
+  | 'nyg' | 'nyg-game' | 'nyg-scores' | 'nyg-standings' | 'nyg-schedule' | 'nyg-watch' | 'nyg-roster' | 'nyg-stats' | 'nyg-office' | 'nyg-fantasy' | 'nyg-rumors' | 'nyg-saved' | 'nyg-sources'
   | 'reg' | 'reg-wire' | 'reg-congress' | 'reg-hearings' | 'reg-elections' | 'reg-world' | 'reg-signals' | 'reg-beat' | 'reg-saved' | 'reg-sources'
   | 'strip' | 'strip-classics' | 'strip-all' | 'strip-news' | 'strip-beat' | 'strip-saved' | 'strip-sources'
   | 'nyy' | 'nyy-game' | 'nyy-scores' | 'nyy-schedule' | 'nyy-standings' | 'nyy-stats' | 'nyy-stove' | 'nyy-beat' | 'nyy-watch' | 'nyy-saved' | 'nyy-sources'
@@ -120,6 +122,8 @@ const GIANTS_NAV: NavItem[] = [
   { id: 'nyg-search', label: 'Search', icon: 'search', title: 'Search' },
   { id: 'nyg-game', label: 'Game Day', icon: 'football', title: 'Game Day' },
   { id: 'nyg-scores', label: 'Scores', icon: 'grid', title: 'NFL scores' },
+  // Temporary: the fantasy matchup drops out of the menu by itself (see data/fantasy.ts).
+  ...(fantasyOn() ? [{ id: 'nyg-fantasy', label: 'Fantasy', icon: 'spark', title: 'Fantasy matchup' } as NavItem] : []),
   { id: 'nyg-standings', label: 'Standings', icon: 'trophy', title: 'Standings & playoff picture' },
   { id: 'nyg-schedule', label: 'Schedule', icon: 'schedule', title: 'Schedule' },
   { id: 'nyg-watch', label: 'Watch', icon: 'media', title: 'Watch' },
@@ -399,6 +403,8 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         return <GiantsStats />
       case 'nyg-office':
         return <GiantsOffice />
+      case 'nyg-fantasy':
+        return <GiantsFantasy />
       case 'nyg-rumors':
         return <Rumors open={open} activeId={story?.id} />
       case 'nyg-saved':
