@@ -10,6 +10,7 @@ import { GOLF_BLUESKY, GOLF_SOURCES } from '../src/data/golf-sources.ts'
 import { GIANTS_BLUESKY, GIANTS_SOURCES } from '../src/data/giants-sources.ts'
 import { NYY_BLUESKY, NYY_SOURCES } from '../src/data/nyy-sources.ts'
 import { REGISTER_BLUESKY, REGISTER_SOURCES } from '../src/data/register-sources.ts'
+import { STRIP_BLUESKY, STRIP_SOURCES } from '../src/data/strip-sources.ts'
 import { fetchAuthorPosts, fetchVideos } from '../src/data/social.ts'
 import { canExtract, extractText } from '../src/data/extract.ts'
 import { parseHTML } from 'linkedom'
@@ -23,9 +24,10 @@ const PUBLIC = process.env.PUBLIC === '1'
 // BRAND=giants: Royal Blue's (giants-snapshot.json / giants-full.enc.json).
 // BRAND=nyy: The Pinstripe's (nyy-snapshot.json / nyy-full.enc.json).
 // BRAND=register: The Register's (register-snapshot.json / register-full.enc.json).
-const BRAND = ['ufc', 'golf', 'giants', 'nyy', 'register'].includes(process.env.BRAND ?? '') ? process.env.BRAND! : ''
-const SOURCES = BRAND === 'ufc' ? UFC_SOURCES : BRAND === 'golf' ? GOLF_SOURCES : BRAND === 'giants' ? GIANTS_SOURCES : BRAND === 'nyy' ? NYY_SOURCES : BRAND === 'register' ? REGISTER_SOURCES : KNICKS_SOURCES
-const BLUESKY = BRAND === 'ufc' ? UFC_BLUESKY : BRAND === 'golf' ? GOLF_BLUESKY : BRAND === 'giants' ? GIANTS_BLUESKY : BRAND === 'nyy' ? NYY_BLUESKY : BRAND === 'register' ? REGISTER_BLUESKY : KNICKS_BLUESKY
+// BRAND=strip: The Strip's comics news (strip-snapshot.json / strip-full.enc.json), once a day.
+const BRAND = ['ufc', 'golf', 'giants', 'nyy', 'register', 'strip'].includes(process.env.BRAND ?? '') ? process.env.BRAND! : ''
+const SOURCES = BRAND === 'ufc' ? UFC_SOURCES : BRAND === 'golf' ? GOLF_SOURCES : BRAND === 'giants' ? GIANTS_SOURCES : BRAND === 'nyy' ? NYY_SOURCES : BRAND === 'register' ? REGISTER_SOURCES : BRAND === 'strip' ? STRIP_SOURCES : KNICKS_SOURCES
+const BLUESKY = BRAND === 'ufc' ? UFC_BLUESKY : BRAND === 'golf' ? GOLF_BLUESKY : BRAND === 'giants' ? GIANTS_BLUESKY : BRAND === 'nyy' ? NYY_BLUESKY : BRAND === 'register' ? REGISTER_BLUESKY : BRAND === 'strip' ? STRIP_BLUESKY : KNICKS_BLUESKY
 const pre = BRAND ? `${BRAND}-` : ''
 // READER_KEY: the owner's passphrase. With it, full text is still collected but
 // written only as an encrypted vault (full.enc.json) that the app unlocks on the device.

@@ -10,6 +10,8 @@ import { useGolfState } from './data/golf-state'
 import { useGiantsState } from './data/giants-state'
 import { useNyyState } from './data/nyy-state'
 import { useRegisterState } from './data/register-state'
+import { useStripState } from './data/strip-state'
+import { stripDay } from './data/strip-catalog'
 
 function useAppState(brand: Brand) {
   const cfg = BRANDS[brand]
@@ -32,6 +34,7 @@ function useAppState(brand: Brand) {
   const giantsState = useGiantsState(brand === 'giants')
   const nyyState = useNyyState(brand === 'nyy')
   const registerState = useRegisterState(brand === 'register')
+  const stripState = useStripState(brand === 'strip')
   const feeds = useFeeds(enabled, cfg)
   const vault = useVault(feeds.feed.updatedAt, cfg)
 
@@ -68,10 +71,11 @@ function useAppState(brand: Brand) {
     ...giantsState,
     ...nyyState,
     ...registerState,
+    ...stripState,
     ...feeds,
     ...vault,
     refresh: async () => {
-      await Promise.all([feeds.refresh(), brand === 'ufc' ? ufcState.refreshUfc() : brand === 'golf' ? golfState.refreshGolf() : brand === 'giants' ? giantsState.refreshGiants() : brand === 'nyy' ? nyyState.refreshNyy() : brand === 'register' ? registerState.refreshRegister() : sportsState.refreshSports()])
+      await Promise.all([feeds.refresh(), brand === 'ufc' ? ufcState.refreshUfc() : brand === 'golf' ? golfState.refreshGolf() : brand === 'giants' ? giantsState.refreshGiants() : brand === 'nyy' ? nyyState.refreshNyy() : brand === 'register' ? registerState.refreshRegister() : brand === 'strip' ? stripState.refreshStrip() : sportsState.refreshSports()])
     },
   }
 }
@@ -106,9 +110,19 @@ function useFeeds(enabledIds: string[], cfg: BrandConfig) {
   }, [])
 
   useEffect(() => {
-    refresh()
-    const id = setInterval(refresh, REFRESH_MS)
-    const onVisible = () => document.visibilityState === 'visible' && refresh()
+    // Daily apps (The Strip): one refresh per New York day, checked locally every 15 minutes.
+    let day = ''
+    const tick = () => {
+      if (!cfg.daily) return refresh()
+      const d = stripDay()
+      if (d !== day) {
+        day = d
+        refresh()
+      }
+    }
+    tick()
+    const id = setInterval(tick, cfg.daily ? 15 * 60e3 : REFRESH_MS)
+    const onVisible = () => document.visibilityState === 'visible' && tick()
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       clearInterval(id)
