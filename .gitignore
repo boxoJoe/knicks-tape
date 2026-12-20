@@ -8,3 +8,8 @@ ufc-full.enc.json
 giants-full.enc.json
 register-full.enc.json
 src/data/register-more.json
+src/data/more.json
+src/data/ufc-more.json
+src/data/golf-more.json
+src/data/giants-more.json
+src/data/nyy-more.json

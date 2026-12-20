@@ -247,12 +247,44 @@ export async function fetchSource(src: Source, get: Fetcher): Promise<Story[]> {
   if (!src.feed || src.feed.type === 'youtube') return []
   const raw = await get(src.feed.url)
   const list = src.feed.type === 'espn' ? parseEspnNews(src, raw) : src.feed.type === 'reddit' ? parseReddit(src, raw) : parseRss(src, raw)
-  // Royal Blue: no sportsbook promos, betting guides, "watch for free" or shopping posts.
-  if (src.topic !== 'giants') return list
+  // The sports apps: no sportsbook promos, betting guides, "watch for free", shopping posts or index pages,
+  // and nothing from another sport that a league-wide feed mixes in.
+  if (src.topic === 'register') return list
   return list
-    .map((s) => ({ ...s, title: s.title.replace(/ - (The Athletic|The New York Times)$/, '') }))
-    .filter((s) => !PROMO.test(s.title) && !JUNK.test(s.title) && !/online store|fanatics|pro shop/i.test(s.outlet ?? ''))
+    .map((s) => (src.topic === 'giants' ? { ...s, title: s.title.replace(/ - (The Athletic|The New York Times)$/, '') } : s))
+    .filter((s) => !junk(s, src.topic))
 }
 // Index pages, player bio pages and store listings that Google News files as "articles".
-const JUNK = /Bio, News, Stats|\bArchives\b|^Audio\b|^New York Giants$|^Giants$|Game Discussion|Playoff Simulator/i
-const PROMO = /bonus (code|bets?)|promo(tion)? code|\bpromos?\b|bet365|draftkings|fanduel|betmgm|caesars|sportsbook|fanatics sportsbook|kalshi|underdog|prizepicks|\bodds\b|betting|bettors?|best bets|prop bets?|player props|parlay|\bats\b picks|against the spread|point spread|moneyline|over\/under|\bdfs\b|fantasy (football|tips|rankings|start|sit)|start 'em|sit 'em|where to watch|how to watch|live ?stream|watch .* (for )?free|free live|tv channel|what channel|tickets?\b|how to buy|buy now|\bshop\b|gift guide|on sale|\bdeals?\b/i
+const JUNK = /Bio, News, Stats|\bArchives\b|^Audio\b|^New York (Giants|Knicks|Yankees)$|^(Giants|Knicks|Yankees)$|Game Discussion|Playoff Simulator|^Stats, News|Player Profile\b|Schedule, Results|^Tickets\b/i
+// Sportsbook ads, betting guides, "how to watch for free" and shopping posts.
+const PROMO = /bonus (code|bets?)|promo(tion)? code|\bpromos?\b|bet365|draftkings|fanduel|betmgm|caesars sportsbook|sportsbook|kalshi|underdog fantasy|prizepicks|\bodds\b|betting|bettors?|best bets?|prop bets?|player props|parlay|\bats\b picks|against the spread|point spread|moneyline|over\/under|\bdfs\b|fantasy (football|baseball|basketball|golf|tips|rankings|start|sit|picks|lineup)|start 'em|sit 'em|live ?stream|watch .* (for )?free|free live|tickets? (on sale|prices?|deals?)|how to buy|buy now|\bshop\b|gift guide|on sale\b|(black friday|cyber monday|holiday|best|top|amazon) deals?|deals? (on|for) (tickets|gear|jerseys|apparel|merch)|\bmerch\b|jerseys? (on sale|deal)/i
+// "How to watch" guides: junk in most apps, but GolfGrip's tee-time and TV guides are worth keeping.
+const WATCH_GUIDE = /where to watch|how to watch|tv channel|what channel|tv schedule/i
+// Betting as news (a scandal, a suspension) is not a promo.
+const BET_NEWS = /scandal|investigat|banned|suspen|arrest|indict|charged|probe|lawsuit|legaliz/i
+// What each app is about, and the other sports a league-wide feed carries (CBS's MMA feed is half NFL).
+const OWN: Record<string, RegExp> = {
+  knicks: /knick|\bnba\b|basketball|brunson|towns\b|anunoby|bridges|josh hart|madison square garden|\bmsg\b/i,
+  ufc: /\bufc\b|\bmma\b|octagon|\bfight(s|er|ers|ing)?\b|\bbout\b|knock ?out|\bko\b|\btko\b|submission|weigh-?in|bellator|\bpfl\b|one championship|boxing|dana white|contender series/i,
+  golf: /golf|\bpga\b|\blpga\b|\bliv\b|dp world|korn ferry|\btgl\b|the masters|open championship|ryder cup|solheim|presidents cup|birdie|bogey|fairway|\bowgr\b|scottie scheffler|rory mcilroy/i,
+  giants: /new york giants|\bnyg\b|giants'? (qb|quarterback|defense|offense|coach|rookie|draft|roster|injur|sign|re-sign|waive|release|trade|cut|win|lose|loss|fall|beat|vs)|\bnfl\b|football|quarterback|touchdown|daboll|schoen|metlife|big blue|nfc east/i,
+  nyy: /yankee|\bmlb\b|baseball|pitcher|bronx|boone|cashman|judge\b|cole\b|hot stove|spring training|al east/i,
+}
+const OTHER = /\b(nfl|nba|mlb|nhl|wnba|ncaa|ufc|mma|pga tour|lpga|super bowl|touchdowns?|quarterback|world series|stanley cup|slam dunk|march madness|college football|premier league|champions league|formula (1|one)|grand prix|nascar|tennis|wimbledon|soccer|cricket|rugby|boxing|golf(er)?|basketball|baseball|hockey|football)\b|san francisco giants|sf giants|\bmets\b/i
+// For each app, the words from its own sport that should not count as "another sport".
+const SELF: Record<string, RegExp> = {
+  knicks: /\b(nba|wnba|basketball|slam dunk)\b/gi,
+  ufc: /\b(ufc|mma|boxing)\b/gi,
+  golf: /\b(pga tour|lpga|golf(er)?)\b/gi,
+  giants: /\b(nfl|super bowl|touchdowns?|quarterback|football)\b/gi,
+  nyy: /\b(mlb|world series|baseball)\b/gi,
+}
+/** A story a sports app should not show: a promo, an index page, or another sport's news. */
+export function junk(s: Pick<Story, 'title' | 'dek' | 'outlet'>, topic?: Source['topic']): boolean {
+  if (topic === 'register') return false
+  if ((PROMO.test(s.title) && !BET_NEWS.test(s.title)) || (WATCH_GUIDE.test(s.title) && topic !== 'golf') || JUNK.test(s.title) || /online store|fanatics|pro shop/i.test(s.outlet ?? '')) return true
+  const app = topic ?? 'knicks'
+  const text = `${s.title} ${s.dek ?? ''}`
+  if (app === 'giants' && /san francisco giants|sf giants|giants (ace|pitcher|outfielder|infielder|catcher)/i.test(text) && !/\bnfl\b|football/i.test(text)) return true
+  return OTHER.test(text.replace(SELF[app], ' ')) && !OWN[app].test(text)
+}

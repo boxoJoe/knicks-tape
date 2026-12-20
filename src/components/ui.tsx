@@ -61,6 +61,7 @@ export function StoryRow({ story, subscribed, saved, active, onOpen, onSave, big
   noDek?: boolean // headline only
 }) {
   const s = sourceById(story.sourceId)
+  const brand = typeof document === 'undefined' ? '' : document.documentElement.dataset.brand
   return (
     <article className={`story${big ? ' big' : ''}${active ? ' active' : ''}`}>
       <button className="story-main" onClick={onOpen}>
@@ -83,6 +84,7 @@ export function StoryRow({ story, subscribed, saved, active, onOpen, onSave, big
         <div className="story-tags">
           <AccessBadge story={story} subscribed={subscribed} />
           {story.full && <span className="badge full">Read in app</span>}
+          {story.tags.includes('breaking') && brand !== 'register' && <span className="badge breaking">Breaking</span>}
           {story.tags.includes('rumor') && <span className="badge rumor-tag">Rumor</span>}
           {story.tags.includes('injury') && <span className="badge injury">Injury</span>}
         </div>

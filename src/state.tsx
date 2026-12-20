@@ -19,6 +19,9 @@ function useAppState(brand: Brand) {
   const [subscribed, setSubscribed] = usePersistent<string[]>(`${k}subscribed`, [])
   const [saved, setSaved] = usePersistent<string[]>(`${k}saved`, [])
   const [hidePaywalled, setHidePaywalled] = usePersistent(`${k}hidePaywalled`, false)
+  // Sports apps: players, fighters, golfers or topics the reader follows, each with its own row on Today.
+  // (The Register keeps its own list under register.follows.)
+  const [teamFollows, setTeamFollows] = usePersistent<string[]>(`${k}followTopics`, [])
   const [potg, setPotg] = usePersistent<string | null>('potg.g6', null)
   // Only the app on screen talks to the network.
   const sportsState = useSportsState(brand === 'knicks')
@@ -48,6 +51,13 @@ function useAppState(brand: Brand) {
     setHidePaywalled,
     potg,
     setPotg,
+    teamFollows,
+    toggleTeamFollow: (q: string) => {
+      const t = q.trim().replace(/\s+/g, ' ')
+      if (!t) return
+      const has = teamFollows.some((f) => f.toLowerCase() === t.toLowerCase())
+      setTeamFollows(has ? teamFollows.filter((f) => f.toLowerCase() !== t.toLowerCase()) : [...teamFollows, t].slice(-12))
+    },
     ...sportsState,
     ...ufcState,
     ...golfState,
