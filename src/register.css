@@ -24,19 +24,17 @@
 :root[data-brand='register'] .bingbong span + span { color: #c8102e; -webkit-text-stroke-color: #efe6d2; }
 
 /* masthead */
-:root[data-brand='register'] .hero.reg-hero { background: light-dark(#efe6d2, #0d1626); color: light-dark(#0f1d33, #efe6d2); min-height: 200px; display: grid; align-content: end; }
+:root[data-brand='register'] .hero.reg-hero { background: light-dark(#efe6d2, #0d1626); color: light-dark(#0f1d33, #efe6d2); min-height: 0; display: grid; align-content: end; }
 :root[data-brand='register'] .reg-hero .mast-art { position: absolute; inset: 0; width: 100%; height: 100%; color: light-dark(#0f1d33, #efe6d2); opacity: 0.13; }
-.reg-mast { position: relative; padding: calc(var(--safe-t) + 20px) 16px 12px; text-align: center; border-bottom: 3px double currentColor; margin-inline: 12px; }
-:root[data-brand='register'] .reg-hero .reg-mast h1 { font: 700 clamp(40px, 10vw, 64px)/0.95 var(--serif); letter-spacing: -0.02em; text-shadow: none; }
+.reg-mast { position: relative; padding: calc(var(--safe-t) + 12px) 16px 8px; text-align: center; border-bottom: 3px double currentColor; margin-inline: 12px; }
+:root[data-brand='register'] .reg-hero .reg-mast h1 { font: 700 clamp(36px, 9vw, 58px)/0.95 var(--serif); letter-spacing: -0.02em; text-shadow: none; }
 .reg-dateline, .reg-edition { margin: 0; font: 600 12px/1.4 var(--text); letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.8; }
-.reg-dateline { border-bottom: 1px solid currentColor; padding-bottom: 6px; margin-bottom: 8px; display: inline-block; }
-.reg-edition { margin-top: 6px; }
+.reg-dateline { border-bottom: 1px solid currentColor; padding-bottom: 4px; margin-bottom: 6px; display: inline-block; }
+.reg-edition { margin-top: 4px; }
 .reg-edition span { color: #c8102e; }
 .reg-strip { position: relative; background: #0f1d33 !important; color: #efe6d2; }
 .reg-strip span { color: #ff8a9b !important; letter-spacing: 0.06em; text-transform: uppercase; }
 .reg-strip b { font-family: var(--serif); }
-:root[data-brand='register'] .ticker.reg-ticker { background: #0f1d33; color: #efe6d2; }
-.reg-ticker b { color: #ff8a9b; }
 
 .reg-breaking { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; background: #c8102e; color: #fff; border-radius: 12px; padding: 10px 12px; }
 .reg-breaking > b { font: 900 12px/1 var(--text); letter-spacing: 0.1em; text-transform: uppercase; background: #fff; color: #c8102e; padding: 5px 7px; border-radius: 4px; animation: reg-blink 1.6s ease-in-out infinite; }

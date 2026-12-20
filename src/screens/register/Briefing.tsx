@@ -11,7 +11,7 @@ import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { Monogram } from '../../components/ui'
 import { searchFor } from '../Search'
-import { arrivedAt, Bars, DESK_COLOR, DESKS, fmtDate, fmtTime, hourly, MastArt, matcher, Mod, outletOf, pct, QuoteTile, Spark, notCongressGov, StoryList, useRegisterPosts, useRegisterStories, type Desk } from './parts'
+import { arrivedAt, Bars, DESK_COLOR, DESKS, fmtDate, fmtTime, hourly, MastArt, matcher, Mod, outletOf, pct, QuoteTile, Spark, StoryList, useRegisterPosts, useRegisterStories, type Desk } from './parts'
 import { useWire, WireList } from './Wire'
 import { REGISTER_REFRESH_MS } from '../../data/register-state'
 
@@ -76,23 +76,6 @@ function Breaking({ stories, open }: { stories: Story[]; open: (s: Story) => voi
             {s.title} <small>{outletOf(s)} · {ago(s.publishedAt)}</small>
           </button>
         ))}
-      </div>
-    </div>
-  )
-}
-
-function Ticker({ items }: { items: Story[] }) {
-  if (!items.length) return null
-  const line = items.map((s) => (
-    <span key={s.id}>
-      <b>{outletOf(s).toUpperCase()}</b> {s.title}
-    </span>
-  ))
-  return (
-    <div className="ticker reg-ticker" aria-label="Latest headlines">
-      <div className="ticker-run">
-        {line}
-        {line}
       </div>
     </div>
   )
@@ -338,7 +321,6 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
     }
     return [...m.values()]
   }, [byDesk])
-  const latest = useMemo(() => all.filter(notCongressGov).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 12), [all])
   const posts = useRegisterPosts().slice(0, 6)
   const beat = posts.length > 0 && (
     <Mod title="On the wire" note="Newsrooms and reporters on Bluesky" action={<button className="reg-more" onClick={() => go('reg-beat')}>The beat</button>}>
@@ -349,7 +331,6 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
   return (
     <div className="screen today reg-front">
       <Masthead stories={all} />
-      <Ticker items={latest} />
       <Breaking stories={all} open={open} />
       {since && query.length < 2 && fresh.length > 0 && <Away fresh={fresh} since={since} open={open} showing={onlyNew} onShow={() => setOnlyNew(!onlyNew)} onDone={() => { setOnlyNew(false); app.markSeen() }} />}
       <Following stories={all} pick={(f) => searchFor('register', f, app.setSearchQ)} active={query} />
