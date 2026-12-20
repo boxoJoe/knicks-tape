@@ -11,6 +11,7 @@ import { gameDay, gameTime } from '../lib/time'
 import { useApp } from '../state'
 import { UfcHero } from './ufc/UfcHero'
 import { GolfHero } from './golf/GolfHero'
+import { GiantsHero } from './giants/GiantsHero'
 import { FullRounds, WatchGuide } from './golf/WatchNow'
 
 type Filter = 'all' | 'news' | 'blog' | 'rumor' | 'injury' | 'highlight' | 'result' | 'gear'
@@ -75,7 +76,7 @@ export function useFeed(filter: Filter | 'watch' = 'all') {
 }
 
 // Highlight reels from the video channels: game highlights, top plays, finishes.
-const HIGHLIGHT = /highlight|recap|top \d+|top plays|best (plays|of)|play of|dunk|buzzer|game[- ]winner|clutch|career[- ]high|\d+ (pts|points)|drops \d+|goes off|full game|knockout|\bkos?\b|finish(es)?\b|submission|free fight|full fight|hole[- ]in[- ]one|eagle|ace\b|shot of|every shot|best shots|final round|round [1-4]\b|condensed|extended/i
+const HIGHLIGHT = /highlight|recap|top \d+|top plays|best (plays|of)|play of|dunk|buzzer|game[- ]winner|clutch|career[- ]high|\d+ (pts|points)|drops \d+|goes off|full game|knockout|\bkos?\b|finish(es)?\b|submission|free fight|full fight|hole[- ]in[- ]one|eagle|ace\b|shot of|every shot|best shots|final round|round [1-4]\b|condensed|extended|touchdown|\btds?\b|sacks?\b|interception|pick-six|one-handed|catch of|every (catch|sack|touchdown)|game recap/i
 export function useHighlights() {
   const { feed } = useApp()
   return useMemo(() => {
@@ -87,7 +88,7 @@ export function useHighlights() {
 
 function Hero() {
   const app = useApp()
-  return app.brand === 'ufc' ? <UfcHero /> : app.brand === 'golf' ? <GolfHero /> : <KnicksHero />
+  return app.brand === 'ufc' ? <UfcHero /> : app.brand === 'golf' ? <GolfHero /> : app.brand === 'giants' ? <GiantsHero /> : <KnicksHero />
 }
 
 function KnicksHero() {
