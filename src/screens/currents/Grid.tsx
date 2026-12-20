@@ -9,7 +9,7 @@ import { ISOS, isoById, trackPoints, type IsoId, type IsoSnapshot } from '../../
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { ExtLink, Mod } from '../register/parts'
-import { capacityMargin, priceColor, sharedBy } from '../../data/currents-grid'
+import { capacityMargin, leadReservePrice, priceColor, sharedBy } from '../../data/currents-grid'
 import { DriverList, MixArea, MixBars, PriceLadder, RenewablesChart, ReserveGauge, StressBadge, useDiagnosis } from './Diagnosis'
 import { fmtClock, fmtDay, fmtGW, fmtMW, fmtPrice, fmtShadow, IsoChips, KeyNote, nowValue, StatusPill, TimeChart, valueAt, type ChartSeries } from './parts'
 
@@ -25,8 +25,10 @@ function Compare() {
     const fc = t ? valueAt(s?.load?.dayAhead?.length ? s.load.dayAhead : s?.load?.latest, t) : undefined
     const peak = Math.max(0, ...(s?.load?.latest ?? []).filter((p) => p.t.slice(0, 10) === new Date().toISOString().slice(0, 10)).map((p) => p.v))
     const res = s ? (s.reserves ?? capacityMargin(s)) : undefined
-    return { i, s, load, res, miss: load && fc ? ((load - fc) / fc) * 100 : undefined, peak: peak || undefined, rt: s?.prices[0]?.rt, da: s?.prices[0]?.da }
+    const rp = leadReservePrice(s)
+    return { i, s, load, res, rp, miss: load && fc ? ((load - fc) / fc) * 100 : undefined, peak: peak || undefined, rt: s?.prices[0]?.rt, da: s?.prices[0]?.da }
   })
+  const rpShared = sharedBy(cur, (x) => !!x.reservePrices?.rows.length)
   return (
     <div className="cur-table-wrap">
       <table className="cur-table">
@@ -38,12 +40,13 @@ function Compare() {
             <th className="n">vs forecast</th>
             <th className="n">Peak forecast</th>
             <th className="n">Reserves</th>
+            {rpShared && <th className="n">Reserve price</th>}
             <th className="n">RT price</th>
             <th className="n">DA price</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ i, s, load, res, miss, peak, rt, da }) => (
+          {rows.map(({ i, s, load, res, rp, miss, peak, rt, da }) => (
             <tr key={i.id}>
               <td>
                 <i className="dot" style={{ background: i.color }} /> {i.short}
@@ -58,6 +61,11 @@ function Compare() {
                 {res && Number.isFinite(res.mw) ? fmtMW(res.mw) : '—'}
                 {res && load ? <small> {((res.mw / load) * 100).toFixed(0)}%</small> : null}
               </td>
+              {rpShared && (
+                <td className={`n ${rp && rp.price >= 100 ? 'warn' : ''}`} title={rp ? `${rp.product}${rp.zone ? `, ${rp.zone}` : ''}` : undefined}>
+                  {rp ? fmtPrice(rp.price) : '—'}
+                </td>
+              )}
               <td className="n" style={{ color: rt !== undefined && rt > 100 ? '#f97316' : undefined }}>{fmtPrice(rt)}</td>
               <td className="n">{fmtPrice(da)}</td>
             </tr>
@@ -72,8 +80,70 @@ function LoadPanel({ s }: { s: IsoSnapshot }) {
   const { cur } = useApp()
   const capShared = sharedBy(cur, (x) => !!x.load?.capacity?.length)
   const clearedShared = sharedBy(cur, (x) => !!x.load?.cleared?.length)
+  const [zone, setZone] = useState('')
+  const zones = sharedBy(cur, (x) => !!x.zones?.length) ? (s.zones ?? []) : []
+  const z = zones.find((x) => x.name === zone)
+  const picker = zones.length > 0 && (
+    <label className="cur-pick wide">
+      Area
+      <select value={z ? z.name : ''} onChange={(e) => setZone(e.target.value)} aria-label="Load area">
+        <option value="">All of {isoById(s.id)!.short}</option>
+        {zones.map((x) => (
+          <option key={x.name} value={x.name}>
+            {x.name}
+            {x.actual.length ? ` · ${fmtMW(x.actual.at(-1)!.v)}` : ''}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+  if (z) {
+    const nowIso = new Date().toISOString()
+    const last = z.actual.at(-1)
+    const whole = last ? valueAt(s.load?.actual, last.t) : undefined
+    const ahead = z.forecast.filter((p) => p.t > nowIso)
+    const peak = ahead.reduce<{ t: string; v: number } | undefined>((a, b) => (!a || b.v > a.v ? b : a), undefined)
+    return (
+      <>
+        {picker}
+        <div className="cur-kpis">
+          <div>
+            <span>Load</span>
+            <b>{fmtMW(last?.v)}</b>
+            <small>{last ? `hour of ${fmtClock(last.t)}` : 'no reading yet'}</small>
+          </div>
+          {last && whole ? (
+            <div>
+              <span>Share of {isoById(s.id)!.short}</span>
+              <b>{((last.v / whole) * 100).toFixed(0)}%</b>
+              <small>of load in that hour</small>
+            </div>
+          ) : null}
+          {peak ? (
+            <div>
+              <span>Forecast peak ahead</span>
+              <b>{fmtMW(peak.v)}</b>
+              <small>around {fmtClock(peak.t)}</small>
+            </div>
+          ) : null}
+        </div>
+        <TimeChart
+          series={[
+            { label: 'Actual', color: '#22d3ee', points: z.actual, width: 2.6, fill: true },
+            { label: 'Forecast', color: '#a78bfa', points: z.forecast, dash: true },
+          ]}
+          unit="GW"
+          fmt={(v) => fmtGW(v).replace(' GW', '')}
+          from={new Date(Date.now() - 24 * 3600e3).toISOString()}
+          to={new Date(Date.now() + 28 * 3600e3).toISOString()}
+          label={`${z.name} load and forecast`}
+        />
+        <p className="cur-note">GW, hourly, by way of Grid Status. {z.forecast.length ? 'The forecast is the operator’s newest run for this area.' : 'The operator publishes no forecast for this area.'}</p>
+      </>
+    )
+  }
   const L = s.load
-  if (!L || (!L.actual.length && !L.latest.length && !L.dayAhead.length)) return <p className="empty sm">No load data from {isoById(s.id)!.short} yet.</p>
+  if (!L || (!L.actual.length && !L.latest.length && !L.dayAhead.length)) return <>{picker}<p className="empty sm">No load data from {isoById(s.id)!.short} yet.</p></>
   // today in the operator's own zone, out to the end of tomorrow's forecast where there is one
   const start = new Date(Date.now() - 20 * 3600e3).toISOString()
   const end = new Date(Date.now() + 28 * 3600e3).toISOString()
@@ -88,6 +158,7 @@ function LoadPanel({ s }: { s: IsoSnapshot }) {
   const peakAt = [...L.latest, ...L.dayAhead].find((p) => p.v === peakToday)
   return (
     <>
+      {picker}
       <div className="cur-kpis">
         <div>
           <span>Load now</span>
@@ -344,13 +415,27 @@ function IsoPanel({ id }: { id: IsoId }) {
           <RenewablesChart s={s} />
         </Mod>
       )}
-      {!!s.reserves && sharedBy(cur, (x) => !!x.reserves) && (
-        <Mod title="Reserves">
-          <ReserveGauge s={s} />
+      {((!!s.reserves && sharedBy(cur, (x) => !!x.reserves)) || (!!s.reservePrices && sharedBy(cur, (x) => !!x.reservePrices))) && (
+        <Mod title="Reserves" note={s.reservePrices ? 'What is held back, and what the market pays for it' : undefined}>
+          {!!s.reserves && sharedBy(cur, (x) => !!x.reserves) && <ReserveGauge s={s} />}
+          {!!s.reservePrices && sharedBy(cur, (x) => !!x.reservePrices) && (
+            <>
+              <ul className="cur-rp">
+                {s.reservePrices.rows.map((r) => (
+                  <li key={r.product} className={r.price >= 100 ? 'hot' : undefined}>
+                    <span>{r.product}</span>
+                    <b>{fmtPrice(r.price)}</b>
+                    <small>{r.zone ? `highest in ${r.zone}` : 'every reserve zone'}</small>
+                  </li>
+                ))}
+              </ul>
+              <p className="cur-note">Real-time clearing prices, $ per MW of reserve for an hour, as of {fmtClock(s.reservePrices.at)}, by way of Grid Status. Near zero means reserves are plentiful; prices climb into the hundreds when the operator is short.</p>
+            </>
+          )}
         </Mod>
       )}
       <Mod title="Load and forecasts">
-        <LoadPanel s={s} />
+        <LoadPanel s={s} key={`load-${id}`} />
       </Mod>
       <Mod title="Prices">
         <PricePanel s={s} key={id} />

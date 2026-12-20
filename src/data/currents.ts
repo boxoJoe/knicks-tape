@@ -153,6 +153,18 @@ export interface Reserves {
   label: string
   at?: string
 }
+export interface ZoneLoad {
+  name: string
+  actual: Point[]
+  forecast: Point[]
+}
+export interface ReservePrice {
+  product: string
+  /** The highest clearing price across the operator's reserve zones. */
+  price: number
+  /** The zone that set it, when zones differ. */
+  zone?: string
+}
 export interface IsoSnapshot {
   id: IsoId
   status?: GridStatus
@@ -179,6 +191,10 @@ export interface IsoSnapshot {
   rtTable?: PriceTrack[]
   /** Where the binding constraints came from, when not the operator's own feed. */
   constraintSource?: string
+  /** Load by zone inside the footprint, hourly: the last day and the forecast ahead where one is published. */
+  zones?: ZoneLoad[]
+  /** Reserve (ancillary service) clearing prices in real time, $/MW per hour. */
+  reservePrices?: { at: string; rows: ReservePrice[] }
   missing?: string[]
 }
 

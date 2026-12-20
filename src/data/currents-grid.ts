@@ -3,7 +3,7 @@
 // and the diagnosis that turns all of it into "what is stressing this grid".
 // Every parser returns the same shape for every operator so the app never
 // shows a panel one region alone could fill.
-import { clean, csv, ercotTime, gmt, ISOS, NY, num, pick, round, table, usStamp, type Constraint, type CurrentsData, type Fuel, type FuelMix, type IsoId, type IsoSnapshot, type Level, type MixRow, type OutageTotal, type Point, type PriceRow, type Reserves } from './currents.ts'
+import { clean, csv, ercotTime, gmt, ISOS, NY, num, pick, round, table, usStamp, type Constraint, type CurrentsData, type Fuel, type FuelMix, type IsoId, type IsoSnapshot, type Level, type MixRow, type OutageTotal, type Point, type PriceRow, type ReservePrice, type Reserves, type ZoneLoad } from './currents.ts'
 
 export const FUELS: { id: Fuel; label: string; color: string }[] = [
   { id: 'nuclear', label: 'Nuclear', color: '#a78bfa' },
@@ -200,12 +200,133 @@ export function parseGsCatalog(json: string): GsDataset[] {
 const GS_PREFIX: Record<IsoId, string> = { PJM: 'pjm_', ERCOT: 'ercot_', MISO: 'miso_', SPP: 'spp_', CAISO: 'caiso_', NYISO: 'nyiso_', ISONE: 'isone_' }
 /** The dataset of binding constraints to read for an operator: real-time before day-ahead, never a corrections or archive table. */
 export function pickGsConstraints(catalog: GsDataset[], iso: IsoId): { id: string; market: 'RT' | 'DA' } | undefined {
-  const mine = catalog.filter((d) => d.id.startsWith(GS_PREFIX[iso]) && /constraint|shadow_price/.test(d.id) && !/correction|supplemental|forecast|yearly|monthly|weekly|daily|historical|transfer|limit(s)?$/.test(d.id) && d.cols.some((c) => /shadow|marginal_value/.test(c)))
+  const mine = catalog.filter((d) => d.id.startsWith(GS_PREFIX[iso]) && /constraint|shadow_price|marginal_value/.test(d.id) && !/correction|supplemental|forecast|yearly|monthly|weekly|daily|historical|transfer|limit(s)?$/.test(d.id) && d.cols.some((c) => /shadow|marginal_value/.test(c)))
   const rt = mine.filter((d) => /real_time|sced|5_min|15_min|intraday|_rt(_|$)/.test(d.id)).sort((a, b) => Number(/prelim/.test(a.id)) - Number(/prelim/.test(b.id)) || a.id.length - b.id.length)[0]
   if (rt) return { id: rt.id, market: 'RT' }
   const da = mine.filter((d) => /day_ahead|dam/.test(d.id)).sort((a, b) => a.id.length - b.id.length)[0]
   return da ? { id: da.id, market: 'DA' } : undefined
 }
+// ---------- Grid Status: load by zone and reserve prices, the same shape for every operator ----------
+/** A dataset that is either wide (one column per zone) or long (`key` names the zone, `val` holds the MW). */
+export interface GsZoneSet {
+  id: string
+  key?: string
+  val?: string
+}
+export const GS_ZONE_LOAD: Partial<Record<IsoId, { actual: GsZoneSet; forecast?: GsZoneSet }>> = {
+  PJM: { actual: { id: 'pjm_load' }, forecast: { id: 'pjm_load_forecast_hourly' } },
+  NYISO: { actual: { id: 'nyiso_load' }, forecast: { id: 'nyiso_zonal_load_forecast_hourly' } },
+  ERCOT: { actual: { id: 'ercot_load_by_weather_zone' }, forecast: { id: 'ercot_load_forecast_by_weather_zone' } },
+  MISO: { actual: { id: 'miso_zonal_load_hourly' }, forecast: { id: 'miso_load_forecast_mid_term' } },
+  ISONE: { actual: { id: 'isone_zonal_load_real_time_hourly', key: 'location', val: 'load' }, forecast: { id: 'isone_reliability_region_load_forecast', key: 'location', val: 'load_forecast' } },
+  SPP: { actual: { id: 'spp_load_hourly', key: 'control_zone_name', val: 'load' } },
+  CAISO: { actual: { id: 'caiso_load_hourly', key: 'tac_area_name', val: 'load' }, forecast: { id: 'caiso_load_forecast_day_ahead', key: 'tac_area_name', val: 'load_forecast' } },
+}
+const ZONE_TOTAL = /^(load|load_forecast|total|system_total|pjm_rto|rto|miso|miso_mtlf|nyiso|caiso|ca_iso(_tac)?|spp|isone|iso_ne(_ca)?|.*_total)$/i
+const zoneKey = (raw: string) => raw.trim().toLowerCase().replace(/^\.z\./, '').replace(/[\s.-]+/g, '_')
+const ZONE_NAMES: Partial<Record<IsoId, Record<string, string>>> = {
+  // PJM transmission zones, as the load and the forecast files each spell them
+  PJM: {
+  ae: 'Atlantic City Electric', aep: 'AEP', aps: 'Allegheny Power', ap: 'Allegheny Power', atsi: 'ATSI (FirstEnergy Ohio)', bc: 'BGE', bge: 'BGE', comed: 'ComEd', dayton: 'Dayton', deok: 'Duke Ohio/Kentucky', dom: 'Dominion', dominion: 'Dominion',
+  dpl: 'Delmarva', duq: 'Duquesne', duquesne: 'Duquesne', ekpc: 'East Kentucky', jc: 'JCP&L', jcpl: 'JCP&L', me: 'Met-Ed', meted: 'Met-Ed', pe: 'PECO', peco: 'PECO', pep: 'Pepco', pepco: 'Pepco', pl: 'PPL', ppl: 'PPL', pn: 'Penelec', penelec: 'Penelec',
+  ps: 'PSEG', pseg: 'PSEG', reco: 'Rockland Electric', ug: 'UGI', ugi: 'UGI', pjm_mid_atlantic_region: 'Mid-Atlantic region', mid_atlantic_region: 'Mid-Atlantic region', pjm_western_region: 'Western region', western_region: 'Western region', pjm_southern_region: 'Southern region', southern_region: 'Southern region',
+  },
+  NYISO: {
+  capitl: 'Capital', centrl: 'Central', dunwod: 'Dunwoodie', genese: 'Genesee', hud_vl: 'Hudson Valley', longil: 'Long Island', mhk_vl: 'Mohawk Valley', millwd: 'Millwood', nyc: 'New York City',
+  },
+  // ISO-NE load zones, and the reliability regions its forecast uses for the same areas
+  ISONE: {
+    maine: 'Maine', me: 'Maine', newhampshire: 'New Hampshire', nh: 'New Hampshire', vermont: 'Vermont', vt: 'Vermont', connecticut: 'Connecticut', ct: 'Connecticut', rhodeisland: 'Rhode Island', ri: 'Rhode Island',
+    semass: 'Southeast Massachusetts', sema: 'Southeast Massachusetts', wcmass: 'West-Central Massachusetts', wcma: 'West-Central Massachusetts', nemassbost: 'Northeast Massachusetts and Boston', nema: 'Northeast Massachusetts and Boston',
+  },
+}
+const zoneName = (raw: string, iso: IsoId) => {
+  const k = zoneKey(raw).replace(/_(midatl|mtlf|tac)$/, '')
+  const known = ZONE_NAMES[iso]?.[k]
+  if (known) return known
+  const lrz = k.match(/^lrz([\d_]+)$/)
+  if (lrz) return `Zone ${lrz[1].split('_').join(', ')}`
+  return k.split('_').map((w) => (w.length <= 3 && !/^(far|new)$/.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))).join(' ')
+}
+/** Zone → hourly MW (the last reading of each hour; for forecasts, the newest run of each hour). */
+export function parseGsZones(json: string, set: GsZoneSet, iso: IsoId): Map<string, Point[]> {
+  const rows = gsRows(json)
+    .map((r) => ({ r, t: gsT(r.interval_start_utc ?? r.time_utc), pub: gsT(r.publish_time_utc) }))
+    .filter((x) => x.t)
+    .sort((a, b) => a.pub.localeCompare(b.pub) || a.t.localeCompare(b.t))
+  const by = new Map<string, Map<string, number>>()
+  const put = (name: string, t: string, v: unknown) => {
+    const n = num(v as number)
+    if (!name || ZONE_TOTAL.test(zoneKey(name)) || !Number.isFinite(n) || n <= 0) return
+    const label = zoneName(name, iso)
+    if (!by.has(label)) by.set(label, new Map())
+    by.get(label)!.set(`${t.slice(0, 13)}:00:00.000Z`, round(n, 0))
+  }
+  for (const { r, t } of rows) {
+    if (set.key) put(String(r[set.key] ?? ''), t, r[set.val ?? 'load'])
+    else for (const [k, v] of Object.entries(r)) if (typeof v === 'number' && !/_utc$|^interval|^publish|^time/.test(k)) put(k, t, v)
+  }
+  return new Map([...by].map(([name, m]) => [name, [...m].map(([t, v]) => ({ t, v })).sort((a, b) => a.t.localeCompare(b.t))]))
+}
+/** Fold this run's zone readings into what is on file: 26 hours of actuals, the forecast from an hour ago onward, the 24 largest zones. */
+export function keepZones(prev: ZoneLoad[] | undefined, actual: Map<string, Point[]> | undefined, forecast: Map<string, Point[]> | undefined, nowMs: number): ZoneLoad[] {
+  const cut = new Date(nowMs - 26 * 3600e3).toISOString()
+  const from = new Date(nowMs - 3600e3).toISOString()
+  const names = new Set([...(prev ?? []).map((z) => z.name), ...(actual?.keys() ?? []), ...(forecast?.keys() ?? [])])
+  const out: ZoneLoad[] = []
+  for (const name of names) {
+    const old = prev?.find((z) => z.name === name)
+    const a = new Map((old?.actual ?? []).map((p) => [p.t, p.v]))
+    for (const p of actual?.get(name) ?? []) a.set(p.t, p.v)
+    const f = forecast?.get(name)?.length ? forecast.get(name)! : (old?.forecast ?? [])
+    const z = { name, actual: [...a].map(([t, v]) => ({ t, v })).filter((p) => p.t >= cut).sort((x, y) => x.t.localeCompare(y.t)), forecast: f.filter((p) => p.t >= from) }
+    if (z.actual.length || z.forecast.length) out.push(z)
+  }
+  const size = (z: ZoneLoad) => z.actual.at(-1)?.v ?? z.forecast[0]?.v ?? 0
+  return out.sort((x, y) => size(y) - size(x)).slice(0, 24).sort((x, y) => x.name.localeCompare(y.name))
+}
+
+/** Where each operator's real-time reserve clearing prices are: long (a product column and a price column) or wide (one column per product). */
+export const GS_RESERVE_PRICES: Partial<Record<IsoId, { id: string; zone: string; long?: { product: string; price: string }; cols?: Record<string, string> }>> = {
+  PJM: { id: 'pjm_as_market_results_real_time_5_min', zone: 'locale', long: { product: 'ancillary_service', price: 'market_clearing_price' } },
+  MISO: { id: 'miso_as_mcp_real_time_5_min_ex_ante', zone: 'zone', cols: { spin: '10-minute spinning', supplemental: 'Supplemental', regulation: 'Regulation', ramp_up: 'Ramp up' } },
+  SPP: { id: 'spp_as_prices_real_time_5_min', zone: 'reserve_zone', cols: { spin: '10-minute spinning', supp: 'Supplemental', reg_up_service: 'Regulation up', ramp_up: 'Ramp up', unc_up: 'Uncertainty up' } },
+  NYISO: { id: 'nyiso_as_prices_real_time_5_min', zone: 'zone', cols: { spin_reserves_10_min: '10-minute spinning', non_spin_reserves_10_min: '10-minute non-spinning', reserves_30_min: '30-minute', regulation_capacity: 'Regulation' } },
+  CAISO: { id: 'caiso_as_prices_real_time_15_min', zone: 'region', cols: { spinning_reserves: '10-minute spinning', non_spinning_reserves: '10-minute non-spinning', regulation_up: 'Regulation up', regulation_down: 'Regulation down' } },
+  ISONE: { id: 'isone_reserve_zone_prices_designations_real_time_5_min', zone: 'reserve_zone_name', cols: { tmsr_clearing_price: '10-minute spinning', tmnsr_clearing_price: '10-minute non-spinning', tmor_clearing_price: '30-minute' } },
+}
+/** The newest interval's reserve prices: per product, the highest price across reserve zones and the zone that set it. */
+export function parseGsReservePrices(json: string, iso: IsoId): { at: string; rows: ReservePrice[] } | undefined {
+  const spec = GS_RESERVE_PRICES[iso]
+  const rows = gsRows(json)
+  if (!spec || !rows.length) return undefined
+  const stamp = (r: Record<string, unknown>) => gsT(r.interval_start_utc ?? r.time_utc)
+  const at = rows.map(stamp).sort().at(-1) ?? ''
+  const best = new Map<string, { price: number; zone: string; lo: number }>()
+  const put = (product: string, zone: string, v: unknown) => {
+    if (typeof v !== 'number' || !Number.isFinite(v) || !product) return
+    const cur = best.get(product)
+    if (!cur) best.set(product, { price: v, zone, lo: v })
+    else {
+      cur.lo = Math.min(cur.lo, v)
+      if (v > cur.price) Object.assign(cur, { price: v, zone })
+    }
+  }
+  for (const r of rows) {
+    if (stamp(r) !== at) continue
+    const zone = tidy(r[spec.zone])
+    if (spec.long) put(tidy(r[spec.long.product]).replace(/_/g, ' '), zone, r[spec.long.price])
+    else for (const [col, label] of Object.entries(spec.cols ?? {})) put(label, zone, r[col])
+  }
+  const out = [...best].map(([product, b]) => ({ product, price: round(b.price, 2), zone: b.price - b.lo > 0.005 && b.zone ? b.zone : undefined }))
+  return out.length ? { at, rows: out } : undefined
+}
+/** The spinning (or first listed) reserve price: the one number for a summary row. */
+export function leadReservePrice(s?: IsoSnapshot): ReservePrice | undefined {
+  const rows = s?.reservePrices?.rows ?? []
+  return rows.find((r) => /spin|synch/i.test(r.product) && !/non/i.test(r.product)) ?? rows.find((r) => !/regulation|ramp/i.test(r.product)) ?? rows[0]
+}
+
 const tidy = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim()
 const firstKey = (r: Record<string, unknown>, tests: RegExp[], want: 'string' | 'number') => {
   for (const re of tests) for (const [k, v] of Object.entries(r)) if (re.test(k) && typeof v === want && !/_utc$|^interval|^publish|time/.test(k)) return k
@@ -537,6 +658,17 @@ export function diagnose(s: IsoSnapshot | undefined, cur: CurrentsData): Driver[
 
   // 2. reserves: spare capacity now, and at the thinnest hour ahead where the operator posts its capacity
   const res = s.reserves ?? capacityMargin(s)
+  // what the market pays for spinning reserve: near zero when plentiful, hundreds of dollars when short
+  const rp = leadReservePrice(s)
+  const rpScore = rp ? (rp.price >= 300 ? 2 : rp.price >= 100 ? 1 : 0) : 0
+  const rpNote = rp ? ` ${rp.product} reserve is clearing at $${rp.price.toFixed(2)}${rp.zone ? ` in ${rp.zone}` : ''}${rpScore ? ', a price that says reserves are short' : ''}.` : ''
+  if (!(res && Number.isFinite(res.mw)) && rp) {
+    out.push({
+      id: 'reserves', group: 'signal', label: 'Reserves', question: 'Is there enough in reserve?', score: rpScore as 0 | 1 | 2, value: `$${rp.price.toFixed(2)}`,
+      why: `${ISOS.find((i) => i.id === s.id)?.short ?? s.id} publishes no live reserve total, so the reserve price stands in.${rpNote} Watch from $100, tight from $300.`,
+      bar: { at: clamp(rp.price / 400), mark: 0.25, markLabel: '$100' },
+    })
+  }
   if (res && Number.isFinite(res.mw)) {
     const share = last ? (res.mw / last.v) * 100 : undefined
     const score = res.floor !== undefined && res.floor > 0 ? (res.mw < res.floor * 0.85 ? 3 : res.mw < res.floor ? 2 : res.mw < res.floor * 1.5 ? 1 : 0) : res.mw < 0 ? 3 : share !== undefined ? (share < 3 ? 2 : share < 6 ? 1 : 0) : 0
@@ -550,8 +682,8 @@ export function diagnose(s: IsoSnapshot | undefined, cur: CurrentsData): Driver[
     }
     const scale = res.floor && res.floor > 0 ? res.floor * 3 : last ? last.v * 0.25 : Math.max(1, Math.abs(res.mw) * 2)
     out.push({
-      id: 'reserves', group: 'signal', label: 'Reserves', question: 'Is there enough in reserve?', score: score as 0 | 1 | 2 | 3, value: mw(res.mw),
-      why: `${res.label}${res.floor ? `, against a ${mw(res.floor)} floor where emergency steps begin` : share !== undefined ? `: ${share.toFixed(0)}% of load` : ''}.${thin ? ` Thinnest hour ahead: ${mw(thin.v)} spare around ${hourLabel(thin.t)}.` : ''}`,
+      id: 'reserves', group: 'signal', label: 'Reserves', question: 'Is there enough in reserve?', score: Math.max(score, rpScore) as 0 | 1 | 2 | 3, value: mw(res.mw),
+      why: `${res.label}${res.floor ? `, against a ${mw(res.floor)} floor where emergency steps begin` : share !== undefined ? `: ${share.toFixed(0)}% of load` : ''}.${thin ? ` Thinnest hour ahead: ${mw(thin.v)} spare around ${hourLabel(thin.t)}.` : ''}${rpNote}`,
       bar: { at: clamp(res.mw / scale), mark: res.floor && res.floor > 0 ? clamp(res.floor / scale) : undefined, markLabel: res.floor ? 'floor' : undefined },
     })
   }
