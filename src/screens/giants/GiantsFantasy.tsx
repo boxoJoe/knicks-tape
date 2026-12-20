@@ -24,25 +24,31 @@ const write = (k: string, v: unknown) => {
 const GAMES = 'nyg.fantasy.games'
 const PPR = 'nyg.fantasy.ppr'
 
-/** The slate every minute; live box scores every 30 seconds; finished games once. */
+/** Live box scores every 10 seconds (ESPN updates them after each play); the slate every minute; finished games once. */
 export function useFantasy(active: boolean) {
   const [slate, setSlate] = useState<Slate>({})
   const [games, setGames] = useState<Record<string, FGame>>(() => read(GAMES, {}))
   const [at, setAt] = useState<number>(0)
   const have = useRef(games)
   have.current = games
+  const last = useRef<Slate>({})
   useEffect(() => {
     if (!active || !fantasyOn()) return
     let stop = false
     let n = 0
+    let force = false
     const tick = async () => {
       if (document.visibilityState !== 'visible') return
       try {
-        const s = n++ % 2 === 0 || !Object.keys(slate).length ? await fetchFantasySlate(get) : null
+        const s = n++ % 6 === 0 || !Object.keys(last.current).length ? await fetchFantasySlate(get) : null
         if (stop) return
-        if (s) setSlate(s)
-        const cur = s ?? slate
-        const ids = [...new Set(Object.values(cur).filter((g) => g.state === 'in' || (g.state === 'post' && have.current[g.id]?.state !== 'post') || (g.state === 'pre' && new Date(g.date).getTime() < Date.now())).map((g) => g.id))]
+        if (s) {
+          setSlate(s)
+          last.current = s
+        }
+        const cur = last.current
+        const ids = [...new Set(Object.values(cur).filter((g) => g.state === 'in' || (g.state === 'post' && (force || have.current[g.id]?.state !== 'post')) || (g.state === 'pre' && new Date(g.date).getTime() < Date.now())).map((g) => g.id))]
+        force = false
         const got = await Promise.all(ids.map((id) => fetchFantasyGame(get, id).catch(() => null)))
         if (stop) return
         if (got.some(Boolean)) {
@@ -57,15 +63,23 @@ export function useFantasy(active: boolean) {
       }
     }
     tick()
-    const id = setInterval(tick, 30e3)
+    const id = setInterval(tick, 10e3)
     const onVisible = () => document.visibilityState === 'visible' && tick()
     document.addEventListener('visibilitychange', onVisible)
+    // Pull to refresh: start over and fetch every game again, finished ones included.
+    const onPull = () => {
+      force = true
+      last.current = {}
+      n = 0
+      tick()
+    }
+    window.addEventListener('nyg-fantasy-refresh', onPull)
     return () => {
       stop = true
       clearInterval(id)
+      window.removeEventListener('nyg-fantasy-refresh', onPull)
       document.removeEventListener('visibilitychange', onVisible)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active])
   return { slate, games, at }
 }
@@ -101,7 +115,9 @@ function Cell({ p, slate, games, ppr, side }: { p: FPlayer; slate: Slate; games:
         {now?.line && <small className="fx-line">{now.line}</small>}
       </div>
       <div className="fx-pts">
-        <b>{now ? fmt(now.pts) : '-'}</b>
+        <b key={now?.pts ?? 'x'} className={live ? 'fx-flash' : ''}>
+          {now ? fmt(now.pts) : '-'}
+        </b>
         <small>{p.proj.toFixed(2)}</small>
       </div>
     </div>
@@ -123,11 +139,14 @@ export function GiantsFantasy({ active = true }: { active?: boolean }) {
       <section className="fx-head">
         <p className="fx-kicker">
           {FANTASY.title} · two-week total {anyLive && <span className="fx-livedot">Live</span>}
+          {at > 0 && <span className="fx-at"> · updated {new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</span>}
         </p>
         <div className="fx-totals">
           {([[a, ta, 'l'], [b, tb, 'r']] as const).map(([t, x, side]) => (
             <div key={t.name} className={`fx-team ${side}${(side === 'l' ? lead > 0 : lead < 0) ? ' ahead' : ''}`}>
-              <b className="fx-big">{fmt(x.total)}</b>
+              <b key={x.total} className="fx-big fx-flash">
+                {fmt(x.total)}
+              </b>
               <strong>{t.name}</strong>
               <small>
                 Week 1: {fmt(t.prev)} · Week 2: {fmt(x.week)}
@@ -173,7 +192,7 @@ export function GiantsFantasy({ active = true }: { active?: boolean }) {
         ))}
       </div>
       <p className="legend-note">
-        Scored here from ESPN's live NFL box scores, refreshed every 30 seconds while this screen is open{at ? ` (last ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })})` : ''}. The small number is the pregame projection. Defense
+        Scored here from ESPN's live NFL box scores, refreshed every 10 seconds while this screen is open{at ? ` (last ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })})` : ''}. The small number is the pregame projection. Defense
         totals are an estimate and stat corrections can move the league's official score. This screen removes itself after Tuesday, December 22.
       </p>
     </div>
