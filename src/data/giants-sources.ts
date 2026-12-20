@@ -46,18 +46,5 @@ export const GIANTS_SOURCES: Source[] = [
   { id: 'pod-lockedon-nyg', name: 'Locked On Giants', short: 'LOG', kind: 'podcast', access: 'free', url: 'https://www.youtube.com/@LockedOnGiantsNFL', topic: t, color: '#e5132f' },
 ]
 
-/** Bluesky accounts for Royal Blue's beat. Giants Bluesky is small, so national writers keep only Giants posts. */
-const NYG_POSTS = 'giants|nyg|big blue|harbaugh|schoen|nabers|skattebo|dart|mccarthy|metlife'
-export const GIANTS_BLUESKY: Account[] = [
-  { handle: 'edvalentine.bsky.social', name: 'Ed Valentine', role: 'Big Blue View' },
-  { handle: 'raptormkii.bsky.social', name: 'Chris Pflum', role: 'Big Blue View', match: NYG_POSTS },
-  { handle: 'evanbarnes.bsky.social', name: 'Evan Barnes', role: 'Newsday', match: NYG_POSTS, days: 21 },
-  { handle: 'ralphvacchiano.bsky.social', name: 'Ralph Vacchiano', role: 'FOX Sports', match: NYG_POSTS, days: 21 },
-  { handle: 'tonydelgenio.bsky.social', name: 'Tony DelGenio', role: 'Big Blue View', match: NYG_POSTS, days: 30 },
-  { handle: 'nygiantsfansuk.bsky.social', name: 'NY Giants Fans UK', role: 'Fans', days: 21 },
-  { handle: 'pigskinpapers.bsky.social', name: 'PigskinPapers', role: 'Big Blue View', match: NYG_POSTS, days: 30 },
-  { handle: 'plonnfl.bsky.social', name: 'Pat Leonard', role: 'NY Daily News', match: NYG_POSTS },
-  { handle: 'artstapleton.bsky.social', name: 'Art Stapleton', role: 'The Record', match: NYG_POSTS },
-  { handle: 'jordanraanan.bsky.social', name: 'Jordan Raanan', role: 'ESPN', match: NYG_POSTS },
-  { handle: 'charlottecrrll.bsky.social', name: 'Charlotte Carroll', role: 'The Athletic', match: NYG_POSTS },
-]
+/** Royal Blue has no Bluesky beat: Joe asked for it to be taken out (2026-12-20). */
+export const GIANTS_BLUESKY: Account[] = []
