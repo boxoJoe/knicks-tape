@@ -11,7 +11,8 @@ import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { Monogram } from '../../components/ui'
 import { searchFor } from '../Search'
-import { arrivedAt, Bars, DESK_COLOR, DESKS, fmtDate, fmtTime, hourly, MastArt, matcher, Mod, outletOf, pct, QuoteTile, Spark, StoryList, useRegisterPosts, useRegisterStories, type Desk } from './parts'
+import { arrivedAt, Bars, DESK_COLOR, DESKS, fmtDate, fmtTime, hourly, MastArt, matcher, Mod, outletOf, pct, QuoteTile, Spark, notCongressGov, StoryList, useRegisterPosts, useRegisterStories, type Desk } from './parts'
+import { useWire, WireList } from './Wire'
 import { REGISTER_REFRESH_MS } from '../../data/register-state'
 
 function useClock(ms = 30000) {
@@ -337,7 +338,7 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
     }
     return [...m.values()]
   }, [byDesk])
-  const latest = useMemo(() => [...all].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 12), [all])
+  const latest = useMemo(() => all.filter(notCongressGov).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 12), [all])
   const posts = useRegisterPosts().slice(0, 6)
   const beat = posts.length > 0 && (
     <Mod title="On the wire" note="Newsrooms and reporters on Bluesky" action={<button className="reg-more" onClick={() => go('reg-beat')}>The beat</button>}>
@@ -380,26 +381,12 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
 }
 
 /** Right-hand column on the wide layout, until a story is opened. */
-export function RegisterRail({ go }: { go: (r: string) => void }) {
-  const stories = useRegisterStories()
-  const posts = useRegisterPosts()
-  const latest = useMemo(() => [...stories].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 8), [stories])
+export function RegisterRail({ go, open }: { go: (r: string) => void; open: (s: Story) => void }) {
+  const items = useWire('all', 40)
   return (
-    <div className="rail">
-      <Mod title="Latest">
-        <ul className="reg-latest">
-          {latest.map((s) => (
-            <li key={s.id}>
-              <Monogram sourceId={s.sourceId} size={20} />
-              <span>
-                {s.title} <small>{ago(s.publishedAt)}</small>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Mod>
-      <Mod title="On the wire" action={<button className="reg-more" onClick={() => go('reg-beat')}>The beat</button>}>
-        {posts.length ? <div className="posts">{posts.slice(0, 10).map((p) => <PostRow key={p.id} p={p} />)}</div> : <p className="empty sm">Bluesky posts load in the app.</p>}
+    <div className="rail reg-rail">
+      <Mod title="Live wire" note="Newest first" action={<button className="reg-more" onClick={() => go('reg-wire')}>Full wire</button>}>
+        {items.length ? <WireList items={items} open={open} /> : <p className="empty sm">Nothing on the wire yet.</p>}
       </Mod>
       <Odds go={go} />
     </div>
