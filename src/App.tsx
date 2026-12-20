@@ -20,6 +20,7 @@ import { Scores } from './screens/Scores'
 import { Rail, Today } from './screens/Today'
 import { Search } from './screens/Search'
 import { AppProvider, useApp } from './state'
+import { usePersistent } from './lib/storage'
 import { BRANDS, initialBrand, rememberBrand, type Brand } from './brand'
 import { OctagonMark } from './components/Octagon'
 import { FightNight } from './screens/ufc/FightNight'
@@ -87,7 +88,7 @@ const KNICKS_NAV: NavItem[] = [
   { id: 'team', label: 'Stats', icon: 'team', title: 'Knicks stats' },
   { id: 'rumors', label: 'Rumors', icon: 'rumor', title: 'Rumor mill' },
   { id: 'saved', label: 'Saved', icon: 'saved', title: 'Saved' },
-  { id: 'sources', label: 'Sources', icon: 'sources', title: 'Sources' },
+  { id: 'sources', label: 'Settings', icon: 'sources', title: 'Settings' },
 ]
 const UFC_NAV: NavItem[] = [
   { id: 'ufc', label: 'Today', icon: 'today', title: 'Today' },
@@ -101,7 +102,7 @@ const UFC_NAV: NavItem[] = [
   { id: 'ufc-picks', label: 'My picks', icon: 'check', title: 'My picks' },
   { id: 'ufc-rumors', label: 'Rumors', icon: 'rumor', title: 'Booking rumors' },
   { id: 'ufc-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
-  { id: 'ufc-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
+  { id: 'ufc-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
 ]
 const GOLF_NAV: NavItem[] = [
   { id: 'golf', label: 'Today', icon: 'today', title: 'Today' },
@@ -115,7 +116,7 @@ const GOLF_NAV: NavItem[] = [
   { id: 'golf-mine', label: 'My players', icon: 'star', title: 'My players' },
   { id: 'golf-beat', label: 'The beat', icon: 'chat', title: 'The beat' },
   { id: 'golf-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
-  { id: 'golf-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
+  { id: 'golf-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
 ]
 const GIANTS_NAV: NavItem[] = [
   { id: 'nyg', label: 'Today', icon: 'today', title: 'Today' },
@@ -132,7 +133,7 @@ const GIANTS_NAV: NavItem[] = [
   { id: 'nyg-office', label: 'Front office', icon: 'star', title: 'Cap, free agents & draft' },
   { id: 'nyg-rumors', label: 'Rumors', icon: 'rumor', title: 'Moves & rumors' },
   { id: 'nyg-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
-  { id: 'nyg-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
+  { id: 'nyg-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
 ]
 const NYY_NAV: NavItem[] = [
   { id: 'nyy', label: 'Today', icon: 'today', title: 'Today' },
@@ -146,7 +147,7 @@ const NYY_NAV: NavItem[] = [
   { id: 'nyy-beat', label: 'The beat', icon: 'chat', title: 'The beat' },
   { id: 'nyy-watch', label: 'Watch', icon: 'media', title: 'Watch' },
   { id: 'nyy-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
-  { id: 'nyy-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
+  { id: 'nyy-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
 ]
 // The Register: news, politics and world affairs. Reading first, not video.
 const REGISTER_NAV: NavItem[] = [
@@ -160,7 +161,7 @@ const REGISTER_NAV: NavItem[] = [
   { id: 'reg-elections', label: 'Elections', icon: 'ballot', title: 'Elections' },
   { id: 'reg-beat', label: 'The beat', icon: 'chat', title: 'The beat' },
   { id: 'reg-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
-  { id: 'reg-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
+  { id: 'reg-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
 ]
 // The Strip: the daily funnies. One refresh a day.
 const STRIP_NAV: NavItem[] = [
@@ -170,7 +171,7 @@ const STRIP_NAV: NavItem[] = [
   { id: 'strip-news', label: 'News', icon: 'wire', title: 'Funnies news' },
   { id: 'strip-beat', label: 'Cartoonists', icon: 'chat', title: 'Cartoonists' },
   { id: 'strip-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
-  { id: 'strip-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
+  { id: 'strip-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
 ]
 const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; home: Route }> = {
   knicks: { nav: KNICKS_NAV, tabs: ['today', 'search', 'scores', 'beat', 'watch', 'league'], reader: ['today', 'search', 'beat', 'saved', 'rumors'], home: 'today' },
@@ -189,6 +190,13 @@ const fromHash = (brand: Brand): Route => {
   const h = location.hash.slice(1) as Route
   const L = LAYOUT[brand]
   return L.nav.some((n) => n.id === h) ? h : L.home
+}
+
+const defaultOrder = (nav: NavItem[], tabs: Route[]) => [...tabs, ...nav.map((n) => n.id).filter((id) => !tabs.includes(id))]
+function orderNav(nav: NavItem[], tabs: Route[], saved: Route[]): NavItem[] {
+  const ids = defaultOrder(nav, tabs)
+  const keep = saved.filter((id) => ids.includes(id))
+  return [...keep, ...ids.filter((id) => !keep.includes(id))].map((id) => nav.find((n) => n.id === id)!)
 }
 
 function BrandMark({ brand, size }: { brand: Brand; size: number }) {
@@ -222,8 +230,12 @@ function bingBong() {
 function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void }) {
   const { posture, tabletop, setTabletop } = usePosture()
   const L = LAYOUT[brand]
-  const NAV = L.nav
-  const TABS = L.tabs
+  // Section order: Joe can rearrange it in Settings (saved per app on this
+  // device). The first few go in the folded tab bar, the rest under More;
+  // unfolded, all of them sit in the bottom bar in this order.
+  const [saved, setOrder] = usePersistent<Route[]>(BRANDS[brand].keys + 'navOrder', [])
+  const NAV = orderNav(L.nav, L.tabs, saved)
+  const TABS = NAV.slice(0, L.tabs.length).map((n) => n.id)
   const READER_ROUTES = L.reader
   const [route, setRoute] = useState<Route>(() => fromHash(brand))
   const [picker, setPicker] = useState(false)
@@ -320,7 +332,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'nyy-sources':
       case 'reg-sources':
       case 'strip-sources':
-        return <Sources />
+        return <Sources sections={NAV} tabCount={L.tabs.length} onOrder={(ids) => setOrder(ids as Route[])} onReset={() => setOrder([])} />
       case 'strip':
         return <StripToday open={open} activeId={story?.id} go={(r) => go(r as Route)} wide={posture === 'wide'} />
       case 'strip-classics':

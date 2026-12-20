@@ -250,6 +250,13 @@ h1, h2, h3 { margin: 0; }
 .rumor-foot { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--muted); }
 
 /* ---------- sources ---------- */
+.order { list-style: none; margin: 0; padding: 0; display: grid; max-width: 520px; }
+.order li { display: grid; grid-template-columns: 24px 1fr 40px 40px; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.order li svg { color: var(--muted); }
+.order li.order-more { border-top: 2px dashed var(--line); padding-top: 26px; position: relative; }
+.order-cut { position: absolute; top: 6px; left: 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.order-btn { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--surface2); color: var(--ink); }
+.order-btn:disabled { opacity: 0.3; }
 .settings li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .settings li > div { flex: 1; display: grid; gap: 2px; }
 .settings li span { font-size: 13px; color: var(--muted); }

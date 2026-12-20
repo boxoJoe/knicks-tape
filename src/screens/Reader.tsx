@@ -99,7 +99,7 @@ export function Reader({ story, onClose, asSheet }: { story: Story | null; onClo
           <div className="paywall">
             <Icon name="lock" size={28} />
             <p>
-              This one is for {s.name} subscribers. If you subscribe, mark it in Sources and we’ll open it straight in your account.
+              This one is for {s.name} subscribers. If you subscribe, mark it in Settings and we’ll open it straight in your account.
             </p>
           </div>
         ) : null}

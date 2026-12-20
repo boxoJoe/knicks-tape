@@ -9,6 +9,8 @@ const P: Record<string, string> = {
   media: 'M9 7v10l8-5z M3 5h18v14H3z', // play.rectangle
   saved: 'M6 3h12v18l-6-4-6 4z', // bookmark
   sources: 'M4 6h10M4 12h16M4 18h7M17 4v4M20 16v4M11 10v4', // slider.horizontal
+  up: 'M6 15l6-6 6 6', // chevron.up
+  down: 'M6 9l6 6 6-6', // chevron.down
   search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM15.5 15.5 20 20', // magnifyingglass
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   chat: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5', // text.bubble
