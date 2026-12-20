@@ -7,6 +7,7 @@ import { fetchSource } from '../src/data/adapters.ts'
 import { BLUESKY as KNICKS_BLUESKY, SOURCES as KNICKS_SOURCES } from '../src/data/sources.ts'
 import { UFC_BLUESKY, UFC_SOURCES } from '../src/data/ufc-sources.ts'
 import { GOLF_BLUESKY, GOLF_SOURCES } from '../src/data/golf-sources.ts'
+import { NYY_BLUESKY, NYY_SOURCES } from '../src/data/nyy-sources.ts'
 import { fetchAuthorPosts, fetchVideos } from '../src/data/social.ts'
 import { canExtract, extractText } from '../src/data/extract.ts'
 import { parseHTML } from 'linkedom'
@@ -17,9 +18,10 @@ import { fetchRedditHot } from '../src/data/reddit.ts'
 const PUBLIC = process.env.PUBLIC === '1'
 // BRAND=ufc: build UFCTape's feeds (ufc-snapshot.json / ufc-full.enc.json) instead of the Knicks'.
 // BRAND=golf: GolfGrip's (golf-snapshot.json / golf-full.enc.json).
-const BRAND = process.env.BRAND === 'ufc' || process.env.BRAND === 'golf' ? process.env.BRAND : ''
-const SOURCES = BRAND === 'ufc' ? UFC_SOURCES : BRAND === 'golf' ? GOLF_SOURCES : KNICKS_SOURCES
-const BLUESKY = BRAND === 'ufc' ? UFC_BLUESKY : BRAND === 'golf' ? GOLF_BLUESKY : KNICKS_BLUESKY
+// BRAND=nyy: The Pinstripe's (nyy-snapshot.json / nyy-full.enc.json).
+const BRAND = process.env.BRAND === 'ufc' || process.env.BRAND === 'golf' || process.env.BRAND === 'nyy' ? process.env.BRAND : ''
+const SOURCES = BRAND === 'ufc' ? UFC_SOURCES : BRAND === 'golf' ? GOLF_SOURCES : BRAND === 'nyy' ? NYY_SOURCES : KNICKS_SOURCES
+const BLUESKY = BRAND === 'ufc' ? UFC_BLUESKY : BRAND === 'golf' ? GOLF_BLUESKY : BRAND === 'nyy' ? NYY_BLUESKY : KNICKS_BLUESKY
 const pre = BRAND ? `${BRAND}-` : ''
 // READER_KEY: the owner's passphrase. With it, full text is still collected but
 // written only as an encrypted vault (full.enc.json) that the app unlocks on the device.

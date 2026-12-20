@@ -11,6 +11,7 @@ import { gameDay, gameTime } from '../lib/time'
 import { useApp } from '../state'
 import { UfcHero } from './ufc/UfcHero'
 import { GolfHero } from './golf/GolfHero'
+import { NyyHero } from './nyy/NyyHero'
 import { FullRounds, WatchGuide } from './golf/WatchNow'
 
 type Filter = 'all' | 'news' | 'blog' | 'rumor' | 'injury' | 'highlight' | 'result' | 'gear'
@@ -44,6 +45,17 @@ const GOLF_FILTERS: { id: Filter; label: string }[] = [
   { id: 'blog', label: 'Blogs' },
 ]
 
+// The Pinstripe: hot stove moves are the rumors, the injured list is injuries.
+const NYY_FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'Top' },
+  { id: 'rumor', label: 'Hot stove' },
+  { id: 'result', label: 'Games' },
+  { id: 'injury', label: 'Injuries' },
+  { id: 'news', label: 'News' },
+  { id: 'blog', label: 'Blogs' },
+  { id: 'highlight', label: 'Highlights' },
+]
+
 export function useFeed(filter: Filter | 'watch' = 'all') {
   const app = useApp()
   return useMemo(() => {
@@ -75,7 +87,7 @@ export function useFeed(filter: Filter | 'watch' = 'all') {
 }
 
 // Highlight reels from the video channels: game highlights, top plays, finishes.
-const HIGHLIGHT = /highlight|recap|top \d+|top plays|best (plays|of)|play of|dunk|buzzer|game[- ]winner|clutch|career[- ]high|\d+ (pts|points)|drops \d+|goes off|full game|knockout|\bkos?\b|finish(es)?\b|submission|free fight|full fight|hole[- ]in[- ]one|eagle|ace\b|shot of|every shot|best shots|final round|round [1-4]\b|condensed|extended/i
+const HIGHLIGHT = /highlight|home run|homers?\b|grand slam|walk-?off|diving catch|robs?\b|immaculate|strikes out \d+|\d+ strikeouts|recap|top \d+|top plays|best (plays|of)|play of|dunk|buzzer|game[- ]winner|clutch|career[- ]high|\d+ (pts|points)|drops \d+|goes off|full game|knockout|\bkos?\b|finish(es)?\b|submission|free fight|full fight|hole[- ]in[- ]one|eagle|ace\b|shot of|every shot|best shots|final round|round [1-4]\b|condensed|extended/i
 export function useHighlights() {
   const { feed } = useApp()
   return useMemo(() => {
@@ -87,7 +99,7 @@ export function useHighlights() {
 
 function Hero() {
   const app = useApp()
-  return app.brand === 'ufc' ? <UfcHero /> : app.brand === 'golf' ? <GolfHero /> : <KnicksHero />
+  return app.brand === 'ufc' ? <UfcHero /> : app.brand === 'golf' ? <GolfHero /> : app.brand === 'nyy' ? <NyyHero /> : <KnicksHero />
 }
 
 function KnicksHero() {
@@ -232,7 +244,7 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
       <Hero />
       <Ticker items={top.slice(0, 10)} />
       <div className="filters">
-        <Chips value={filter} options={app.brand === 'ufc' ? UFC_FILTERS : app.brand === 'golf' ? GOLF_FILTERS : FILTERS} onChange={(f) => { setFilter(f); setSrc('all') }} />
+        <Chips value={filter} options={app.brand === 'ufc' ? UFC_FILTERS : app.brand === 'golf' ? GOLF_FILTERS : app.brand === 'nyy' ? NYY_FILTERS : FILTERS} onChange={(f) => { setFilter(f); setSrc('all') }} />
         {filter !== 'highlight' && <SourceBar value={src} options={sourceOpts} total={byType.length} onChange={setSrc} />}
       </div>
       {filter === 'highlight' && golf && (

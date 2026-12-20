@@ -166,6 +166,16 @@ Pick **GolfGrip** from the logo switcher, or link straight to `…/knicks-tape/?
 - **Data on the site:** the 20-minute build writes `golf-data.json` (news, videos, posts; excerpt only), `golf.json` (schedules, winners, leaderboards, season races, TGL/WTGL, world rankings) and, with `READER_KEY`, `golf-full.enc.json`. Finished events are cached in `.cache/` (GitHub Actions cache) so each is fetched once.
 - Each golf step is soft: a failed source keeps the last good copy and the other apps still deploy.
 
+## The Pinstripe (Yankees app, same site)
+
+Pick **The Pinstripe** from the logo switcher, or link straight to `…/knicks-tape/?app=nyy`. Knicks Tape's look moved to the Bronx: navy and white pinstripes, the stadium frieze, the 4 train and ticker tape.
+
+- **Tabs:** Today (Yankees news with Hot stove, Games, Injuries, News, Blogs and Highlights filters; stories open in the same reader as Knicks Tape), Game Day (live: score, inning, count, outs, runners, pitcher vs. batter, the current at-bat pitch by pitch on a strike zone, line score, win probability, play-by-play, box score, refreshed every 10 s; before first pitch: countdown, probable starters, TV, tale of the tape; offseason: key dates and last game's box score; tabletop mode on the foldable), Schedule (season ahead, spring, last season's results month by month, October; tap a game for its box score), Stats (leaders, sortable hitting and pitching tables, roster, player cards with season, career, advanced numbers, latest note and recent games), Hot stove (rumors and reports, every transaction, injured list), Standings (every division and both wild card races), Scores (every MLB game on any day, live), The beat (Yankees writers on Bluesky), Watch, Saved, Sources.
+- **Data:** ESPN's public API (`site.api.espn.com`, open to any web page) for schedules, standings, rosters, player stats, transactions, scoreboards and game detail.
+- **Code:** `src/data/nyy-sources.ts` (sources, Bluesky), `src/data/nyy.ts` (ESPN parsers), `src/data/nyy-state.ts` (live refresh), `src/screens/nyy/` (screens and `nyy.css`), `src/components/Pinstripe.tsx` (art and mark), `scripts/snapshot-nyy.ts`. Theme: `<html data-brand="nyy">`.
+- **Data on the site:** the 20-minute build writes `nyy-data.json` (news, videos, posts; excerpt only), `nyy.json` (schedule, standings, roster stats, transactions, last box score) and, with `READER_KEY`, `nyy-full.enc.json`.
+- Each Pinstripe step is soft: a failed source keeps the last good copy and the other apps still deploy.
+
 ## Runs on its own (no Claude needed)
 
 Nothing in the live app (Knicks Tape, UFCTape or GolfGrip) depends on Claude or on this project staying active.

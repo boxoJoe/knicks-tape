@@ -7,6 +7,7 @@ import { fetchSource, type Fetcher } from './adapters'
 import snapshot from './snapshot.json'
 import ufcSnapshot from './ufc-snapshot.json'
 import golfSnapshot from './golf-snapshot.json'
+import nyySnapshot from './nyy-snapshot.json'
 import { sourceById } from './sources'
 import type { BrandConfig } from '../brand'
 import { fetchAuthorPosts, fetchVideos } from './social'
@@ -63,7 +64,7 @@ export function dedupe(list: Story[]) {
 
 type Snap = { generatedAt: string | null; stories: Story[]; videos?: Video[]; posts?: Post[] }
 export const snapshotResult = (b: BrandConfig): FeedResult | null => {
-  const snap = (b.id === 'ufc' ? ufcSnapshot : b.id === 'golf' ? golfSnapshot : snapshot) as Snap
+  const snap = (b.id === 'ufc' ? ufcSnapshot : b.id === 'golf' ? golfSnapshot : b.id === 'nyy' ? nyySnapshot : snapshot) as Snap
   return snap.stories.length ? { stories: dedupe(snap.stories), videos: snap.videos ?? [], posts: snap.posts ?? [], mode: 'snapshot', updatedAt: snap.generatedAt, failed: [] } : null
 }
 
