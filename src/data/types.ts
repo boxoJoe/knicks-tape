@@ -122,6 +122,9 @@ export interface Post {
   replies: number
   avatar?: string
   image?: string
+  linkTitle?: string // headline of the article the post links to
+  linkText?: string // and its summary
+  long?: string // the post with its line breaks kept
 }
 
 /** A YouTube video from a Knicks channel. */

@@ -18,7 +18,8 @@ export function Wire({ open, activeId }: { open: (s: Story) => void; activeId?: 
     const cutoff = Date.now() - 36 * 3600e3
     const breaking = /\bbreaking\b|just in|developing|live updates/i
     let list: Item[] = [
-      ...stories.map((s) => ({ t: s.publishedAt, story: s })),
+      // Congress.gov's feed is on the Congress tab; it crowds the wire.
+      ...stories.filter((s) => s.sourceId !== 'r-congress-floor' && !/\/\/(www\.)?congress\.gov\//.test(s.url)).map((s) => ({ t: s.publishedAt, story: s })),
       ...posts.map((p) => ({ t: p.createdAt, post: p })),
     ].filter((i) => new Date(i.t).getTime() > cutoff && new Date(i.t).getTime() < Date.now() + 5 * 60e3)
     if (f === 'breaking') list = list.filter((i) => (i.story ? i.story.tags.includes('breaking') : breaking.test(i.post!.text)))
@@ -31,7 +32,7 @@ export function Wire({ open, activeId }: { open: (s: Story) => void; activeId?: 
   let lastHour = ''
   return (
     <div className="screen reg-wire">
-      <p className="reg-sub">Everything as it lands, newest first. Refreshes every 10 minutes; pull down to check now.</p>
+      <p className="reg-sub">Everything as it lands, newest first. Refreshes every 5 minutes; pull down to check now.</p>
       <Chips value={f} onChange={setF} options={[{ id: 'all', label: 'Everything' }, { id: 'breaking', label: 'Breaking' }, { id: 'stories', label: 'Stories' }, { id: 'posts', label: 'Bluesky' }, { id: 'official', label: 'Official' }]} />
       <ol className="wire">
         {items.map((i) => {

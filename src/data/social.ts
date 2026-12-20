@@ -60,7 +60,7 @@ interface BskyFeedItem {
     uri: string
     author: { handle: string; displayName?: string; avatar?: string }
     record: { text: string; createdAt: string; reply?: unknown }
-    embed?: { images?: { thumb: string }[]; external?: { thumb?: string; title?: string; uri?: string } }
+    embed?: { images?: { thumb: string }[]; external?: { thumb?: string; title?: string; description?: string; uri?: string } }
     likeCount?: number
     repostCount?: number
     replyCount?: number
@@ -80,6 +80,9 @@ const toPost = ({ post: p }: BskyFeedItem): Post => ({
   replies: p.replyCount ?? 0,
   avatar: p.author.avatar,
   image: p.embed?.images?.[0]?.thumb ?? p.embed?.external?.thumb,
+  linkTitle: p.record.text ? p.embed?.external?.title?.trim() || undefined : undefined,
+  linkText: p.embed?.external?.description?.trim().slice(0, 400) || undefined,
+  long: /\n/.test(p.record.text) ? p.record.text.replace(/\n{3,}/g, '\n\n').trim() : undefined,
 })
 
 /** Latest original posts (no replies, no reposts) from one account. */

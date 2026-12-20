@@ -206,7 +206,7 @@ export const outletOf = (s: Story) => s.outlet ?? sourceById(s.sourceId).name.re
 export function StoryList({ stories, open, activeId, limit, interleave, empty }: { stories: Story[]; open: (s: Story) => void; activeId?: string; limit?: number; interleave?: Record<number, ReactNode>; empty?: string }) {
   const app = useApp()
   const list = limit ? stories.slice(0, limit) : stories
-  if (!list.length) return <Empty>{empty ?? 'Nothing here yet. Feeds refresh every 10 minutes.'}</Empty>
+  if (!list.length) return <Empty>{empty ?? 'Nothing here yet. Feeds refresh every 5 minutes.'}</Empty>
   return (
     <div className="feed">
       {list.map((s, i) => (
