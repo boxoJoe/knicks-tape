@@ -11,6 +11,7 @@ import { currentGame, divisionTable, lastGame, myStanding, NYG, nextGame, record
 import { countdown, gameDay, gameTime } from '../../lib/time'
 import { useApp } from '../../state'
 import { Field, InjuryList, isNyg, NflBox, NflCrest, quarter, ScoringSummary, Tape, TeamStats, WatchLinks, WinChart } from './parts'
+import { Crowd } from '../../components/Crowd'
 
 export function GiantsGameDay({ tabletop, setTabletop }: { tabletop: boolean; setTabletop: (v: boolean) => void }) {
   const { giants } = useApp()
@@ -34,6 +35,8 @@ export function GiantsGameDay({ tabletop, setTabletop }: { tabletop: boolean; se
       ) : (
         <p className="empty">The season is over. See you in September.</p>
       )}
+      {showLive && <Crowd brand="giants" live={live.state === 'in'} start={now.date} />}
+      {!showLive && <Crowd brand="giants" live={false} start={last?.date} />}
       {!showLive && last && giants.games[last.id] && <Final g={last} d={giants.games[last.id]} />}
     </div>
   )

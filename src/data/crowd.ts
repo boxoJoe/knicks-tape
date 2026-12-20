@@ -3,9 +3,11 @@
 // Bluesky's public AppView in the browser and the iOS app (CORS open, no login,
 // no key), so it keeps working on GitHub Pages without anything else running.
 // Bluesky's keyword search needs a login now (403 without one), which is why
-// this reads curated feeds instead.
+// this reads curated feeds instead. Reddit game threads and YouTube watch-along
+// chats join in once Joe's Reddit app ID / YouTube key are in (crowd-live.ts).
 import type { Brand } from '../brand'
 import type { Post } from './types'
+import { fetchLiveChats, fetchRedditThread } from './crowd-live'
 
 const BSKY = 'https://public.api.bsky.app/xrpc'
 const at = (did: string, rkey: string) => `at://did:plc:${did}/app.bsky.feed.generator/${rkey}`
@@ -15,6 +17,10 @@ export interface CrowdConfig {
   feeds: { uri: string; name: string }[]
   /** Posts must match this (plus the game's own words) when set; for feeds that wander off topic. */
   topic?: RegExp
+  /** Reddit: the subreddit and how its live thread is titled (needs Joe's Reddit app ID). */
+  reddit?: { sub: string; live: RegExp; post?: RegExp }
+  /** YouTube channels that stream watch-alongs; their live chat joins in (needs Joe's YouTube key). */
+  youtube?: { id: string; name: string; match?: RegExp }[]
 }
 
 // Picked 2026-12-20 by reading each feed: volume, how many distinct fans, spam.
@@ -26,6 +32,17 @@ export const CROWD: Partial<Record<Brand, CrowdConfig>> = {
       { uri: at('befmqee65snuf5sbe6j3gkqj', 'new-york-knicks'), name: 'New York Knicks' },
       { uri: at('aeix5u7myob5u3yzlpxggxnu', 'nba-ny'), name: 'Knicks, 2nd Screen' },
     ],
+    reddit: { sub: 'NYKnicks', live: /^\W*game thread/i, post: /post[- ]?game thread/i },
+    youtube: [
+      { id: 'UC4w7Wl5Ptq4A10attECLflg', name: 'Knicks Fan TV' },
+      { id: 'UCmKROtn7VeDZ6k6NIT8HdzA', name: 'Knicks Film School' },
+      { id: 'UCJapf8MGSsZAH_fetq9o3jg', name: 'The Knicks Wall' },
+      { id: 'UCjuSAS6zindcyhPMu6EzEnw', name: 'Locked On Knicks' },
+      { id: 'UCcEIeG02IB5EurotNdpV33Q', name: 'Knicks Nation' },
+      { id: 'UCRG8WTYEujgMd_C_f2MflAg', name: 'Knicks Central' },
+      { id: 'UCIwcLAjjqbRdSmsQYs3fOUQ', name: 'SNY', match: /knick/i },
+      { id: 'UChU3XsRYdEqexby9F8dk2eg', name: 'MSG', match: /knick/i },
+    ],
   },
   nyy: {
     feeds: [
@@ -33,12 +50,26 @@ export const CROWD: Partial<Record<Brand, CrowdConfig>> = {
       { uri: at('hiir25vfvvwa6dmti5mu2gah', 'yankees-live'), name: 'Yankees Live' },
       { uri: at('s2lsrwxwgxgtc7otp7wwx5jv', 'newyorkyankees'), name: 'New York Yankees' },
     ],
+    reddit: { sub: 'NYYankees', live: /^\W*game thread/i, post: /post[- ]?game thread/i },
+    youtube: [
+      { id: 'UCzcaZfAmCJlCSoBOiNWx20Q', name: "Talkin' Yanks" },
+      { id: 'UCdK9C3TlqNQJWSx708Tu0SA', name: 'YankeesFanTV' },
+      { id: 'UCH5857VCyYLAzsWr9vHk4sQ', name: 'Locked On Yankees' },
+      { id: 'UCl9E4Zxa8CVr2LBLD0_TaNg', name: 'Jomboy Media', match: /yank/i },
+      { id: 'UCIwcLAjjqbRdSmsQYs3fOUQ', name: 'SNY', match: /yank/i },
+    ],
   },
   ufc: {
     feeds: [
       { uri: at('muf7q62o2yetqynzx66juk5v', 'aaanl4wevzpom'), name: 'MMA Sky' },
       { uri: at('r57v25jr2wydnwok62mc3qid', 'aaaddvzp7trk2'), name: 'UFC' },
     ],
+    youtube: [
+      { id: 'UCE-gv6zO4Qo6AAZiLvuVN3w', name: 'The MMA Guru' },
+      { id: 'UCuxpZGa8UolIUplRe8AGWAw', name: 'The MMA Guru' },
+      { id: 'UCJwzYDWMjcrm49k7gmyE1tg', name: 'MMA Junkie', match: /ufc|live|fight/i },
+    ],
+    reddit: { sub: 'MMA', live: /live discussion|discussion thread/i, post: /post[- ]?fight|post[- ]?event/i },
     topic: /\bufc|\bmma\b|fight|knock ?out|\bko\b|tko|submission|choke|decision|judges|octagon|belt|dana white|rogan|cormier|anik|weigh-?in|main card|prelims/i,
   },
   golf: {
@@ -46,9 +77,26 @@ export const CROWD: Partial<Record<Brand, CrowdConfig>> = {
       { uri: at('2cb5csiezndhoul7zjsusmyn', 'aaaf2lawpqvqg'), name: 'The Golf Feed' },
       { uri: at('ftfatua44z654sdlx65urvn4', 'aaad2mlgjxht2'), name: "Women's Golf" },
     ],
+    youtube: [
+      { id: 'UCZn1UAWT9W0pLTWCdt8CTBg', name: 'No Laying Up' },
+      { id: 'UC5igJFdBQVqg7hXFI7075OQ', name: 'Golf Channel', match: /live|round|watch/i },
+    ],
+    reddit: { sub: 'golf', live: /discussion|round \d|final round|live thread/i },
     topic: /\bpga\b|lpga|liv\b|tgl|korn ferry|dp world|birdie|eagle|bogey|par\b|putt|leaderboard|tee shot|fairway|the green|cut line|masters|us open|the open|ryder|scheffler|mcilroy|rory|schauffele|morikawa|rahm|deChambeau|spieth|thomas|koepka|korda|tiger|woods/i,
   },
-  // Royal Blue: Joe took Bluesky out of the Giants app, so no crowd there.
+  // Royal Blue: Joe took Bluesky out of the Giants app, so the Giants crowd is
+  // Reddit and YouTube only, and shows once one of those keys is in.
+  giants: {
+    feeds: [],
+    reddit: { sub: 'NYGiants', live: /^\W*game thread/i, post: /post[- ]?game thread/i },
+    youtube: [
+      { id: 'UC7ObcUyUnDoydrRpmwu4Uew', name: "Talkin' Giants" },
+      { id: 'UCF43vQxpAXznMX_UYPtqv8A', name: 'Giants Fan TV' },
+      { id: 'UC4XGArSg0rCTBUkn0MPyQtQ', name: 'Big Blue View' },
+      { id: 'UCVmzf-nD8oaTBShrW_zTeXA', name: 'Locked On Giants' },
+      { id: 'UCIwcLAjjqbRdSmsQYs3fOUQ', name: 'SNY', match: /giants/i },
+    ],
+  },
 }
 
 interface FeedItem {
@@ -103,7 +151,8 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  * at most 4 per person so one loud fan can't take over the column.
  * `words` (opponent, fighters, players on the leaderboard) widen a topic filter.
  */
-export async function fetchCrowd(cfg: CrowdConfig, since: number, words: string[] = [], get: (u: string) => Promise<unknown> = getJson): Promise<Post[]> {
+export async function fetchCrowd(cfg: CrowdConfig, since: number, words: string[] = [], opts: { live?: boolean; get?: (u: string) => Promise<unknown> } = {}): Promise<Post[]> {
+  const get = opts.get ?? getJson
   const extra = words.filter((w) => w.length > 2).map(esc)
   const topic = cfg.topic ? new RegExp(`${cfg.topic.source}${extra.length ? '|' + extra.join('|') : ''}`, 'i') : null
   const pages = await Promise.allSettled(
@@ -122,6 +171,10 @@ export async function fetchCrowd(cfg: CrowdConfig, since: number, words: string[
       return out
     }),
   )
+  const extraPosts = await Promise.allSettled([
+    cfg.reddit ? fetchRedditThread(cfg.reddit, since, !!opts.live) : Promise.resolve([]),
+    cfg.youtube && opts.live ? fetchLiveChats(cfg.youtube) : Promise.resolve([]),
+  ])
   const seen = new Set<string>()
   const texts = new Set<string>()
   const per = new Map<string, number>()
@@ -136,6 +189,17 @@ export async function fetchCrowd(cfg: CrowdConfig, since: number, words: string[
       if (topic && !topic.test(p.text)) continue
       const key = p.text.toLowerCase().replace(/\W+/g, '')
       if (texts.has(key)) continue
+      texts.add(key)
+      posts.push({ ...p, via: 'bluesky' })
+    }
+  }
+  for (const r of extraPosts) {
+    if (r.status !== 'fulfilled') continue
+    for (const p of r.value) {
+      if (seen.has(p.id) || new Date(p.createdAt).getTime() < since) continue
+      seen.add(p.id)
+      const key = p.text.toLowerCase().replace(/\W+/g, '')
+      if (key.length > 3 && texts.has(key)) continue
       texts.add(key)
       posts.push(p)
     }
