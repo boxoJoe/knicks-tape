@@ -302,12 +302,24 @@ async function isone(): Promise<IsoSnapshot> {
  */
 async function pjmGridStatus(p: IsoSnapshot, key: string): Promise<IsoSnapshot> {
   const s: IsoSnapshot = { ...p, missing: [] }
+  // Grid Status limits calls per second and per minute. Calls are spaced from the end of the one before,
+  // and a "too many requests" answer is waited out (as long as the answer says, at most 20 s) and tried twice more.
   let last = 0
-  const q = async (dataset: string, from: Date, to: Date, extra: Record<string, string> = {}) => {
-    await sleep(Math.max(0, 1300 - (Date.now() - last)))
-    last = Date.now()
-    return get(`https://api.gridstatus.io/v1/datasets/${dataset}/query?${new URLSearchParams({ start_time: iso(from), end_time: iso(to), return_format: 'json', limit: '2000', ...extra })}`, { headers: { 'x-api-key': key } })
+  let limited = false
+  const gs = async (path: string): Promise<string> => {
+    for (let tries = 0; ; tries++) {
+      await sleep(Math.max(0, 2500 - (Date.now() - last)))
+      const r = await fetch(`https://api.gridstatus.io/v1/${path}`, { headers: { 'User-Agent': UA, Accept: 'application/json', 'x-api-key': key }, signal: AbortSignal.timeout(25000) })
+      const body = await r.text()
+      last = Date.now()
+      if (r.ok) return body
+      if (r.status === 429) limited = true
+      if (r.status !== 429 || tries >= 2) throw new Error(`HTTP ${r.status} ${body.replace(/\s+/g, ' ').slice(0, 160)}`)
+      const wait = Number(r.headers.get('retry-after'))
+      await sleep(Math.min(20, wait > 0 ? wait : 6 * (tries + 1)) * 1000)
+    }
   }
+  const q = (dataset: string, from: Date, to: Date, extra: Record<string, string> = {}) => gs(`datasets/${dataset}/query?${new URLSearchParams({ start_time: iso(from), end_time: iso(to), return_format: 'json', limit: '2000', ...extra })}`)
   const places = { filter_column: 'location_type', filter_value: 'HUB,ZONE', filter_operator: 'in', columns: 'interval_start_utc,location,location_type,lmp,congestion' }
   const label = (n: string, zone: boolean) => PJM_HUBS[n] ?? (zone ? `${n} zone` : n)
   const tenAgo = new Date(now.getTime() - 10 * 60e3)
@@ -347,16 +359,19 @@ async function pjmGridStatus(p: IsoSnapshot, key: string): Promise<IsoSnapshot> 
     const have = new Set(load.map((x) => x.t))
     s.load = mergeLoad(p.load, { actual: [...(p.load?.actual ?? []).filter((x) => x.t >= cut && !have.has(x.t)), ...load].sort((a, b) => a.t.localeCompare(b.t)) })
   }
-  // The mix is kept in 15-minute slots, so it is read only when the newest slot has aged out.
-  const mixAge = p.mix?.rows.length ? now.getTime() - new Date(p.mix.rows.at(-1)!.t).getTime() : Infinity
-  if (mixAge > 14 * 60e3) s.mix = await mixStep(p, 'PJM fuel mix (Grid Status)', 'Grid Status', async () => parseGsFuelMix(await q('pjm_fuel_mix', new Date(now.getTime() - 12 * 60e3), now)))
-  // Once an hour, log how much of the plan's allowance the month has used.
-  if (now.getUTCMinutes() < 6) {
+  // PJM's fuel mix is hourly and arrives late, so only hours after the newest one on file are asked for.
+  const mixLast = p.mix?.rows.at(-1)?.t
+  const mixFrom = new Date(Math.max(now.getTime() - 6 * 3600e3, mixLast ? new Date(mixLast).getTime() + 60e3 : 0))
+  const mixNew = await step('PJM fuel mix (Grid Status)', async () => parseGsFuelMix(await q('pjm_fuel_mix', mixFrom, now)), [] as MixRow[], !!mixLast && now.getTime() - new Date(mixLast).getTime() < 3 * 3600e3)
+  if (mixNew.length) s.mix = keepMix(p.mix, mixNew, 'Grid Status', now.getTime())
+  // Once an hour, or whenever a call was turned away, log the plan's allowance and its rate limits.
+  if (now.getUTCMinutes() < 6 || limited) {
     try {
-      const u = JSON.parse(await get('https://api.gridstatus.io/v1/api_usage', { headers: { 'x-api-key': key } })) as { plan_name?: string; limits?: Record<string, number>; current_period_usage?: Record<string, number> }
-      report.push(`note Grid Status usage (${u.plan_name ?? 'plan'}): ${u.current_period_usage?.total_api_rows_returned ?? '?'} of ${u.limits?.api_rows_returned_limit ?? '?'} rows, ${u.current_period_usage?.total_requests ?? '?'} of ${u.limits?.api_requests_limit ?? '?'} requests this period`)
+      const u = JSON.parse(await gs('api_usage')) as { plan_name?: string; limits?: Record<string, number>; current_period_usage?: Record<string, number> }
+      const l = u.limits ?? {}
+      report.push(`note Grid Status usage (${u.plan_name ?? 'plan'}): ${u.current_period_usage?.total_api_rows_returned ?? '?'} of ${l.api_rows_returned_limit ?? '?'} rows, ${u.current_period_usage?.total_requests ?? '?'} of ${l.api_requests_limit ?? '?'} requests this period; rate limits ${l.per_second_api_rate_limit ?? '?'}/s, ${l.per_minute_api_rate_limit ?? '?'}/min, ${l.per_hour_api_rate_limit ?? '?'}/h, ${l.api_rows_per_response_limit ?? '?'} rows a response`)
     } catch (e) {
-      report.push(`note Grid Status usage: ${(e as Error).message.slice(0, 80)}`)
+      report.push(`note Grid Status usage: ${(e as Error).message.slice(0, 200)}`)
     }
   }
   if (rt.length || load.length) s.updatedAt = iso(now)
