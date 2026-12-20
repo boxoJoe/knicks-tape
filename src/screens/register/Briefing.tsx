@@ -217,7 +217,7 @@ export function EconomyStrip({ go }: { go?: (r: string) => void }) {
   const next = (reg.econCalendar ?? []).filter((e) => new Date(e.date).getTime() > Date.now() - 3600e3).slice(0, 4)
   if (!quotes.length && !next.length) return null
   return (
-    <Mod title="Economy" note="Markets, rates and oil" action={go && <button className="reg-more" onClick={() => go('reg-signals')}>All signals</button>}>
+    <Mod title="Economy" note="Daily closes: markets, rates, oil" action={go && <button className="reg-more" onClick={() => go('reg-signals')}>All signals</button>}>
       {quotes.length > 0 && <div className="reg-quotes">{quotes.map((q) => <QuoteTile key={q.id} q={q} />)}</div>}
       {next.length > 0 && (
         <ul className="reg-econ-cal">

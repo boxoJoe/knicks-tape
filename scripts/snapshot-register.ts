@@ -4,13 +4,15 @@
 // global disasters, travel advisories and Wikipedia's daily current events.
 // Writes src/data/register.json. Run by the scheduled GitHub build every 10 minutes.
 //   node scripts/snapshot-register.ts
+// Optional: FRED_API_KEY (free from fred.stlouisfed.org) fills the economy strip's markets,
+// oil, jobs and inflation tiles and the report dates through the St. Louis Fed's API.
 // Optional: CONGRESS_API_KEY (free from api.data.gov) adds committee hearings with
 // witnesses and testimony, and the bill tracker. Without it a shared demo key is tried.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import {
-  ADVISORY_URL, congressFor, EMPTY_REGISTER, FR_PRESIDENTIAL, FR_RULES, FRED, FRED_URL, GDACS_URL, mergeMarkets, NWS_URL, parseAdvisories, parseCongressBills, parseCurrentEvents,
-  parseElectionCalendar, parseFederalRegister, parseFedCalendar, parseFloor, parseFred, parseGdacs, parseGovInfo, parseHouseRoll, parseIcs, parseMeeting, parseNws, parsePolymarket, parseQuakes, parseSenateHearings,
-  parseSenateVotes, parseUsElectionDates, parseYahoo, POLYMARKET, USGS_URL, usElectionDays, YAHOO, YAHOO_URL, type EconEvent, type Election, type Hearing, type Quote, type RegisterData, type Vote,
+  ADVISORY_URL, congressFor, EMPTY_REGISTER, FR_PRESIDENTIAL, FR_RULES, FRED, FRED_API, FRED_RELEASE_API, FRED_RELEASES, FRED_URL, GDACS_URL, mergeMarkets, NWS_URL, parseAdvisories, parseBea, parseCongressBills, parseCurrentEvents,
+  parseElectionCalendar, parseFederalRegister, parseFedCalendar, parseFloor, parseFred, parseFredJson, parseFredReleases, parseGdacs, parseGovInfo, parseHouseRoll, parseIcs, parseMeeting, parseNws, parsePolymarket, parseQuakes, parseSenateHearings,
+  parseSenateVotes, parseTreasury, parseUsElectionDates, POLYMARKET, TREASURY_URL, USGS_URL, usElectionDays, type EconEvent, type Election, type Hearing, type Quote, type RegisterData, type Vote,
 } from '../src/data/register.ts'
 
 const OUT = new URL('../src/data/register.json', import.meta.url).pathname
@@ -207,35 +209,52 @@ const usElections = await step('U.S. election dates', async () => {
   return out.sort((a, b) => a.date.localeCompare(b.date)).filter((e) => !seen.has(e.date + e.text.slice(0, 30)) && seen.add(e.date + e.text.slice(0, 30))).slice(0, 80)
 }, prev.elections.filter((e) => e.us))
 
-// Economy: live quotes from Yahoo, daily closes and monthly readings from FRED behind them.
-const BROWSER = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
-const getAs = async (url: string, ms = 15000) => {
-  const r = await fetch(url, { headers: { 'User-Agent': BROWSER, Accept: '*/*', 'Accept-Language': 'en-US,en;q=0.9' }, signal: AbortSignal.timeout(ms) })
-  if (!r.ok) throw new Error(`HTTP ${r.status}`)
-  return r.text()
-}
+// Economy, from sources published for programs to read: Treasury's yield curve, the St. Louis
+// Fed (its API when FRED_API_KEY is set, otherwise its public CSV download), BEA's and the
+// Federal Reserve's calendars, and the BLS release calendar. A source that says no is left alone.
+const FRED_KEY = process.env.FRED_API_KEY?.trim() ?? ''
 const quotes = await step('economy quotes', async () => {
   const errs: string[] = []
-  const soft = async <T,>(name: string, p: Promise<T | null>) => p.catch((e) => (errs.push(`${name} ${(e as Error).message}`), null))
+  const soft = async <T,>(name: string, p: Promise<T>, empty: T) => p.catch((e) => (errs.push(`${name} ${(e as Error).message}`), empty))
   const from = new Date(now.getTime() - 430 * 864e5).toISOString().slice(0, 10)
-  const [y, f] = await Promise.all([
-    Promise.all(YAHOO.map((d) => soft(d.id, getAs(YAHOO_URL(d.symbol)).then((raw) => parseYahoo(raw, d))))),
-    Promise.all(FRED.map((d) => soft(d.series, getAs(FRED_URL(d.series, from), 25000).then((raw) => parseFred(raw, d))))),
+  const ym = (d: Date) => `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+  const [treasury, f] = await Promise.all([
+    soft('Treasury', Promise.all([get(TREASURY_URL(ym(new Date(now.getTime() - 25 * 864e5))), 'application/xml', 25000), get(TREASURY_URL(ym(now)), 'application/xml', 25000).catch(() => '')]).then(parseTreasury), [] as Quote[]),
+    Promise.all(FRED.map((d) => soft(`FRED ${d.series}`, FRED_KEY ? get(FRED_API(d.series, from, FRED_KEY), 'application/json', 25000).then((raw) => parseFredJson(raw, d)) : get(FRED_URL(d.series, from), 'text/csv, */*', 25000).then((raw) => parseFred(raw, d)), null))),
   ])
   const m = new Map<string, Quote>()
   for (const q of f) if (q) m.set(q.id, q)
-  for (const q of y) if (q) m.set(q.id, q) // fresher than FRED's daily close
-  notes.push(`note economy: Yahoo ${y.filter(Boolean).length}/${YAHOO.length}, FRED ${f.filter(Boolean).length}/${FRED.length}${errs.length ? ` (${errs.slice(0, 4).join(', ')})` : ''}`)
-  const order = ['spx', 'dow', 'ndq', 'us2', 'us10', 'us30', 'fed', 'wti', 'brent', 'gold', 'dxy', 'vix', 'unrate', 'cpi', 'us5']
+  for (const q of treasury) m.set(q.id, q) // Treasury's own figure for its own securities
+  notes.push(`note economy: Treasury ${treasury.length}, FRED ${f.filter(Boolean).length}/${FRED.length} (${FRED_KEY ? 'API key' : 'no key, public CSV'})${errs.length ? ` (${errs.slice(0, 3).join(', ')})` : ''}`)
+  const order = ['spx', 'dow', 'ndq', 'us2', 'us10', 'us30', 'fed', 'wti', 'brent', 'dxy', 'vix', 'unrate', 'cpi']
   return [...m.values()].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
 }, prev.quotes ?? [])
 const econCalendar = await step('economic calendar', async () => {
   const out: EconEvent[] = []
   const errs: string[] = []
-  await getAs('https://www.bls.gov/schedule/news_release/bls.ics').then((ics) => out.push(...parseIcs(ics, /employment situation|consumer price index|producer price index|job openings|employment cost|real earnings/i).map((e) => ({ ...e, label: e.label.replace(/^Employment Situation.*/i, 'Jobs report').replace(/^Consumer Price Index.*/i, 'Inflation report (CPI)').replace(/^Producer Price Index.*/i, 'Wholesale prices (PPI)').replace(/^Job Openings.*/i, 'Job openings (JOLTS)') })))).catch((e) => errs.push(`BLS ${(e as Error).message}`))
-  await getAs('https://www.federalreserve.gov/json/calendar.json').then((raw) => out.push(...parseFedCalendar(raw))).catch((e) => errs.push(`Fed ${(e as Error).message}`))
+  const head = (raw: string) => `${raw.length} bytes, starts "${raw.replace(/\s+/g, ' ').slice(0, 180)}"`
+  if (FRED_KEY) for (const r of FRED_RELEASES) await get(FRED_RELEASE_API(r.id, FRED_KEY)).then((raw) => out.push(...parseFredReleases(raw, r.label).slice(0, 2))).catch((e) => errs.push(`FRED release ${r.id} ${(e as Error).message}`))
+  else
+    await get('https://www.bls.gov/schedule/news_release/bls.ics', 'text/calendar, */*')
+      .then((ics) => out.push(...parseIcs(ics, /employment situation|consumer price index/i).map((e) => ({ ...e, label: e.label.replace(/^Employment Situation.*/i, 'Jobs report').replace(/^Consumer Price Index.*/i, 'Inflation report (CPI)') })).slice(0, 4)))
+      .catch((e) => errs.push(`BLS ${(e as Error).message}`))
+  await get('https://www.federalreserve.gov/json/calendar.json')
+    .then((raw) => {
+      const found = parseFedCalendar(raw)
+      if (!found.length) errs.push(`Fed 0 meetings from ${head(raw)}`)
+      out.push(...found.slice(0, 3))
+    })
+    .catch((e) => errs.push(`Fed ${(e as Error).message}`))
+  await get('https://apps.bea.gov/API/signup/release_dates.json')
+    .then((raw) => {
+      const found = parseBea(raw)
+      if (!found.length) errs.push(`BEA 0 dates from ${head(raw)}`)
+      const seen = new Set(out.map((e) => e.label + e.date.slice(0, 10)))
+      out.push(...found.filter((e) => !seen.has(e.label + e.date.slice(0, 10))).slice(0, 4))
+    })
+    .catch((e) => errs.push(`BEA ${(e as Error).message}`))
   if (errs.length) notes.push(`note economic calendar: ${errs.join(', ')}`)
-  if (!out.length) throw new Error(errs.join(', ') || 'empty')
+  if (!out.length) throw new Error('no dates')
   return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 14)
 }, (prev.econCalendar ?? []).filter((e) => e.date > new Date(now.getTime() - 6 * 3600e3).toISOString()))
 
