@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Icon } from './components/Icon'
 import type { Story } from './data/types'
 import { tap, thump } from './lib/haptics'
@@ -225,6 +225,12 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   const [picker, setPicker] = useState(false)
   const [story, setStory] = useState<Story | null>(null)
   const [more, setMore] = useState(false)
+  // Unfolded: every section sits in a labeled bar along the bottom. When the
+  // labels don't all fit it scrolls sideways; keep the current one in view.
+  const dockRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    dockRef.current?.querySelector<HTMLElement>('.tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [route, posture])
   const [bb, setBb] = useState(0)
   const { refresh, feed } = useApp()
   useBackToClose(story !== null, () => setStory(null))
@@ -428,21 +434,6 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
 
   return (
     <div className={`app ${brand === 'strip' ? 'funnies' : brand} ${posture}${split ? ' split' : ''}${tabletop && (route === 'game' || route === 'ufc-fight' || route === 'nyy-game' || route === 'nyg-game') ? ' tt' : ''}`}>
-      {posture !== 'folded' && (
-        <nav className="side" aria-label="Sections">
-          <button className="brand" onClick={onLogo} aria-label={`${BRANDS[brand].name}: bing bong, switch apps`} aria-haspopup="dialog">
-            <BrandMark brand={brand} size={40} />
-            <span className="brand-name">{BRANDS[brand].name}</span>
-          </button>
-          {NAV.map((n) => (
-            <button key={n.id} className={route === n.id ? 'side-btn on' : 'side-btn'} aria-current={route === n.id ? 'page' : undefined} onClick={() => go(n.id)}>
-              <Icon name={n.icon} />
-              <span>{n.label}</span>
-            </button>
-          ))}
-        </nav>
-      )}
-
       <main className="content">
         <div className={ptr.busy ? 'ptr busy' : 'ptr'} style={{ height: ptr.pull, opacity: Math.min(1, ptr.pull / 50) }} aria-live="polite">
           <span className="ptr-mark" style={{ transform: `rotate(${ptr.pull * 4}deg)` }}>
@@ -484,6 +475,17 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
             <Icon name="more" />
             <span>More</span>
           </button>
+        </nav>
+      )}
+
+      {posture !== 'folded' && (
+        <nav className="tabs dock" aria-label="Sections" ref={dockRef} style={{ '--n': NAV.length } as CSSProperties}>
+          {NAV.map((n) => (
+            <button key={n.id} className={route === n.id ? 'tab on' : 'tab'} aria-current={route === n.id ? 'page' : undefined} onClick={() => go(n.id)}>
+              <Icon name={n.icon} />
+              <span>{n.label}</span>
+            </button>
+          ))}
         </nav>
       )}
 

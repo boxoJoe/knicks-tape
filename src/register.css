@@ -14,12 +14,9 @@
   --serif: 'Iowan Old Style', 'Charter', Georgia, 'Times New Roman', serif;
   --map-land: light-dark(#d9d2c1, #263247);
 }
-:root[data-brand='register'] .side { background: light-dark(#f2eee4, #070b12); }
-:root[data-brand='register'] .side-btn.on { background: #0f1d33; color: #efe6d2; box-shadow: inset 3px 0 #c8102e; }
 :root[data-brand='register'] .tab.on { color: light-dark(#a10d25, #ff6b80); }
 :root[data-brand='register'] .chip.on { background: light-dark(#0f1d33, #efe6d2); color: light-dark(#efe6d2, #0f1d33); }
 :root[data-brand='register'] .primary { background: #0f1d33; color: #efe6d2; }
-:root[data-brand='register'] .brand-name { font-family: var(--serif); font-weight: 700; font-size: 22px; letter-spacing: -0.01em; }
 :root[data-brand='register'] .top h1 { font-family: var(--serif); font-weight: 700; letter-spacing: -0.015em; font-size: clamp(28px, 5vw, 36px); }
 :root[data-brand='register'] .h2 { font-family: var(--serif); font-weight: 700; letter-spacing: -0.01em; }
 :root[data-brand='register'] .story.big h3 { font-family: var(--serif); font-weight: 700; letter-spacing: -0.015em; }

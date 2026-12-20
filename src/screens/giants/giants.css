@@ -12,8 +12,6 @@
   --line: light-dark(#d9e0f0, #1a2a5a);
   --accent-ink: light-dark(#1d47b8, #8fb1ff);
 }
-:root[data-brand='giants'] .side { background: light-dark(#eef2fb, #020617); }
-:root[data-brand='giants'] .side-btn.on { background: #1d47b8; color: #fff; }
 :root[data-brand='giants'] .tab.on { color: light-dark(#1d47b8, #8fb1ff); }
 :root[data-brand='giants'] .primary { background: #1d47b8; color: #fff; }
 :root[data-brand='giants'] .chip.on { background: #1d47b8; color: #fff; }
