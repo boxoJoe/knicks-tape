@@ -274,3 +274,31 @@
 .reg-rail .wire-row { grid-template-columns: 52px 1fr; }
 .reg-rail .wire-hour { padding-top: 10px; }
 .reg-rail .wire-post .post-t { -webkit-line-clamp: 4; }
+
+/* ---- bills: tap to unfold ---- */
+.reg-bills { list-style: none; margin: 0; padding: 0; }
+.reg-bills > li { border-bottom: 1px solid var(--line); }
+.reg-bill { display: grid; gap: 3px; width: 100%; text-align: start; padding: 10px 0; }
+.reg-bill > small { display: flex; gap: 5px; align-items: baseline; color: var(--muted); font-size: 12.5px; }
+.reg-bill > small b { color: var(--ink); }
+.reg-bill .chev { margin-inline-start: auto; font-size: 14px; }
+.reg-bill strong { font: 700 16.5px/1.25 var(--serif); }
+.reg-bill-facts { font-size: 13px; font-weight: 600; color: var(--ink); }
+.reg-bill-latest { font-size: 13px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.reg-bills > li.on { border-inline-start: 3px solid #7c3aed; padding-inline-start: 10px; }
+.reg-bill-open { display: grid; gap: 6px; padding: 0 0 12px; }
+.reg-bill-open h4 { margin: 8px 0 0; font: 700 12px/1.2 var(--text); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.reg-bill-open h4 small { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.reg-bill-p { margin: 0; font-size: 14.5px; line-height: 1.45; }
+.reg-bill-law { margin: 0; font-weight: 700; color: light-dark(#15803d, #4ade80); }
+.reg-bill-path { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 12.5px; }
+.reg-bill-path li { padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.reg-bill-path li.done { background: color-mix(in srgb, #7c3aed 18%, transparent); border-color: transparent; color: var(--ink); }
+.reg-bill-path li.now { background: #7c3aed; border-color: #7c3aed; color: #fff; font-weight: 700; }
+.reg-bill-steps { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 5px; font-size: 13.5px; line-height: 1.35; }
+.reg-bill-steps li { display: grid; grid-template-columns: 54px 1fr; gap: 8px; }
+.reg-bill-steps time { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.reg-bill-who { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 14px; line-height: 1.35; }
+.reg-bill-who dt { color: var(--muted); font-weight: 600; }
+.reg-bill-who dd { margin: 0; }
+.reg-bill-links.row { display: flex; flex-wrap: wrap; gap: 6px 16px; padding-top: 4px; }
