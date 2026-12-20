@@ -185,3 +185,10 @@ sup.cl { font-size: 10px; margin-inline-start: 3px; color: var(--muted); }
 .fx-strip { display: flex; align-items: center; gap: 8px; margin: 10px 14px 0; padding: 8px 12px; border-radius: 12px; background: rgba(11,34,101,.72); color: #fff; text-decoration: none; font-variant-numeric: tabular-nums; position: relative; z-index: 2; }
 .fx-strip span { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; opacity: .75; }
 .fx-strip small { flex: 1; min-width: 0; text-align: center; font-size: 11.5px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.fx-at { text-transform: none; letter-spacing: 0; }
+.fx-livedot { animation: fx-pulse 1.6s ease-in-out infinite; }
+@keyframes fx-pulse { 50% { opacity: .55; } }
+.fx-flash { animation: fx-flash 1.4s ease-out; }
+@keyframes fx-flash { from { color: #ffd34d; } }
+@media (prefers-reduced-motion: reduce) { .fx-livedot, .fx-flash { animation: none; } }

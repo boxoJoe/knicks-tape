@@ -1,8 +1,8 @@
 // Fetches every feed once and writes src/data/snapshot.json, which the static
 // preview (and the app's very first launch offline) shows until live feeds load.
 //   node scripts/snapshot-feeds.ts            (Node 22.18+, behind a proxy add NODE_USE_ENV_PROXY=1)
-import { rmSync, writeFileSync } from 'node:fs'
-import { seal } from '../src/data/vault.ts'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { open as unseal, seal, type FullText } from '../src/data/vault.ts'
 import { fetchSource } from '../src/data/adapters.ts'
 import { BLUESKY as KNICKS_BLUESKY, SOURCES as KNICKS_SOURCES } from '../src/data/sources.ts'
 import { UFC_BLUESKY, UFC_SOURCES } from '../src/data/ufc-sources.ts'
@@ -97,6 +97,24 @@ for (const a of BLUESKY) {
 }
 posts.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 
+// Text already pulled on an earlier run is reused instead of asking the publisher again every
+// few minutes, and a story that has left the feed keeps its text while the app still lists it.
+// The file between runs (.cache/<app>text.enc.json) is encrypted with the same passphrase as
+// the vault, so full articles never sit anywhere in the clear.
+const KEPT_FILE = new URL(`../.cache/${pre}text.enc.json`, import.meta.url).pathname
+type Kept = { text: Record<string, { t: number; body: string[] }>; miss: Record<string, number> }
+let kept: Kept = { text: {}, miss: {} }
+if (PUBLIC && READER_KEY) {
+  try {
+    const k = (await unseal(READER_KEY, JSON.parse(readFileSync(KEPT_FILE, 'utf8')))) as unknown as Kept
+    if (k?.text && k?.miss) kept = k
+  } catch {
+    /* first run, or a new passphrase: start again */
+  }
+}
+const nowMs = Date.now()
+let reused = 0
+
 // Reader mode for the preview: pre-extract article text the way the app does on tap.
 const parse = (html: string) => parseHTML(html).document as unknown as Document
 let extracted = 0
@@ -105,8 +123,21 @@ await Promise.all(
     if (PUBLIC && !READER_KEY) return
     const src = SOURCES.find((x) => x.id === st.sourceId)!
     if (!canExtract(st, src)) return
+    const had = kept.text[st.id]
+    if (had) {
+      st.body = had.body
+      st.full = true
+      st.extracted = true
+      st.minutes = Math.max(1, Math.round(had.body.join(' ').split(/\s+/).length / 230))
+      st.hot = 70
+      reused++
+      return
+    }
+    // a page that gave nothing is asked again after six hours, not every run
+    if (kept.miss[st.id] && nowMs - kept.miss[st.id] < 6 * 3600e3) return
     try {
       const body = await extractText(st.url, get, parse)
+      if (!body) kept.miss[st.id] = nowMs
       if (body) {
         st.body = body
         st.full = true
@@ -116,17 +147,23 @@ await Promise.all(
         extracted++
       }
     } catch {
-      /* keep the excerpt */
+      kept.miss[st.id] = nowMs
     }
   }),
 )
-report.push(`reader mode: pulled full text for ${extracted} stories`)
+report.push(`reader mode: pulled full text for ${extracted} stories, reused ${reused} from earlier runs`)
 
 rmSync(VAULT_OUT, { force: true })
 if (PUBLIC && READER_KEY) {
-  const full: Record<string, string[]> = {}
-  for (const st of all) if (st.full && st.body?.length) full[st.id] = st.body
+  for (const st of all) if (st.full && st.body?.length) kept.text[st.id] = { t: nowMs, body: st.body }
+  // text stays two days after its story was last in a feed (the apps list stories that long)
+  for (const [id, v] of Object.entries(kept.text)) if (nowMs - v.t > 48 * 3600e3) delete kept.text[id]
+  for (const [id, t] of Object.entries(kept.miss)) if (nowMs - t > 48 * 3600e3) delete kept.miss[id]
+  const full: FullText = {}
+  for (const [id, v] of Object.entries(kept.text)) full[id] = v.body
   writeFileSync(VAULT_OUT, JSON.stringify(await seal(READER_KEY, full)))
+  mkdirSync(new URL('../.cache/', import.meta.url).pathname, { recursive: true })
+  writeFileSync(KEPT_FILE, JSON.stringify(await seal(READER_KEY, kept as unknown as FullText)))
   report.push(`private vault: ${Object.keys(full).length} full stories, encrypted`)
 }
 if (PUBLIC) {
