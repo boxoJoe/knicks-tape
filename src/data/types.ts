@@ -13,9 +13,11 @@ export interface Source {
   url: string
   /** Where an adapter pulls from (RSS, Reddit JSON, YouTube channel feed, etc.). */
   /** knicksOnly: keep only Knicks items. match: keep only items matching this regex (case-insensitive). */
-  feed?: { type: 'rss' | 'reddit' | 'youtube' | 'api'; url: string; knicksOnly?: boolean; match?: string }
+  feed?: { type: 'rss' | 'reddit' | 'youtube' | 'api' | 'espn'; url: string; knicksOnly?: boolean; match?: string; channelId?: string }
   /** Which app the source belongs to. Default: the Knicks. */
-  topic?: 'ufc'
+  topic?: 'ufc' | 'golf'
+  /** GolfGrip: equipment / gear outlet (feeds the Equipment tab). */
+  gear?: boolean
   /** News aggregator: Google News (links can't be resolved) or Bing News (links unwrap). */
   agg?: 'gnews' | 'bing'
   color: string
@@ -23,7 +25,7 @@ export interface Source {
   fullText?: boolean
 }
 
-export type StoryTag = 'game' | 'rumor' | 'injury' | 'analysis' | 'feature' | 'highlight' | 'presser'
+export type StoryTag = 'game' | 'rumor' | 'injury' | 'analysis' | 'feature' | 'highlight' | 'presser' | 'gear'
 
 export interface Story {
   id: string
@@ -135,4 +137,6 @@ export interface Account {
   role: string // "SNY", "Fan", "The Athletic"…
   /** Mixed-topic accounts: keep only posts matching this regex. */
   match?: string
+  /** How many days of posts to keep (default 10). */
+  days?: number
 }

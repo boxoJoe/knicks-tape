@@ -46,7 +46,7 @@ export function parseYouTube(src: Source, xml: string): Video[] {
 }
 
 export async function fetchVideos(src: Source, get: Fetcher, knownId?: string | null): Promise<{ videos: Video[]; channelId: string | null }> {
-  const channelId = knownId ?? channelIdFrom(await get(src.feed!.url))
+  const channelId = knownId ?? src.feed?.channelId ?? channelIdFrom(await get(src.feed!.url))
   if (!channelId) return { videos: [], channelId: null }
   const xml = await get(`https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`)
   return { videos: parseYouTube(src, xml), channelId }
@@ -60,7 +60,7 @@ interface BskyFeedItem {
     uri: string
     author: { handle: string; displayName?: string; avatar?: string }
     record: { text: string; createdAt: string; reply?: unknown }
-    embed?: { images?: { thumb: string }[]; external?: { thumb?: string } }
+    embed?: { images?: { thumb: string }[]; external?: { thumb?: string; title?: string; uri?: string } }
     likeCount?: number
     repostCount?: number
     replyCount?: number
@@ -72,7 +72,7 @@ const toPost = ({ post: p }: BskyFeedItem): Post => ({
   id: p.uri,
   handle: p.author.handle,
   name: p.author.displayName || p.author.handle,
-  text: p.record.text.replace(/\s*[\n\u2028]+\s*/g, ' '),
+  text: (p.record.text || p.embed?.external?.title || '').replace(/\s*[\n\u2028]+\s*/g, ' '),
   createdAt: p.record.createdAt,
   url: `https://bsky.app/profile/${p.author.handle}/post/${p.uri.split('/').pop()}`,
   likes: p.likeCount ?? 0,
@@ -86,9 +86,9 @@ const toPost = ({ post: p }: BskyFeedItem): Post => ({
 export async function fetchAuthorPosts(acct: Account, get: Fetcher, limit = 15): Promise<Post[]> {
   const raw = await get(`${BSKY}/app.bsky.feed.getAuthorFeed?actor=${encodeURIComponent(acct.handle)}&limit=${limit}&filter=posts_no_replies`)
   const { feed } = JSON.parse(raw) as { feed: BskyFeedItem[] }
-  const cutoff = Date.now() - 10 * 864e5 // keep the beat fresh: last 10 days
+  const cutoff = Date.now() - (acct.days ?? 10) * 864e5 // keep the beat fresh: last 10 days (per account)
   const only = acct.match ? new RegExp(acct.match, 'i') : null
-  return feed.filter((i) => !i.reason && !i.post.record.reply && new Date(i.post.record.createdAt).getTime() > cutoff && (!only || only.test(i.post.record.text))).map(toPost)
+  return feed.filter((i) => !i.reason && !i.post.record.reply && new Date(i.post.record.createdAt).getTime() > cutoff && (!only || only.test(i.post.record.text))).map(toPost).filter((p) => p.text)
 }
 
 /** Find accounts by keyword (used to build the BLUESKY list). */

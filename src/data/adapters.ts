@@ -53,8 +53,23 @@ function ufcTags(text: string): StoryTag[] {
   return t
 }
 
-function tagsFor(text: string, topic?: Source['topic']): StoryTag[] {
+// Golf: tour moves and field news are the "rumors"; withdrawals are the "injuries".
+function golfTags(text: string, gear?: boolean): StoryTag[] {
+  const t: StoryTag[] = []
+  if (/commits?|field (for|set)|joins?|leav(es|ing)|defect|signs? with|sources?:|per sources|in talks|reinstat|return(s|ing)? to|qualif|exempt|card|sponsor|captain|vice captain|picks?\b|liv (golf )?(deal|merger|bankrupt|liquidat)|merger|pif|framework/i.test(text)) t.push('rumor')
+  if (/injur|withdr(aw|ew)|\bwd\b|surgery|back (issue|injury)|wrist|illness|disqualif|\bdq\b|suspend|out for the season|miss(es)? the cut/i.test(text)) t.push('injury')
+  if (/wins?\b|won\b|victory|champion\b|takes (the )?lead|leads?\b|leaderboard|round \d|first round|second round|third round|final round|tee times|pairings|playoff|hole-in-one|ace\b|shoots|fires|cards? a|\d{2} to (lead|win)|results?/i.test(text)) t.push('game')
+  if (/breakdown|analysis|predictions?|picks|odds|betting|preview|power rank|ranking|strokes gained|stats|how |why /i.test(text)) t.push('analysis')
+  if (gear || GEAR_RE.test(text)) t.push('gear')
+  if (/highlight|watch:|video|every shot/i.test(text)) t.push('highlight')
+  if (/press conference|presser|interview|said|says/i.test(text)) t.push('presser')
+  return t
+}
+const GEAR_RE = /\b(driver|drivers|fairway woods?|hybrids?|irons|wedges?|putters?|golf balls?|shafts?|launch monitor|rangefinder|witb|what'?s in the bag|equipment|gear|club review|new clubs?|conforming list|prototype)\b/i
+
+function tagsFor(text: string, topic?: Source['topic'], gear?: boolean): StoryTag[] {
   if (topic === 'ufc') return ufcTags(text)
+  if (topic === 'golf') return golfTags(text, gear)
   const t: StoryTag[] = []
   if (/trade|rumou?r|target|interest|deadline|free agen|sign(s|ed|ing)? |extension/i.test(text)) t.push('rumor')
   if (/injur|ankle|knee|hamstring|out for|questionable|day-to-day|sidelined|return(s)? from/i.test(text)) t.push('injury')
@@ -113,7 +128,7 @@ export function parseRss(src: Source, xml: string): Story[] {
       author: author || undefined,
       url: link,
       publishedAt: new Date(date || Date.now()).toISOString(),
-      tags: tagsFor(text, src.topic),
+      tags: tagsFor(text, src.topic, src.gear),
       players: src.topic ? [] : playersIn(text),
       minutes: isFull ? Math.max(1, Math.round(words / 230)) : undefined,
       body: body.length ? body : undefined,
@@ -140,15 +155,41 @@ export function parseReddit(src: Source, raw: string): Story[] {
       author: p.author ? `u/${p.author}` : undefined,
       url: `https://www.reddit.com${p.permalink}`,
       publishedAt: new Date(p.created_utc * 1000).toISOString(),
-      tags: tagsFor(p.title, src.topic),
+      tags: tagsFor(p.title, src.topic, src.gear),
       players: src.topic ? [] : playersIn(p.title),
       body: p.selftext ? paragraphs(p.selftext.replace(/\n\n/g, '</p>')) : undefined,
       hot: Math.min(100, 30 + Math.round(Math.log10(p.score + 1) * 18)),
     }))
 }
 
+interface EspnArticle { id: number; headline: string; description?: string; published: string; type?: string; byline?: string; premium?: boolean; links?: { web?: { href?: string } }; images?: { url: string }[] }
+
+/** ESPN's JSON news feed (site.api.espn.com/.../news): readable from any web page. */
+export function parseEspnNews(src: Source, raw: string): Story[] {
+  const { articles = [] } = JSON.parse(raw) as { articles?: EspnArticle[] }
+  return articles
+    .filter((a) => a.links?.web?.href && a.headline)
+    .map((a) => {
+      const text = `${a.headline} ${a.description ?? ''}`
+      return {
+        id: `espn-${a.id}`,
+        sourceId: src.id,
+        title: decode(a.headline),
+        dek: a.description && a.description !== a.headline ? decode(a.description) : undefined,
+        author: a.byline || undefined,
+        url: a.links!.web!.href!,
+        publishedAt: new Date(a.published).toISOString(),
+        tags: tagsFor(text, src.topic, src.gear).concat(a.type === 'Media' ? (['highlight'] as StoryTag[]) : []),
+        players: [],
+        body: a.description ? [decode(a.description)] : undefined,
+        hot: a.type === 'Media' ? 50 : 60,
+      }
+    })
+}
+
 export async function fetchSource(src: Source, get: Fetcher): Promise<Story[]> {
   if (!src.feed || src.feed.type === 'youtube') return []
   const raw = await get(src.feed.url)
+  if (src.feed.type === 'espn') return parseEspnNews(src, raw)
   return src.feed.type === 'reddit' ? parseReddit(src, raw) : parseRss(src, raw)
 }

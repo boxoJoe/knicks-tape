@@ -10,8 +10,9 @@ import type { Story } from '../data/types'
 import { gameDay, gameTime } from '../lib/time'
 import { useApp } from '../state'
 import { UfcHero } from './ufc/UfcHero'
+import { GolfHero } from './golf/GolfHero'
 
-type Filter = 'all' | 'news' | 'blog' | 'rumor' | 'injury' | 'social' | 'result'
+type Filter = 'all' | 'news' | 'blog' | 'rumor' | 'injury' | 'social' | 'result' | 'gear' | 'highlight'
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'Top' },
   { id: 'news', label: 'News' },
@@ -29,6 +30,21 @@ const UFC_FILTERS: { id: Filter; label: string }[] = [
   { id: 'blog', label: 'Blogs' },
   { id: 'social', label: 'Reddit' },
 ]
+
+// GolfGrip: no Reddit pane; highlights (tour and major channels) instead.
+const GOLF_FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'Top' },
+  { id: 'highlight', label: 'Highlights' },
+  { id: 'result', label: 'Results' },
+  { id: 'rumor', label: 'Tour moves' },
+  { id: 'injury', label: 'WDs' },
+  { id: 'gear', label: 'Gear' },
+  { id: 'news', label: 'News' },
+  { id: 'blog', label: 'Blogs' },
+]
+/** Golf highlight videos: tour, major and TV channels, plus anything titled as highlights. */
+const HL = /highlight|every shot|best shots|round \d|final round|recap|hole-in-one|\bace\b|condensed|extended/i
+const HL_CHANNELS = /^yt-(pgatour|dpwt|kft|lpga|liv|tgl|wtgl|golfchannel|ryder|masters|pgachamp|usga|olympicgolf)$/
 
 export function useFeed(filter: Filter | 'watch' = 'all') {
   const app = useApp()
@@ -49,6 +65,10 @@ export function useFeed(filter: Filter | 'watch' = 'all') {
         return list.filter((s) => s.tags.includes('game'))
       case 'social':
         return list.filter((s) => kind(s) === 'social')
+      case 'gear':
+        return list.filter((s) => s.tags.includes('gear') || sourceById(s.sourceId).gear)
+      case 'highlight':
+        return list.filter((s) => s.tags.includes('highlight'))
       case 'watch':
         return list.filter((s) => kind(s) === 'video' || kind(s) === 'podcast')
       default:
@@ -59,7 +79,7 @@ export function useFeed(filter: Filter | 'watch' = 'all') {
 
 function Hero() {
   const app = useApp()
-  return app.brand === 'ufc' ? <UfcHero /> : <KnicksHero />
+  return app.brand === 'ufc' ? <UfcHero /> : app.brand === 'golf' ? <GolfHero /> : <KnicksHero />
 }
 
 function KnicksHero() {
@@ -187,11 +207,12 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
       <Hero />
       <Ticker items={top.slice(0, 10)} />
       <div className="filters">
-        <Chips value={filter} options={app.brand === 'ufc' ? UFC_FILTERS : FILTERS} onChange={(f) => { setFilter(f); setSrc('all') }} />
+        <Chips value={filter} options={app.brand === 'ufc' ? UFC_FILTERS : app.brand === 'golf' ? GOLF_FILTERS : FILTERS} onChange={(f) => { setFilter(f); setSrc('all') }} />
         <SourceBar value={src} options={sourceOpts} total={byType.length} onChange={setSrc} />
       </div>
+      {filter === 'highlight' && <Highlights />}
       <div className="feed">
-          {feed.length === 0 && <Empty>Nothing here yet. Turn on more sources in Sources.</Empty>}
+          {feed.length === 0 && filter !== 'highlight' && <Empty>Nothing here yet. Turn on more sources in Sources.</Empty>}
           {feed.map((s, i) => (
             <Fragment key={s.id}>
               {row(s, i)}
@@ -204,3 +225,16 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
   )
 }
 
+
+function Highlights() {
+  const app = useApp()
+  const vids = app.feed.videos.filter((v) => HL_CHANNELS.test(v.sourceId) || HL.test(v.title)).slice(0, 24)
+  if (!vids.length) return <Empty>Highlight videos load in the app.</Empty>
+  return (
+    <div className="videos hl">
+      {vids.map((v) => (
+        <VideoRow key={v.id} v={v} />
+      ))}
+    </div>
+  )
+}

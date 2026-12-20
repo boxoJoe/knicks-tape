@@ -26,10 +26,20 @@ import { Events } from './screens/ufc/Events'
 import { Rankings } from './screens/ufc/Rankings'
 import { Fighters } from './screens/ufc/Fighters'
 import { MyPicks } from './screens/ufc/MyPicks'
+import { GripMark } from './components/Course'
+import { Leaderboard } from './screens/golf/Leaderboard'
+import { GolfSchedule } from './screens/golf/Schedule'
+import { GolfStandings } from './screens/golf/Standings'
+import { Tgl } from './screens/golf/Tgl'
+import { Equipment } from './screens/golf/Equipment'
+import { GolfWatch } from './screens/golf/GolfWatch'
+import { MyPlayers } from './screens/golf/MyPlayers'
+import { Ask } from './screens/golf/Ask'
 
 type Route =
   | 'today' | 'scores' | 'watch' | 'beat' | 'schedule' | 'league' | 'game' | 'team' | 'rumors' | 'saved' | 'sources'
   | 'ufc' | 'ufc-fight' | 'ufc-events' | 'ufc-beat' | 'ufc-watch' | 'ufc-rankings' | 'ufc-fighters' | 'ufc-picks' | 'ufc-rumors' | 'ufc-saved' | 'ufc-sources'
+  | 'golf' | 'golf-board' | 'golf-schedule' | 'golf-standings' | 'golf-tgl' | 'golf-gear' | 'golf-watch' | 'golf-beat' | 'golf-ask' | 'golf-mine' | 'golf-saved' | 'golf-sources'
 type NavItem = { id: Route; label: string; icon: string; title: string }
 
 const KNICKS_NAV: NavItem[] = [
@@ -58,9 +68,24 @@ const UFC_NAV: NavItem[] = [
   { id: 'ufc-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
   { id: 'ufc-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
 ]
+const GOLF_NAV: NavItem[] = [
+  { id: 'golf', label: 'Today', icon: 'today', title: 'Today' },
+  { id: 'golf-board', label: 'Leaderboard', icon: 'flag', title: 'Leaderboard' },
+  { id: 'golf-gear', label: 'Gear', icon: 'club', title: 'Equipment' },
+  { id: 'golf-watch', label: 'Watch', icon: 'media', title: 'Watch' },
+  { id: 'golf-ask', label: 'Ask', icon: 'spark', title: 'Ask a golf question' },
+  { id: 'golf-schedule', label: 'Schedule', icon: 'schedule', title: 'Schedule & results' },
+  { id: 'golf-standings', label: 'Rankings', icon: 'trophy', title: 'Rankings & season races' },
+  { id: 'golf-tgl', label: 'TGL', icon: 'grid', title: 'TGL & WTGL' },
+  { id: 'golf-mine', label: 'My players', icon: 'star', title: 'My players' },
+  { id: 'golf-beat', label: 'The beat', icon: 'chat', title: 'The beat' },
+  { id: 'golf-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
+  { id: 'golf-sources', label: 'Sources', icon: 'sources', title: 'Sources' },
+]
 const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; home: Route }> = {
   knicks: { nav: KNICKS_NAV, tabs: ['today', 'scores', 'beat', 'watch', 'league'], reader: ['today', 'beat', 'saved', 'rumors'], home: 'today' },
   ufc: { nav: UFC_NAV, tabs: ['ufc', 'ufc-fight', 'ufc-events', 'ufc-beat', 'ufc-watch'], reader: ['ufc', 'ufc-beat', 'ufc-saved', 'ufc-rumors'], home: 'ufc' },
+  golf: { nav: GOLF_NAV, tabs: ['golf', 'golf-board', 'golf-gear', 'golf-watch', 'golf-ask'], reader: ['golf', 'golf-beat', 'golf-saved', 'golf-gear'], home: 'golf' },
 }
 
 const fromHash = (brand: Brand): Route => {
@@ -70,7 +95,7 @@ const fromHash = (brand: Brand): Route => {
 }
 
 function BrandMark({ brand, size }: { brand: Brand; size: number }) {
-  return brand === 'ufc' ? <OctagonMark size={size} /> : <ParadeMark size={size} />
+  return brand === 'ufc' ? <OctagonMark size={size} /> : brand === 'golf' ? <GripMark size={size} /> : <ParadeMark size={size} />
 }
 
 // "Bing bong" – two notes, high then low. Only ever runs from a tap.
@@ -111,7 +136,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   const { refresh, feed } = useApp()
   useBackToClose(story !== null, () => setStory(null))
   const contentEl = useCallback(() => document.querySelector<HTMLElement>('.content'), [])
-  const ptr = usePullToRefresh(contentEl, refresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks'].includes(route), tap)
+  const ptr = usePullToRefresh(contentEl, refresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-ask', 'golf-mine'].includes(route), tap)
   // The logo: bing bong, then the app switcher.
   const onLogo = () => {
     bingBong()
@@ -180,7 +205,30 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         return <Saved open={open} activeId={story?.id} />
       case 'sources':
       case 'ufc-sources':
+      case 'golf-sources':
         return <Sources />
+      case 'golf':
+        return <Today open={open} activeId={story?.id} wide={posture === 'wide'} />
+      case 'golf-board':
+        return <Leaderboard wide={posture !== 'folded'} />
+      case 'golf-schedule':
+        return <GolfSchedule go={(r) => go(r as Route)} />
+      case 'golf-standings':
+        return <GolfStandings />
+      case 'golf-tgl':
+        return <Tgl />
+      case 'golf-gear':
+        return <Equipment open={open} activeId={story?.id} />
+      case 'golf-watch':
+        return <GolfWatch />
+      case 'golf-beat':
+        return <Beat open={open} activeId={story?.id} />
+      case 'golf-ask':
+        return <Ask />
+      case 'golf-mine':
+        return <MyPlayers />
+      case 'golf-saved':
+        return <Saved open={open} activeId={story?.id} />
       case 'ufc':
         return <Today open={open} activeId={story?.id} wide={posture === 'wide'} />
       case 'ufc-fight':
@@ -300,7 +348,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
                 <BrandMark brand={b} size={44} />
                 <span>
                   <strong>{BRANDS[b].name}</strong>
-                  <small>{b === 'ufc' ? 'Fight cards, results, rankings, MMA news' : 'Knicks news, scores, Game Day'}</small>
+                  <small>{b === 'ufc' ? 'Fight cards, results, rankings, MMA news' : b === 'golf' ? 'Leaderboards, every tour, gear, golf Q&A' : 'Knicks news, scores, Game Day'}</small>
                 </span>
                 {b === brand && <Icon name="check" size={20} />}
               </button>
