@@ -272,6 +272,100 @@ export function parseIsoneReservePrices(text: string): { at: string; rows: Reser
   })
   return out.length ? { at, rows: out } : undefined
 }
+// ---------- Generation on outage, from each operator's own daily postings ----------
+export type OutageRead = { totals: OutageTotal[]; series: { label: string; points: Point[] }[] }
+const nowPoint = (pts: Point[], nowMs: number) => pts.filter((p) => new Date(p.t).getTime() <= nowMs).at(-1) ?? pts[0]
+/** MISO's regional look-ahead (market report "sr_la_rg"): hourly generation on outage by region for the week, in GW, hours ending in EST. */
+export function parseMisoOutages(text: string, nowMs: number): OutageRead {
+  const rows = csv(text)
+  const h = rows.findIndex((r) => /^hourend/i.test((r[0] ?? '').trim()))
+  if (h < 0) throw new Error('no header row')
+  const cols = rows[h].map((c, i) => ({ i, d: c.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/), out: /outage/i.test(c) })).filter((c) => c.d && c.out)
+  if (!cols.length) throw new Error('no outage columns')
+  const by = new Map<string, Map<string, number>>()
+  for (const r of rows.slice(h + 1)) {
+    const he = Number((r[0] ?? '').match(/hour\s+(\d{1,2})/i)?.[1])
+    const region = (r[1] ?? '').trim()
+    if (!Number.isFinite(he) || !region) continue
+    for (const c of cols) {
+      const v = num(r[c.i])
+      if (!Number.isFinite(v)) continue
+      const t = new Date(Date.UTC(+c.d![3], +c.d![1] - 1, +c.d![2], he - 1 + 5)).toISOString()
+      if (!by.has(region)) by.set(region, new Map())
+      by.get(region)!.set(t, round(v * 1000, 0))
+    }
+  }
+  const series = toSeries(by)
+  const whole = [...series.keys()].find((k) => /^miso$/i.test(k))
+  let all = whole ? series.get(whole)! : []
+  if (!whole) {
+    const sum = new Map<string, number>()
+    for (const pts of series.values()) for (const p of pts) sum.set(p.t, (sum.get(p.t) ?? 0) + p.v)
+    all = [...sum].map(([t, v]) => ({ t, v })).sort((a, b) => a.t.localeCompare(b.t))
+  }
+  if (!all.length) throw new Error('empty')
+  const totals: OutageTotal[] = [{ label: 'All of MISO', total: nowPoint(all, nowMs).v, at: nowPoint(all, nowMs).t }]
+  for (const [name, pts] of series) if (name !== whole && pts.length) totals.push({ label: `${name} region`, total: nowPoint(pts, nowMs).v, at: nowPoint(pts, nowMs).t })
+  return { totals, series: [{ label: 'Generation on outage (MW, this week)', points: all }] }
+}
+/** SPP's "Capacity of Generation on Outage": hourly MW for the next seven days, posted each morning. Hours ending, GMT. */
+export function parseSppOutages(text: string, nowMs: number): OutageRead {
+  const pts = table(text)
+    .map((r) => {
+      const raw = (pick(r, /^Market ?Hour/i) ?? '').trim()
+      const end = !raw ? NaN : /[zZ]$|[+-]\d{2}:?\d{2}$/.test(raw) ? new Date(raw).getTime() : new Date(gmt(raw)).getTime()
+      return { t: Number.isFinite(end) ? new Date(end - 3600e3).toISOString() : '', v: round(num(pick(r, /Outaged? ?MW/i)), 0) }
+    })
+    .filter((p) => p.t && Number.isFinite(p.v))
+    .sort((a, b) => a.t.localeCompare(b.t))
+  if (!pts.length) throw new Error('empty')
+  const at = nowPoint(pts, nowMs)
+  return { totals: [{ label: 'Generation on outage now', total: at.v, at: at.t }], series: [{ label: 'Generation on outage (MW, next 7 days)', points: pts }] }
+}
+/** CAISO OASIS "Aggregated Generation Outages": hourly MW out by trading hub and fuel category. */
+export function parseCaisoOutages(text: string, nowMs: number): OutageRead {
+  // newest report for each hour, hub and category
+  const best = new Map<string, { rep: string; t: string; hub: string; cat: string; v: number }>()
+  for (const r of table(text)) {
+    const start = pick(r, /^INTERVALSTARTTIME_GMT$/i, /^INTERVAL_START_GMT$/i, /START.*GMT/i) ?? ''
+    const t = start ? new Date(/[zZ]$|[+-]\d{2}:?\d{2}$/.test(start) ? start : `${start}Z`).toISOString() : ''
+    const hub = (pick(r, /^TRADING_HUB/i, /HUB/i) ?? '').trim()
+    const cat = (pick(r, /^FUEL_CATEGORY/i, /FUEL/i) ?? '').trim() || 'Aggregated'
+    const v = num(pick(r, /^MW$/i, /OUTAGE.*MW/i, /MW/i))
+    const rep = pick(r, /^REPORT_DATE/i) ?? ''
+    if (!t || !Number.isFinite(v)) continue
+    const k = `${t}|${hub}|${cat}`
+    if (!best.has(k) || best.get(k)!.rep <= rep) best.set(k, { rep, t, hub, cat, v })
+  }
+  if (!best.size) throw new Error('empty')
+  // per hour and hub: the published aggregate, else the sum of its categories
+  const cell = new Map<string, { agg?: number; parts: Map<string, number> }>()
+  for (const x of best.values()) {
+    const k = `${x.t}|${x.hub}`
+    if (!cell.has(k)) cell.set(k, { parts: new Map() })
+    if (/^aggregat/i.test(x.cat)) cell.get(k)!.agg = x.v
+    else cell.get(k)!.parts.set(x.cat, x.v)
+  }
+  const total = new Map<string, number>()
+  const cats = new Map<string, Map<string, number>>()
+  for (const [k, c] of cell) {
+    const t = k.split('|')[0]
+    total.set(t, (total.get(t) ?? 0) + (c.agg ?? [...c.parts.values()].reduce((a, b) => a + b, 0)))
+    for (const [cat, v] of c.parts) {
+      if (!cats.has(cat)) cats.set(cat, new Map())
+      cats.get(cat)!.set(t, (cats.get(cat)!.get(t) ?? 0) + v)
+    }
+  }
+  const pts = [...total].map(([t, v]) => ({ t, v: round(v, 0) })).sort((a, b) => a.t.localeCompare(b.t))
+  const at = nowPoint(pts, nowMs)
+  const totals: OutageTotal[] = [{ label: 'All generation', total: at.v, at: at.t }]
+  for (const [cat, m] of cats) {
+    const v = m.get(at.t)
+    if (v !== undefined && !/not avail/i.test(cat)) totals.push({ label: cat[0].toUpperCase() + cat.slice(1).toLowerCase(), total: round(v, 0), at: at.t })
+  }
+  return { totals, series: [{ label: 'Generation on outage (MW)', points: pts }] }
+}
+
 // ---------- NYISO's own public files: load by zone (pal), zone forecast (isolf), reserve prices (rtasp) ----------
 /** Real-time actual load, one row per zone and reading: zone → hourly MW. */
 export function parseNyisoZonalLoad(text: string): Map<string, Point[]> {

@@ -290,6 +290,17 @@ function ConstraintPanel({ s }: { s: IsoSnapshot }) {
   )
 }
 
+// Where each operator's generation outage figures come from: its own daily posting.
+const OUTAGE_SOURCE: Partial<Record<IsoSnapshot['id'], string>> = {
+  ERCOT: "ERCOT's generation outages dashboard",
+  MISO: "MISO's regional look-ahead market report, posted daily",
+  SPP: "SPP's Capacity of Generation on Outage report, posted each morning",
+  CAISO: "California ISO's aggregated generation outage report (OASIS)",
+  NYISO: "NYISO's generation maintenance report",
+  ISONE: "ISO New England's morning report",
+  PJM: "PJM's generation outage feed",
+}
+
 function OutagePanel({ s }: { s: IsoSnapshot }) {
   const { cur } = useApp()
   const reactors = cur.reactors.filter((r) => r.iso === s.id && r.power < 100)
@@ -311,6 +322,7 @@ function OutagePanel({ s }: { s: IsoSnapshot }) {
           ))}
         </div>
       )}
+      {(totals.length > 0 || series.length > 0) && OUTAGE_SOURCE[s.id] && <p className="cur-note">Source: {OUTAGE_SOURCE[s.id]}.</p>}
       {series.map((x) => <TimeChart key={x.label} series={[{ label: x.label, color: '#f97316', points: x.points, fill: true }]} unit="GW" fmt={(v) => fmtGW(v).replace(' GW', '')} label={x.label} zero />)}
       {reactors.length > 0 && (
         <>
