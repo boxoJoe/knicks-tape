@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PostRow } from '../../components/Social'
 import { BreakingRows } from '../../components/Topics'
-import { ISOS, type IsoSnapshot, type Point } from '../../data/currents'
+import { ISOS, type IsoId, type IsoSnapshot, type Point } from '../../data/currents'
 import { FUELS, priceColor, STRESS_COLOR, STRESS_WORD } from '../../data/currents-grid'
 import type { Cluster } from '../../data/register'
 import { frontPage } from '../../data/storytools'
@@ -12,8 +12,9 @@ import { useApp } from '../../state'
 import { burstIds, ExtLink, Mod, outletOf, StoryList } from '../register/parts'
 import { MostCovered } from '../register/Briefing'
 import { searchFor } from '../Search'
+import { Across, FocusPanel } from './Desk'
 import { useDiagnosis } from './Diagnosis'
-import { fmtClock, fmtDay, fmtGW, MastArt, nowValue, useCurrentsStories, valueAt } from './parts'
+import { fmtClock, fmtDay, fmtGW, MastArt, nowValue, useCurrentsStories, useWidth, valueAt } from './parts'
 
 export const CUR_DESKS: { id: 'all' | StoryTag; label: string }[] = [
   { id: 'all', label: 'Top' },
@@ -78,7 +79,7 @@ function peakAhead(fc?: Point[]) {
  * forecast, load now, the price now against day-ahead, how close load is to the coming peak, and how
  * much of supply is wind and solar. Rows keep a fixed order so the eye learns where each grid sits.
  */
-export function GridBoard({ go }: { go: (r: string) => void }) {
+export function GridBoard({ go, pick, onPick }: { go: (r: string) => void; pick?: IsoId; onPick?: (id: IsoId) => void }) {
   const { cur, setIsoPick } = useApp()
   const diag = useDiagnosis()
   return (
@@ -105,10 +106,14 @@ export function GridBoard({ go }: { go: (r: string) => void }) {
           <button
             key={i.id}
             role="listitem"
-            className={`cur-pulse-row${has ? '' : ' off'}`}
+            className={`cur-pulse-row${has ? '' : ' off'}${pick === i.id ? ' on' : ''}`}
+            aria-pressed={onPick ? pick === i.id : undefined}
+            style={{ ['--iso' as string]: i.color }}
             onClick={() => {
               setIsoPick(i.id)
-              go('cur-grid')
+              // with the in-depth panel beside it, a row picks the grid shown there
+              if (onPick) onPick(i.id)
+              else go('cur-grid')
             }}
           >
             <span className="cur-pulse-name">
@@ -356,7 +361,7 @@ const oneOutlet = (s: Story) => {
   return outletNames.get(k)!
 }
 
-export function CurrentsToday({ open, activeId, go }: { open: (s: Story) => void; activeId?: string; wide: boolean; go: (r: string) => void }) {
+export function CurrentsToday({ open, activeId, wide, go }: { open: (s: Story) => void; activeId?: string; wide: boolean; go: (r: string) => void }) {
   const app = useApp()
   const raw = useCurrentsStories()
   // Brattle has its own tab; the front page is the industry's news.
@@ -364,19 +369,58 @@ export function CurrentsToday({ open, activeId, go }: { open: (s: Story) => void
   // Trade news moves slower than the national wire and rests at weekends: four days, and two outlets make a story.
   const page = useMemo(() => frontPage(all, { outlet: oneOutlet, hours: 96, minOutlets: 2, breakingLimit: 2, coveredLimit: 4 }), [all])
   const [more, setMore] = useState(false)
+  // Laid out by the room the page really has: the unfolded inner screen gets the desk layout, and
+  // the page falls back to one column when a story is open beside it.
+  const [box, width] = useWidth<HTMLDivElement>(typeof window === 'undefined' ? 390 : Math.min(window.innerWidth, wide ? 1200 : 760))
+  const big = width >= 620
+  const full = width >= 940
+  const diag = useDiagnosis()
+  const [picked, setPicked] = useState<IsoId | null>(null)
+  // until a grid is picked, show the one under the most stress
+  const lead = useMemo(() => {
+    const live = ISOS.filter((i) => reporting(app.cur.isos[i.id]))
+    return (live.length ? live.reduce((a, b) => (diag[b.id].score > diag[a.id].score ? b : a)) : ISOS[0]).id
+  }, [app.cur, diag])
+  const pick = picked ?? lead
+  const covered = <MostCovered clusters={page.covered} open={open} hours={96} outlet={oneOutlet} />
+  const top = (
+    <Mod title="Top stories" className="cur-top-mod" action={<button className="reg-more" onClick={() => go('cur-news')}>All news</button>}>
+      <Following stories={all} pick={(f) => searchFor('currents', f, app.setSearchQ)} />
+      <StoryList stories={page.rest} open={open} activeId={activeId} limit={more ? 30 : big ? 8 : 6} empty="No stories yet. Feeds refresh every 5 minutes." />
+      {!more && page.rest.length > (big ? 8 : 6) && <button className="reg-more cur-more-wide" onClick={() => setMore(true)}>Show more stories</button>}
+      {more && <button className="reg-more cur-more-wide" onClick={() => go('cur-news')}>Open the news desk</button>}
+    </Mod>
+  )
+  if (!big)
+    return (
+      <div className="screen today cur-front" ref={box}>
+        <Masthead />
+        <Breaking topics={page.breaking} open={open} />
+        <GridBoard go={go} />
+        <Agenda go={go} />
+        {covered}
+        {top}
+      </div>
+    )
   return (
-    <div className="screen today cur-front">
+    <div className={`screen today cur-front big${full ? ' full' : ''}`} ref={box}>
       <Masthead />
       <Breaking topics={page.breaking} open={open} />
-      <GridBoard go={go} />
-      <Agenda go={go} />
-      <MostCovered clusters={page.covered} open={open} hours={96} outlet={oneOutlet} />
-      <Mod title="Top stories" className="cur-top-mod" action={<button className="reg-more" onClick={() => go('cur-news')}>All news</button>}>
-        <Following stories={all} pick={(f) => searchFor('currents', f, app.setSearchQ)} />
-        <StoryList stories={page.rest} open={open} activeId={activeId} limit={more ? 30 : 6} empty="No stories yet. Feeds refresh every 5 minutes." />
-        {!more && page.rest.length > 6 && <button className="reg-more cur-more-wide" onClick={() => setMore(true)}>Show more stories</button>}
-        {more && <button className="reg-more cur-more-wide" onClick={() => go('cur-news')}>Open the news desk</button>}
-      </Mod>
+      <div className="cur-desk">
+        <GridBoard go={go} pick={pick} onPick={setPicked} />
+        <FocusPanel id={pick} height={full ? 300 : 270} go={go} />
+      </div>
+      <Across pick={pick} onPick={setPicked} />
+      <div className="cur-front-cols">
+        <div>
+          {covered}
+          {top}
+        </div>
+        <div>
+          <Agenda go={go} limit={8} />
+          <CurrentsRail go={go} open={open} />
+        </div>
+      </div>
     </div>
   )
 }
