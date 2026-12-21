@@ -217,7 +217,9 @@ the stories most outlets picked up while you were away, and an economy strip
 Reserve report dates; the optional free repo secret `FRED_API_KEY` reads the
 St. Louis Fed through its API). Bills are ranked by how far they have travelled and
 linked to their roll calls. A story that four or more outlets publish inside
-45 minutes is flagged as breaking.
+45 minutes is flagged as breaking. Every version of a breaking story sits
+in one row that drops down, and the front page list leaves out whatever Breaking or
+*Most covered now* already shows (`frontPage` in `src/data/storytools.ts`).
 
 `scripts/register-post.ts` runs after the feeds are read. It drops sports and
 lifestyle items, keeps stories for 40 hours across runs
