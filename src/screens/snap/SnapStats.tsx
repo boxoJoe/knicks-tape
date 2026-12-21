@@ -5,7 +5,7 @@ import { Chips, Section } from '../../components/ui'
 import { leagueRank, TAPE } from '../../data/nfl'
 import { useApp } from '../../state'
 import { NflRank } from '../giants/parts'
-import { SnapCrest, TeamBar } from './parts'
+import { TeamBar, TeamTag } from './parts'
 
 export function SnapStats() {
   const { snap, snapTeams } = useApp()
@@ -15,7 +15,7 @@ export function SnapStats() {
   const row = all.find(([k]) => k === key) ?? all[0]
   const ranked = useMemo(() => [...snap.league].filter((t) => t.s[key] !== undefined).sort((a, b) => (row[2] ? a.s[key] - b.s[key] : b.s[key] - a.s[key])), [snap.league, key, row])
   return (
-    <div className="screen team sn-stats">
+    <div className="screen sn-stats">
       <TeamBar />
       <Chips
         value={view}
@@ -35,7 +35,7 @@ export function SnapStats() {
                   {c.players.map((p) => (
                     <li key={p.id} className={snapTeams.includes(p.team) ? 'sn-mine' : ''}>
                       <span>
-                        <SnapCrest abbr={p.team} size="xs" /> {p.name} <small>{p.pos}</small>
+                        <TeamTag abbr={p.team} /> {p.name} <small>{p.pos}</small>
                       </span>
                       <b>{p.value}</b>
                     </li>
@@ -76,7 +76,7 @@ export function SnapStats() {
                 return (
                   <li key={t.team.id} className={snapTeams.includes(t.team.abbr) ? 'sn-mine' : ''}>
                     <span>
-                      <SnapCrest abbr={t.team.abbr} size="xs" /> {t.team.short}
+                      <TeamTag abbr={t.team.abbr} /> {t.team.short}
                     </span>
                     <b>{Number.isInteger(v) ? v : v.toFixed(1)}</b>
                     <NflRank n={n} />

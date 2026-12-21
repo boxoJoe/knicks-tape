@@ -22,6 +22,16 @@ export function SnapCrest({ abbr, size = 'sm' }: { abbr: string; size?: 'xs' | '
   )
 }
 
+/** A small team tag (abbreviation on the team's color), for tight lists. */
+export function TeamTag({ abbr }: { abbr: string }) {
+  const t = teamByAbbr(abbr)
+  return (
+    <span className="sn-tm" style={t ? { background: t.color } : undefined}>
+      {abbr}
+    </span>
+  )
+}
+
 // ---------- the team filter ----------
 /** The teams a story is about: the team its source covers, plus any team named in it. */
 export const storyTeams = (s: Pick<Story, 'sourceId' | 'title' | 'dek'>) => {
@@ -175,7 +185,7 @@ export function SnapWin({ d }: { d: GameDetail }) {
   return (
     <div className="winchart">
       <div className="winchart-head">
-        <span>Win probability · {d.away.abbr} above the line, {d.home.abbr} below</span>
+        <span>Win probability · higher = {d.home.abbr}</span>
         <b>
           {lead.abbr} {now >= 50 ? now : 100 - now}%
         </b>

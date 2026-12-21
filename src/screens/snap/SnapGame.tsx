@@ -27,6 +27,8 @@ export function defaultGame(games: ScoreGame[], picked: string[]): ScoreGame | u
   return pool.find((g) => g.state === 'in') ?? pool.find((g) => isLiveish(g)) ?? pool.find((g) => g.state === 'pre') ?? [...pool].reverse().find((g) => g.state === 'post')
 }
 
+const shortDay = (iso: string) => new Date(iso).toLocaleDateString([], { weekday: 'short' })
+
 export function SnapGame({ tabletop, setTabletop }: { tabletop: boolean; setTabletop: (v: boolean) => void }) {
   const { snap, snapTeams, snapGameId, setSnapGameId } = useApp()
   const [, tick] = useState(0)
@@ -58,7 +60,7 @@ export function SnapGame({ tabletop, setTabletop }: { tabletop: boolean; setTabl
               <span>
                 {g.home.abbr} {g.state !== 'pre' && <b>{g.home.score}</b>}
               </span>
-              <small>{g.state === 'pre' ? `${gameDay(g.date).slice(0, 3)} ${gameTime(g.date)}` : g.state === 'in' ? g.detail : 'Final'}</small>
+              <small>{g.state === 'pre' ? `${shortDay(g.date)} ${gameTime(g.date)}` : g.state === 'in' ? g.detail : 'Final'}</small>
             </button>
           ))}
         </div>
@@ -80,9 +82,8 @@ export function SnapGame({ tabletop, setTabletop }: { tabletop: boolean; setTabl
   )
 }
 
-function Board({ d, label, children }: { d: GameDetail; label: string; children?: React.ReactNode }) {
+function Board({ d, label, children, sit }: { d: GameDetail; label: string; children?: React.ReactNode; sit?: GameDetail['situation'] }) {
   const final = d.state === 'post'
-  const sit = d.situation
   const side = (t: GameDetail['home'], home: boolean) => (
     <div className="board-team">
       <SnapCrest abbr={t.abbr} size="lg" />
@@ -151,14 +152,15 @@ function Watch({ tv, link }: { tv?: string; link: string }) {
 
 function LiveGame({ d, sg, tabletop, setTabletop }: { d: GameDetail; sg?: ScoreGame; tabletop: boolean; setTabletop: (v: boolean) => void }) {
   const final = d.state === 'post'
-  const sit = d.situation
+  // The game summary sometimes drops the situation between plays; the scoreboard keeps it.
+  const sit = d.situation ?? sg?.situation
   const [tab, setTab] = useState<'drive' | 'scoring' | 'stats' | 'box' | 'drives'>(final ? 'scoring' : 'drive')
   const { snap } = useApp()
   const label = [snap.week?.label, d.venue?.split(',')[0]].filter(Boolean).join(' · ')
   return (
     <>
       <div className="gd-top">
-        <Board d={d} label={label}>
+        <Board d={d} label={label} sit={sit}>
           {!final && sit?.downDistance && <p className={sit.redZone ? 'dd rz' : 'dd'}>{sit.downDistance}{sit.redZone ? ' · Red zone' : ''}</p>}
           {!final && sit && <SnapField d={d} sit={sit} />}
           {!final && sit?.lastPlay && <p className="lastplay">{sit.lastPlay}</p>}

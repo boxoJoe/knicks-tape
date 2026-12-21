@@ -87,7 +87,7 @@
 .sn-teamhead small { opacity: 0.85; font-size: 13.5px; }
 .sn-mine { background: color-mix(in srgb, #f5b301 14%, transparent); border-radius: 6px; }
 .sn-ranks li > span:first-child { display: inline-flex; gap: 6px; align-items: center; }
-.ll li > span .crest.xs { width: 20px; height: 20px; font-size: 8px; display: inline-grid; vertical-align: middle; }
+.sn-tm { display: inline-block; min-width: 30px; padding: 1px 4px; margin-inline-end: 4px; border-radius: 4px; color: #fff; font: 800 10px/1.4 var(--display); text-align: center; vertical-align: 1px; }
 .sn-movelist li { grid-template-columns: auto 1fr; align-items: start; }
 .sn-movelist small { color: var(--muted); }
 
@@ -96,3 +96,5 @@
 .sn-live-game { display: grid; gap: 2px; padding: 8px 12px; border-radius: 12px; background: var(--surface); text-align: start; }
 .sn-live-game b { font: 800 17px/1.1 var(--display); }
 .sn-live-game small { color: var(--muted); font-size: 12.5px; }
+.sn-weeknav .sn-select { flex: 1 1 150px; min-width: 0; }
+.sn-weeknav .sn-select select { width: 100%; }

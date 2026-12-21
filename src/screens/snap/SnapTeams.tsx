@@ -38,7 +38,7 @@ export function SnapTeams() {
   const div = st ? divisionTable(snap.standings, st.div) : []
   const place = st ? div.findIndex((r) => r.team.abbr === abbr) + 1 : 0
   return (
-    <div className="screen team sn-team">
+    <div className="screen sn-teampage">
       <TeamBar />
       <div className="sn-weeknav">
         {snapTeams.map((a) => (

@@ -46,7 +46,7 @@ export function SnapHero() {
                 <span>
                   {g.home.abbr} {g.state !== 'pre' && <b>{g.home.score}</b>}
                 </span>
-                <small>{g.state === 'pre' ? `${gameDay(g.date).slice(0, 3)} ${gameTime(g.date)}` : g.state === 'in' ? g.detail : 'Final'}</small>
+                <small>{g.state === 'pre' ? `${new Date(g.date).toLocaleDateString([], { weekday: 'short' })} ${gameTime(g.date)}` : g.state === 'in' ? g.detail : 'Final'}</small>
               </button>
             ))}
           </div>
