@@ -295,7 +295,7 @@ const OUTAGE_SOURCE: Partial<Record<IsoSnapshot['id'], string>> = {
   ERCOT: "ERCOT's generation outages dashboard",
   MISO: "MISO's regional look-ahead market report, posted daily",
   SPP: "SPP's Capacity of Generation on Outage report, posted each morning",
-  CAISO: "California ISO's aggregated generation outage report (OASIS)",
+  CAISO: "California ISO's aggregated generation outage report (OASIS); it counts capacity that is derated, such as hydro short of water, as well as units fully out",
   NYISO: "NYISO's generation maintenance report",
   ISONE: "ISO New England's morning report",
   PJM: "PJM's generation outage feed",
