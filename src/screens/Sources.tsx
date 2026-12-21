@@ -68,9 +68,13 @@ export function Sources({ sections, tabCount, onOrder, onReset }: { sections: Se
         <Section title="Private reader">
           {app.vaultState === 'none' ? (
             <p className="intro">Not set up yet. Add a READER_KEY secret to the site's repository to turn on full-text reading.</p>
+          ) : app.vaultState === 'opening' ? (
+            <p className="intro">Your passphrase is saved for every app on this device. Unlocking {app.cfg.name}’s stories…</p>
+          ) : app.vaultState === 'failed' ? (
+            <p className="intro">{app.readerKey ? 'Your passphrase is saved for every app on this device, but' : 'Sorry,'} the full stories did not load. Pull down on the front page to try again.</p>
           ) : app.vaultState === 'open' ? (
             <div className="vault">
-              <p className="intro">Unlocked on this device. {Object.keys(app.fullText).length} stories open in full right now.</p>
+              <p className="intro">Unlocked in every app on this device. {Object.keys(app.fullText).length} {app.cfg.name} stories open in full right now.</p>
               <button className="subchip" onClick={() => app.setReaderKey('')}>
                 Lock
               </button>
@@ -83,7 +87,7 @@ export function Sources({ sections, tabCount, onOrder, onReset }: { sections: Se
                 app.setReaderKey(draft.trim())
               }}
             >
-              <p className="intro">{app.vaultState === 'wrong' ? 'That passphrase did not work. Try again.' : 'Enter your passphrase once to read full articles in the app on this device.'}</p>
+              <p className="intro">{app.vaultState === 'wrong' ? 'That passphrase did not work. Try again.' : 'Enter your passphrase once to read full articles in every app on this device.'}</p>
               <div className="vault-row">
                 <input type="password" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Passphrase" aria-label="Reader passphrase" autoComplete="current-password" />
                 <button className="primary" type="submit" disabled={!draft.trim()}>
@@ -106,7 +110,7 @@ export function Sources({ sections, tabCount, onOrder, onReset }: { sections: Se
           <li>
             <div>
               <strong>Open “Read on” links through Unwall</strong>
-              <span>Also opens the article a Bluesky post links to. Saved on this device only, for every app. Sources you mark “I subscribe” still open normally.</span>
+              <span>Turn it on once and it applies in every app on this device. Also opens the article a Bluesky post links to. Sources you mark “I subscribe” still open normally.</span>
             </div>
             <Toggle label="Open Read on links through Unwall" on={app.readOnRoute !== 'off'} onChange={() => app.setReadOnRoute(app.readOnRoute === 'off' ? 'shortcut' : 'off')} />
           </li>

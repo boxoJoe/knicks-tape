@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cachedResult, dedupe, fetchMore, refreshFeeds, snapshotResult, type FeedResult } from './data/feeds'
 import { useSportsState } from './data/sports'
-import { usePersistent } from './lib/storage'
+import { usePersistent, useShared } from './lib/storage'
 import { Capacitor } from '@capacitor/core'
 import { open as openVault, type FullText } from './data/vault'
 import { BRANDS, type Brand, type BrandConfig } from './brand'
@@ -26,7 +26,7 @@ function useAppState(brand: Brand) {
   const [saved, setSaved] = usePersistent<string[]>(`${k}saved`, [])
   const [hidePaywalled, setHidePaywalled] = usePersistent(`${k}hidePaywalled`, false)
   // One setting for every app on this device: where "Read on …" links go.
-  const [readOnRoute, setReadOnRoute] = usePersistent<ReadOnRoute>(READ_ON_KEY, 'off')
+  const [readOnRoute, setReadOnRoute] = useShared<ReadOnRoute>(READ_ON_KEY, 'off')
   // Sports apps: players, fighters, golfers or topics the reader follows, each with its own row on Today.
   // (The Register keeps its own list under register.follows.)
   const [teamFollows, setTeamFollows] = usePersistent<string[]>(`${k}followTopics`, [])
@@ -89,6 +89,7 @@ function useAppState(brand: Brand) {
     ...feeds,
     ...vault,
     refresh: async () => {
+      if (vault.vaultState === 'failed') vault.refreshVault()
       if (brand === 'giants') window.dispatchEvent(new Event('nyg-fantasy-refresh')) // temporary fantasy viewer
       await Promise.all([feeds.refresh(), brand === 'ufc' ? ufcState.refreshUfc() : brand === 'golf' ? golfState.refreshGolf() : brand === 'giants' ? giantsState.refreshGiants() : brand === 'nyy' ? nyyState.refreshNyy() : brand === 'register' ? registerState.refreshRegister() : brand === 'strip' ? stripState.refreshStrip() : brand === 'currents' ? currentsState.refreshCurrents() : brand === 'snap' ? snapState.refreshSnap() : brand === 'nba' ? nbaState.refreshNba() : sportsState.refreshSports()])
     },
@@ -149,45 +150,85 @@ function useFeeds(enabledIds: string[], cfg: BrandConfig) {
 }
 
 
-// Private reader: the owner's passphrase unlocks the encrypted full-text file on this device.
+// Private reader: the owner's passphrase, typed once in any app, unlocks the encrypted
+// full-text file of every app on this device. Unlocked text stays in memory across app switches.
+type VaultState = 'off' | 'locked' | 'opening' | 'open' | 'wrong' | 'failed' | 'none'
+type VaultRead = { state: 'open' | 'wrong' | 'failed' | 'none'; text?: FullText }
+const VAULT_FRESH_MS = 20 * 60e3
+// The biggest file is over 10 MB, so it gets longer than the usual request limit (lib/net.ts).
+const VAULT_LIMIT_MS = 3 * 60e3
+const unlocked = new Map<string, { pass: string; at: number; text: FullText }>()
+const reading = new Map<string, Promise<VaultRead>>()
+const vaultUrl = (file: string) => `${new URL('./', location.href)}${file}?t=${Date.now()}`
+
+/** Download and unlock one app's file. Asking again while a read is under way joins that read. */
+function readVault(file: string, pass: string): Promise<VaultRead> {
+  const id = `${file}|${pass}`
+  const running = reading.get(id)
+  if (running) return running
+  const job = (async (): Promise<VaultRead> => {
+    try {
+      const r = await fetch(vaultUrl(file), { cache: 'no-store', signal: AbortSignal.timeout?.(VAULT_LIMIT_MS) })
+      if (r.status === 404) return { state: 'none' }
+      if (!r.ok) return { state: 'failed' }
+      const v = await r.json()
+      const text = await openVault(pass, v).catch(() => null)
+      if (!text) return { state: 'wrong' }
+      unlocked.set(file, { pass, at: Date.now(), text })
+      return { state: 'open', text }
+    } catch {
+      return { state: 'failed' }
+    }
+  })().finally(() => reading.delete(id))
+  reading.set(id, job)
+  return job
+}
+
+const NO_TEXT: FullText = {}
 function useVault(stamp: string | null, cfg: BrandConfig) {
-  const [pass, setPass] = usePersistent<string>('readerKey', '')
-  const [fullText, setFullText] = useState<FullText>({})
-  const [vaultState, setVaultState] = useState<'off' | 'locked' | 'open' | 'wrong' | 'none'>('off')
+  const file = cfg.vaultFile
+  const [pass, setPass, ready] = useShared<string>('readerKey', '')
+  const [got, setGot] = useState<{ pass: string; state: VaultState; text: FullText }>(() => {
+    const u = unlocked.get(file)
+    return u ? { pass: u.pass, state: 'open', text: u.text } : { pass: '', state: 'off', text: NO_TEXT }
+  })
   // The file is large, so an unlocked reader re-reads it at most every 20 minutes,
   // or sooner when a story is opened that it has no text for (refreshVault).
-  const last = useRef({ at: 0, key: '' })
   const [nudge, setNudge] = useState(0)
+  const nudged = useRef(0)
   useEffect(() => {
-    if (Capacitor.isNativePlatform() || import.meta.env.DEV || import.meta.env.MODE === 'preview') return
-    const key = `${pass}|${cfg.vaultFile}|${nudge}`
-    if (last.current.key === key && Date.now() - last.current.at < 20 * 60e3) return
-    last.current = { at: Date.now(), key }
-    // A read that is under way must finish even when the data stamp changes meanwhile;
-    // only a newer read (other passphrase or app) may replace its result.
-    const alive = () => last.current.key === key
-    ;(async () => {
-      try {
-        const r = await fetch(`${new URL('./', location.href)}${cfg.vaultFile}?t=${Date.now()}`, { cache: 'no-store' })
-        if (!r.ok) return alive() && setVaultState('none')
-        const v = await r.json()
-        if (!pass) return alive() && setVaultState('locked')
-        const text = await openVault(pass, v).catch(() => null)
-        if (!alive()) return
-        if (text) setFullText(text)
-        setVaultState(text ? 'open' : 'wrong')
-      } catch {
-        if (alive()) {
-          last.current.at = 0
-          setVaultState((s) => (s === 'open' ? s : 'none'))
-        }
-      }
-    })()
-  }, [pass, stamp, cfg.vaultFile, nudge])
+    if (!ready || Capacitor.isNativePlatform() || import.meta.env.DEV || import.meta.env.MODE === 'preview') return
+    let alive = true
+    if (!pass) {
+      unlocked.clear()
+      // Nothing to unlock with: only ask whether there is a file.
+      fetch(vaultUrl(file), { method: 'HEAD', cache: 'no-store' })
+        .then((r) => (r.ok ? 'locked' : 'none') as VaultState)
+        .catch(() => 'failed' as VaultState)
+        .then((state) => alive && setGot({ pass, state, text: NO_TEXT }))
+    } else {
+      const u = unlocked.get(file)
+      const have = u?.pass === pass ? u : undefined
+      // (a passphrase already found wrong keeps its form on screen while it is checked again)
+      setGot((cur) => (have ? { pass, state: 'open', text: have.text } : cur.pass === pass && cur.state === 'wrong' ? cur : { pass, state: 'opening', text: NO_TEXT }))
+      const asked = nudge !== nudged.current
+      nudged.current = nudge
+      if (!have || asked || Date.now() - have.at > VAULT_FRESH_MS)
+        readVault(file, pass).then((r) => {
+          if (!alive) return
+          if (r.text) setGot({ pass, state: 'open', text: r.text })
+          // a refresh that fails keeps the text already unlocked
+          else if (!have || r.state === 'wrong') setGot({ pass, state: r.state, text: NO_TEXT })
+        })
+    }
+    return () => {
+      alive = false
+    }
+  }, [ready, pass, stamp, file, nudge])
   const refreshVault = useCallback(() => {
-    if (Date.now() - last.current.at > 3 * 60e3) setNudge((n) => n + 1)
-  }, [])
-  return { fullText, vaultState, readerKey: pass, setReaderKey: setPass, refreshVault }
+    if (Date.now() - (unlocked.get(file)?.at ?? 0) > 3 * 60e3) setNudge((n) => n + 1)
+  }, [file])
+  return { fullText: got.text, vaultState: got.state, readerKey: pass, setReaderKey: setPass, refreshVault }
 }
 
 type AppState = ReturnType<typeof useAppState>

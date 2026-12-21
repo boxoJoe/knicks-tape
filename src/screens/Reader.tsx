@@ -51,7 +51,7 @@ function UnlockHere() {
         app.setReaderKey(draft.trim())
       }}
     >
-      <p className="excerpt-note">{app.vaultState === 'wrong' ? 'That passphrase did not work. Try again.' : 'Full articles are locked on this device. Enter your reader passphrase once to open them here.'}</p>
+      <p className="excerpt-note">{app.vaultState === 'wrong' ? 'That passphrase did not work. Try again.' : 'Full articles are locked on this device. Enter your reader passphrase once to open them in every app.'}</p>
       <div className="vault-row">
         <input type="password" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Passphrase" aria-label="Reader passphrase" autoComplete="current-password" />
         <button className="primary" type="submit" disabled={!draft.trim()}>
@@ -83,6 +83,7 @@ export function Reader({ story, onClose, asSheet }: { story: Story | null; onClo
   const full = !!pulled || story.full
   const locked = s.access !== 'free' && !app.subscribed.has(s.id)
   const vaultLocked = app.vaultState === 'locked' || app.vaultState === 'wrong'
+  const unlocking = !full && !locked && !reader.loading && app.vaultState === 'opening'
   // Why there is only an excerpt, in plain words.
   const why = s.agg === 'gnews' ? `This headline comes from Google News, which hides the article's address, so only ${story.outlet ?? 'the publisher'} can show the text.` : s.access !== 'free' ? '' : `${story.outlet ?? s.name} did not give its text to the reader for this story.`
   // "Read on" for articles goes where Settings says (videos, podcasts and posts open as usual,
@@ -119,7 +120,7 @@ export function Reader({ story, onClose, asSheet }: { story: Story | null; onClo
               <p key={i}>{p}</p>
             ))}
             {(pulled || story.extracted) && <p className="excerpt-note">Text pulled from {story.outlet ?? s.name} in reader mode.</p>}
-            {!full && !reader.loading && body.length > 0 && !vaultLocked && <p className="excerpt-note">{app.vaultState === 'open' ? why : 'This source shares an excerpt.'} Open it for the full story.</p>}
+            {!full && !reader.loading && body.length > 0 && !vaultLocked && !unlocking && <p className="excerpt-note">{app.vaultState === 'open' ? why : 'This source shares an excerpt.'} Open it for the full story.</p>}
           </>
         ) : locked ? (
           <div className="paywall">
@@ -129,6 +130,7 @@ export function Reader({ story, onClose, asSheet }: { story: Story | null; onClo
             </p>
           </div>
         ) : null}
+        {unlocking && <p className="excerpt-note">Unlocking the full story…</p>}
         {!full && !locked && !reader.loading && vaultLocked && <UnlockHere />}
         {!full && !locked && !body?.length && app.vaultState === 'open' && why && <p className="excerpt-note">{why}</p>}
         {players.length > 0 && (
