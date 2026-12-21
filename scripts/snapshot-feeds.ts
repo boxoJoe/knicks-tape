@@ -1,7 +1,7 @@
 // Fetches every feed once and writes src/data/snapshot.json, which the static
 // preview (and the app's very first launch offline) shows until live feeds load.
 //   node scripts/snapshot-feeds.ts            (Node 22.18+, behind a proxy add NODE_USE_ENV_PROXY=1)
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { open as unseal, seal, type FullText } from '../src/data/vault.ts'
 import { fetchSource } from '../src/data/adapters.ts'
 import { BLUESKY as KNICKS_BLUESKY, SOURCES as KNICKS_SOURCES } from '../src/data/sources.ts'
@@ -15,7 +15,7 @@ import { CURRENTS_BLUESKY, CURRENTS_SOURCES } from '../src/data/currents-sources
 import { fetchAuthorPosts, fetchVideos } from '../src/data/social.ts'
 import { canExtract, extractText } from '../src/data/extract.ts'
 import { parseHTML } from 'linkedom'
-import { fetchRedditHot } from '../src/data/reddit.ts'
+import type { Post, Story, Video } from '../src/data/types.ts'
 
 // PUBLIC=1: build for the public website. Stories keep only a short excerpt and
 // a link; no full article text is stored or served.
@@ -51,48 +51,59 @@ const get = async (url: string) => {
   return r.text()
 }
 
+// The last copy written (on the website build, the one the site shows right now: see
+// restore-last.ts). A feed, channel or account that fails this run keeps what it had there,
+// so one outlet's bad minute doesn't empty its corner of the app.
+let last: { stories?: Story[]; videos?: Video[]; posts?: Post[] } = {}
+try {
+  if (existsSync(OUT)) last = JSON.parse(readFileSync(OUT, 'utf8'))
+} catch {
+  /* unreadable: start fresh */
+}
+const lastStories = (sourceId: string) => (last.stories ?? []).filter((x) => x.sourceId === sourceId)
+
 const report: string[] = []
-const all = []
+const all: Story[] = []
 // Read the feeds 8 at a time (The Register alone has ~60).
 const queue = SOURCES.filter((x) => x.feed && x.feed.type !== 'youtube')
 const worker = async () => {
  for (let s = queue.shift(); s; s = queue.shift()) {
   try {
-    if (s.feed!.type === 'reddit' && process.env.REDDIT_CLIENT_ID) {
-      const r = await fetchRedditHot(s, { clientId: process.env.REDDIT_CLIENT_ID, clientSecret: process.env.REDDIT_CLIENT_SECRET ?? '', userAgent: process.env.REDDIT_USER_AGENT ?? 'web:knicks-tape:v0.1' })
-      report.push(`ok   ${s.id} (API)  ${r.length} posts`)
-      all.push(...r.slice(0, 20))
-      continue
-    }
     const stories = (await fetchSource(s, get)).slice(0, s.agg === 'gnews' || BRAND === 'register' || BRAND === 'currents' ? 25 : 15)
     const full = stories.filter((x) => x.full).length
     report.push(`ok   ${s.id.padEnd(12)} ${String(stories.length).padStart(3)} stories, ${full} full text`)
     all.push(...stories)
   } catch (e) {
-    report.push(`FAIL ${s.id.padEnd(12)} ${(e as Error).message}`)
+    const kept = lastStories(s.id)
+    report.push(`FAIL ${s.id.padEnd(12)} ${(e as Error).message}${kept.length ? ` (kept ${kept.length} from the last copy)` : ''}`)
+    all.push(...kept)
   }
  }
 }
 await Promise.all(Array.from({ length: 8 }, worker))
-const videos = []
+const videos: Video[] = []
 for (const s of SOURCES.filter((x) => x.feed?.type === 'youtube')) {
   try {
     const r = await fetchVideos(s, get)
     report.push(`ok   ${s.id.padEnd(12)} ${String(r.videos.length).padStart(3)} videos (channel ${r.channelId})`)
     videos.push(...r.videos.slice(0, BRAND === 'golf' ? 6 : 8))
   } catch (e) {
-    report.push(`FAIL ${s.id.padEnd(12)} ${(e as Error).message}`)
+    const kept = (last.videos ?? []).filter((v) => v.sourceId === s.id)
+    report.push(`FAIL ${s.id.padEnd(12)} ${(e as Error).message}${kept.length ? ` (kept ${kept.length} videos from the last copy)` : ''}`)
+    videos.push(...kept)
   }
 }
 videos.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
-const posts = []
+const posts: Post[] = []
 for (const a of BLUESKY) {
   try {
     const p = await fetchAuthorPosts(a, get, 10)
     posts.push(...p)
     report.push(`ok   bsky ${a.handle.padEnd(28)} ${p.length} posts`)
   } catch (e) {
-    report.push(`FAIL bsky ${a.handle} ${(e as Error).message}`)
+    const kept = (last.posts ?? []).filter((x) => x.handle === a.handle)
+    report.push(`FAIL bsky ${a.handle} ${(e as Error).message}${kept.length ? ` (kept ${kept.length} posts from the last copy)` : ''}`)
+    posts.push(...kept)
   }
 }
 posts.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -118,11 +129,17 @@ let reused = 0
 // Reader mode for the preview: pre-extract article text the way the app does on tap.
 const parse = (html: string) => parseHTML(html).document as unknown as Document
 let extracted = 0
-await Promise.all(
-  all.map(async (st) => {
+// 16 pages at a time: hundreds at once trip publishers' rate limits and time each other out.
+const pool = async <T,>(items: T[], n: number, fn: (x: T) => Promise<void>) => {
+  const q = [...items]
+  await Promise.all(Array.from({ length: n }, async () => {
+    for (let x = q.shift(); x !== undefined; x = q.shift()) await fn(x)
+  }))
+}
+await pool(all, 16, async (st) => {
     if (PUBLIC && !READER_KEY) return
-    const src = SOURCES.find((x) => x.id === st.sourceId)!
-    if (!canExtract(st, src)) return
+    const src = SOURCES.find((x) => x.id === st.sourceId)
+    if (!src || !canExtract(st, src)) return
     const had = kept.text[st.id]
     if (had) {
       st.body = had.body
@@ -149,8 +166,7 @@ await Promise.all(
     } catch {
       kept.miss[st.id] = nowMs
     }
-  }),
-)
+})
 report.push(`reader mode: pulled full text for ${extracted} stories, reused ${reused} from earlier runs`)
 
 rmSync(VAULT_OUT, { force: true })

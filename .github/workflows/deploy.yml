@@ -25,6 +25,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # a normal run takes about 3 minutes; this stops a stuck one before it holds up the next
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,18 +34,21 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # GolfGrip: finished tournaments' results, kept between runs so each is fetched once.
+      # Kept between runs: GolfGrip's finished results, each app's story archive, The Register's and
+      # Currents' last good data, the encrypted reader text. (The key's name is historical.)
       - uses: actions/cache@v4
         with:
           path: .cache
           key: golf-results-${{ github.run_id }}
           restore-keys: golf-results-
+      # Start from what the site shows now, so an app whose data fails this run keeps it.
+      - name: Bring in the live site's data
+        run: node scripts/restore-last.ts
+        continue-on-error: true
+        timeout-minutes: 2
       - name: Fetch feeds + build
         run: npm run build:web
         env:
-          # Optional: Reddit's official API (Settings > Secrets and variables > Actions)
-          REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}
-          REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
           # Optional: passphrase that encrypts full article text for the owner's private reader
           READER_KEY: ${{ secrets.READER_KEY }}
           # Optional: free api.data.gov key for The Register's committee hearings + bill tracker
@@ -58,7 +63,6 @@ jobs:
           # YouTube Data API key restricted to boxojoe.github.io. Set as repo VARIABLES (they ship in the page).
           VITE_REDDIT_CLIENT_ID: ${{ vars.REDDIT_CLIENT_ID }}
           VITE_YOUTUBE_API_KEY: ${{ vars.YOUTUBE_API_KEY }}
-          REDDIT_USER_AGENT: ${{ vars.REDDIT_USER_AGENT || 'web:knicks-tape:v0.1' }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

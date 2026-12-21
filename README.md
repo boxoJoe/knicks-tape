@@ -123,10 +123,9 @@ Bluesky posts and YouTube videos appear as normal.
 On iPhone, open the site in Safari → Share → Add to Home Screen for a
 full-screen app with its own icon.
 
-Reddit (optional): create a "script" app at https://www.reddit.com/prefs/apps,
-then add `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET` under the repo's
-Settings → Secrets and variables → Actions, and a `REDDIT_USER_AGENT` variable
-like `web:knicks-tape:v0.1 (by /u/yourname)`.
+Reddit stories were taken out of every app. The only Reddit use left is the
+optional game-thread crowd on Game Day (`src/data/crowd-live.ts`, repo variable
+`REDDIT_CLIENT_ID`).
 
 ## Scores, schedule, standings and stats (real)
 
@@ -279,11 +278,13 @@ runs on EIA's public hourly Grid Monitor data and NYISO's price at the PJM borde
 
 ## Runs on its own (no Claude needed)
 
-Nothing in the live app (Knicks Tape, UFCTape or GolfGrip) depends on Claude or on this project staying active.
+Nothing in the live apps depends on Claude or on this project staying active.
 
-- **Hosting and refresh:** GitHub Pages plus `.github/workflows/deploy.yml`, which rebuilds every 20 minutes on GitHub's servers. Scores and stats are read by the app straight from ESPN's public API.
+- **Hosting and refresh:** GitHub Pages plus `.github/workflows/deploy.yml`, which rebuilds every 5 minutes on GitHub's servers (`tick.yml` keeps the beat; an hourly schedule is the fallback). Scores and stats are read by the app straight from ESPN's public API.
+- **One failure never takes the rest down:** `scripts/build-web.ts` runs each app's data steps on their own, with a time limit. A step that fails, hangs or writes an empty file is undone, and that app keeps the copy the site already shows (`scripts/restore-last.ts` brings it in at the start of every build). Within a step, a feed, channel or Bluesky account that fails keeps its stories from the last copy. Failed steps show as yellow warnings on the run's summary page, not as a red run.
+- **Checks before merging:** `.github/workflows/check.yml` type-checks the app and the build scripts and builds the site on every pull request, so a change that would break the build shows up red before it reaches `main`.
 - **Staying switched on:** GitHub disables scheduled workflows after 60 days without repository activity. `.github/workflows/keepalive.yml` re-enables every workflow weekly, so the schedule keeps running untouched.
-- **Settings that live in the repo:** Pages source = GitHub Actions; optional secrets `READER_KEY`, `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`; optional variable `REDDIT_USER_AGENT`.
+- **Settings that live in the repo:** Pages source = GitHub Actions; optional secrets `READER_KEY`, `CONGRESS_API_KEY`, `FRED_API_KEY`, `GRIDSTATUS_API_KEY`, `EIA_API_KEY`, `PJM_API_KEY`; optional variables `REDDIT_CLIENT_ID`, `YOUTUBE_API_KEY`.
 - **If something stops:** open the repo's Actions tab. A red run shows which step failed; "Run workflow" on *Build & deploy web app* forces a rebuild. If a workflow shows as disabled, press Enable.
 - **What can age:** feed addresses and ESPN's API can change, and GitHub retires old action versions (`actions/checkout@v4` etc.) every couple of years. Each failure is soft: the site keeps serving its last good data until the workflow is fixed.
 - **To change the app without Claude:** `npm ci`, `npm run dev`, edit, push to `main`. The push deploys.

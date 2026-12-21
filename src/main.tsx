@@ -1,11 +1,15 @@
+import './lib/net'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
+import { Guard } from './components/Guard'
 import './theme.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Guard whole>
+      <App />
+    </Guard>
   </StrictMode>,
 )
 
