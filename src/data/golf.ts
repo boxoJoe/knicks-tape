@@ -10,7 +10,7 @@ const SITE = 'https://site.api.espn.com/apis/site/v2/sports/golf'
 const ATHLETE = 'https://site.api.espn.com/apis/common/v3/sports/golf'
 
 // ---------- tours ----------
-export type TourId = 'pga' | 'ntw' | 'eur' | 'liv' | 'lpga' | 'champions-tour' | 'tgl' | 'wtgl' | 'mens-olympics-golf' | 'womens-olympics-golf' | 'more'
+export type TourId = 'pga' | 'ntw' | 'eur' | 'liv' | 'lpga' | 'champions-tour' | 'tgl' | 'wtgl' | 'mens-olympics-golf' | 'womens-olympics-golf' | 'more' | 'world'
 export interface Tour {
   id: TourId
   name: string
@@ -32,12 +32,14 @@ export const TOURS: Tour[] = [
   { id: 'womens-olympics-golf', name: 'Olympics (women)', short: 'OLYW', color: '#0085c7' },
   // Events ESPN doesn't carry (PNC Championship, Grant Thornton and other specials), read from pgatour.com at build time.
   { id: 'more', name: 'Specials', short: 'Specials', color: '#b8860b' },
+  // Every other world-ranking tour (Asian, Sunshine, Australasia, Japan, HotelPlanner, India, China…), from owgr.com at build time.
+  { id: 'world', name: 'World tours', short: 'World', color: '#3d6b8a' },
 ]
 export const tourById = (id: string) => TOURS.find((t) => t.id === id) ?? TOURS[0]
 /** Tours with a regular stroke-play schedule (team leagues and the Olympics handled separately). */
 export const STROKE_TOURS: TourId[] = ['pga', 'ntw', 'eur', 'liv', 'lpga', 'champions-tour']
 /** Leaderboard tours: the stroke-play tours plus specials (from pgatour.com, refreshed with each site build). */
-export const BOARD_TOURS: TourId[] = [...STROKE_TOURS, 'more']
+export const BOARD_TOURS: TourId[] = [...STROKE_TOURS, 'more', 'world']
 
 // ---------- types ----------
 export type GState = 'pre' | 'in' | 'post'
@@ -78,6 +80,8 @@ export interface GolfEvent {
   winner?: { id: string; name: string; toPar: string; flag?: string }
   /** Team events (Ryder, Presidents, Solheim Cups): "USA beats INTL 17-13". */
   teamResult?: string
+  /** World tours: which tour(s) run it, e.g. "Sunshine Tour". */
+  circuit?: string
 }
 export interface TeamSide {
   id: string
@@ -634,4 +638,63 @@ export function parsePgatourLeaderboard(html: string): { event: GolfEvent; board
     },
     board,
   }
+}
+
+// ---------- owgr.com: every other world-ranking tour ----------
+interface OwTour { code: string; name: string }
+interface OwResult { player?: { id?: number; fullName?: string; country?: { code2?: string; name?: string }; isAmateur?: boolean }; finishPosition?: number | null; nonFinishingState?: string; resultScores?: { roundNumber: number; score: number }[] }
+interface OwEvent { id: number; name?: string; eventName?: string; startDate: string; endDate: string; tours?: OwTour[]; winners?: OwResult[]; results?: OwResult[]; scheduledRoundsCount?: number }
+/** Tours whose events GolfGrip already has from ESPN (PGA Tour, DP World, Korn Ferry, LIV, the majors). */
+const OW_ON_ESPN = new Set(['PGAT', 'DPWT', 'KFT', 'LIV', 'Maj', 'Open', 'USO', 'PGAC', 'Mast'])
+const owDay = (d: string) => `${d.slice(0, 10)}T12:00:00.000Z`
+const owName = (r?: OwResult) => r?.player?.fullName?.trim() ?? ''
+export function parseOwgrEvents(list: OwEvent[], now = Date.now()): GolfEvent[] {
+  return list
+    .map((e) => ({ ...e, name: (e.name ?? e.eventName ?? '').trim() }))
+    .filter((e) => e.id && e.name && e.startDate && !(e.tours ?? []).some((t) => OW_ON_ESPN.has(t.code)))
+    .map((e) => {
+      const start = owDay(e.startDate)
+      const end = owDay(e.endDate ?? e.startDate)
+      const state: GState = new Date(end).getTime() + 30 * 3600e3 < now ? 'post' : new Date(start).getTime() - 12 * 3600e3 > now ? 'pre' : 'in'
+      const w = e.winners?.[0]
+      return {
+        id: `ow-${e.id}`,
+        tour: 'world' as TourId,
+        name: e.name,
+        start,
+        end,
+        state: w ? 'post' : state,
+        rounds: e.scheduledRoundsCount || undefined,
+        circuit: (e.tours ?? []).map((t) => t.name).join(' / ') || undefined,
+        link: `https://www.owgr.com/events/${e.id}`,
+        winner: w && owName(w) ? { id: `ow${w.player?.id ?? ''}`, name: owName(w), toPar: '', flag: undefined } : undefined,
+      }
+    })
+}
+/** Final results for a world-tour event (owgr.com publishes them once the event is ranked). */
+export function parseOwgrResults(ev: OwEvent): GolfPlayer[] {
+  const rows = (ev.results ?? []).filter((r) => owName(r))
+  const tot = (r: OwResult) => (r.resultScores ?? []).reduce((n, x) => n + (x.score || 0), 0)
+  const fin = rows.filter((r) => r.finishPosition).sort((a, b) => (a.finishPosition ?? 0) - (b.finishPosition ?? 0))
+  const out = rows.filter((r) => !r.finishPosition)
+  const n = Math.max(ev.scheduledRoundsCount ?? 4, ...rows.map((r) => r.resultScores?.length ?? 0))
+  const lead = fin[0] ? tot(fin[0]) : 0
+  return [...fin, ...out].map((r, i) => {
+    const p = r.finishPosition
+    const tied = p != null && fin.filter((x) => x.finishPosition === p).length > 1
+    const t = tot(r)
+    return {
+      id: `ow${r.player?.id ?? i}`,
+      name: owName(r),
+      country: r.player?.country?.name,
+      pos: p != null ? `${tied ? 'T' : ''}${p}` : r.nonFinishingState || 'CUT',
+      sort: i,
+      // owgr.com gives strokes, not par: show shots behind the winner.
+      toPar: p != null && lead ? (t === lead ? 'Won' : `+${t - lead}`) : '',
+      thru: 'F',
+      rounds: Array.from({ length: n }, (_, k) => r.resultScores?.find((x) => x.roundNumber === k + 1)?.score || null),
+      out: p == null || undefined,
+      amateur: r.player?.isAmateur || undefined,
+    }
+  })
 }
