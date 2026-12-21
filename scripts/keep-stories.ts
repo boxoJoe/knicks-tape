@@ -10,7 +10,7 @@ import { junk } from '../src/data/adapters.ts'
 import { sourceById } from '../src/data/sources.ts'
 import type { Post, Story, Video } from '../src/data/types.ts'
 
-const BRAND = ['ufc', 'golf', 'giants', 'nyy', 'currents', 'snap'].includes(process.env.BRAND ?? '') ? process.env.BRAND! : ''
+const BRAND = ['ufc', 'golf', 'giants', 'nyy', 'currents', 'snap', 'nba'].includes(process.env.BRAND ?? '') ? process.env.BRAND! : ''
 const name = BRAND || 'knicks'
 const pre = BRAND ? `${BRAND}-` : ''
 const DATA = new URL('../src/data/', import.meta.url).pathname

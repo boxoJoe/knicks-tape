@@ -20,10 +20,11 @@ const HINT: Record<string, string> = {
   register: 'A topic, a person, a bill',
   currents: 'A docket, an RTO, a utility',
   snap: 'A player, a team, a coach',
+  nba: 'A player, a team, a trade',
 }
 
 /** The route of each app's Search tab. */
-export const SEARCH_ROUTE: Record<string, string> = { knicks: 'search', ufc: 'ufc-search', golf: 'golf-search', giants: 'nyg-search', nyy: 'nyy-search', register: 'reg-search', currents: 'cur-search', snap: 'snap-search' }
+export const SEARCH_ROUTE: Record<string, string> = { knicks: 'search', ufc: 'ufc-search', golf: 'golf-search', giants: 'nyg-search', nyy: 'nyy-search', register: 'reg-search', currents: 'cur-search', snap: 'snap-search', nba: 'nba-search' }
 
 /** Open the Search tab with a query already typed (from a Following row). */
 export function searchFor(brand: string, q: string, setQ: (q: string) => void) {

@@ -15,8 +15,8 @@ export interface Source {
   /** knicksOnly: keep only Knicks items. match: keep only items matching this regex (case-insensitive). */
   feed?: { type: 'rss' | 'reddit' | 'youtube' | 'api' | 'espn'; url: string; knicksOnly?: boolean; match?: string; channelId?: string }
   /** Which app the source belongs to. Default: the Knicks. */
-  topic?: 'ufc' | 'golf' | 'nyy' | 'giants' | 'register' | 'strip' | 'currents' | 'snap'
-  /** The Snap: the NFL team a source covers (team abbr), for the team picker. */
+  topic?: 'ufc' | 'golf' | 'nyy' | 'giants' | 'register' | 'strip' | 'currents' | 'snap' | 'nba'
+  /** The team a source covers, for the team picker: The Snap uses the NFL team abbr, The Handle the NBA team's ESPN id. */
   team?: string
   /** The Register: the desk a source always files under (world, courts, congress…). */
   desk?: StoryTag[]
@@ -52,6 +52,7 @@ export interface Story {
   full?: boolean // body is the complete article, not an excerpt
   extracted?: boolean // text pulled from the web page by reader mode
   seenAt?: string // when the build first saw the story (The Register keeps stories across runs)
+  teams?: string[] // The Handle: NBA teams the story is about (ESPN ids), from the feed's own tags
 }
 
 export interface Player {
@@ -157,4 +158,6 @@ export interface Account {
   min?: number
   /** When filling up to `min` with older posts, take ones matching this regex first. */
   prefer?: string
+  /** The Handle: a team beat writer's team (ESPN id). */
+  team?: string
 }

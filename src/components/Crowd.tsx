@@ -10,7 +10,7 @@ import { Chips, Section } from './ui'
 
 const cache = new Map<string, { at: number; posts: Post[] }>()
 
-/** `config` replaces the brand's own feeds (The Snap passes the two teams' fan feeds for each game). */
+/** `config` replaces the brand's own feeds (The Snap and The Handle pass the two teams' fan feeds for each game); `id` keeps each game's crowd apart. */
 export function Crowd({ brand, live, start, words = [], title, config, id = '' }: { brand: Brand; live: boolean; start?: string; words?: string[]; title?: string; config?: CrowdConfig; id?: string }) {
   const cfg = config ?? CROWD[brand]
   // Live or just finished: everything since a little before the start. Otherwise the last 12 hours.

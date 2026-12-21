@@ -84,6 +84,13 @@ import { SnapTeams } from './screens/snap/SnapTeams'
 import { SnapStats } from './screens/snap/SnapStats'
 import { SnapFans } from './screens/snap/SnapFans'
 import { SnapMoves } from './screens/snap/SnapMoves'
+import { HandleMark } from './screens/nba/parts'
+import { NbaBeat, NbaRail, NbaToday, NbaWatch } from './screens/nba/NbaToday'
+import { NbaScores } from './screens/nba/NbaScores'
+import { NbaGame } from './screens/nba/NbaGame'
+import { NbaSchedule } from './screens/nba/NbaSchedule'
+import { NbaInjuries, NbaStandings, NbaStats } from './screens/nba/NbaLeague'
+import { NbaPlayers } from './screens/nba/NbaPlayers'
 
 type Route =
   | 'search' | 'ufc-search' | 'golf-search' | 'nyg-search' | 'nyy-search' | 'reg-search' | 'cur-search'
@@ -95,6 +102,7 @@ type Route =
   | 'reg' | 'reg-wire' | 'reg-congress' | 'reg-hearings' | 'reg-elections' | 'reg-world' | 'reg-signals' | 'reg-beat' | 'reg-saved' | 'reg-sources'
   | 'strip' | 'strip-classics' | 'strip-all' | 'strip-news' | 'strip-beat' | 'strip-saved' | 'strip-sources'
   | 'snap' | 'snap-search' | 'snap-scores' | 'snap-game' | 'snap-schedule' | 'snap-standings' | 'snap-teams' | 'snap-stats' | 'snap-watch' | 'snap-fans' | 'snap-moves' | 'snap-saved' | 'snap-sources'
+  | 'nba' | 'nba-search' | 'nba-scores' | 'nba-game' | 'nba-schedule' | 'nba-standings' | 'nba-players' | 'nba-stats' | 'nba-injuries' | 'nba-watch' | 'nba-beat' | 'nba-rumors' | 'nba-saved' | 'nba-sources'
   | 'nyy' | 'nyy-game' | 'nyy-scores' | 'nyy-schedule' | 'nyy-standings' | 'nyy-stats' | 'nyy-stove' | 'nyy-beat' | 'nyy-watch' | 'nyy-saved' | 'nyy-sources'
 type NavItem = { id: Route; label: string; icon: string; title: string; short?: string } // short: label in the phone tab bar
 
@@ -187,6 +195,23 @@ const SNAP_NAV: NavItem[] = [
   { id: 'snap-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
   { id: 'snap-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
 ]
+// The Handle: every NBA team. Knicks Tape's reader and layout, for the whole league, narrowed by a team picker.
+const NBA_NAV: NavItem[] = [
+  { id: 'nba', label: 'Today', icon: 'today', title: 'Today' },
+  { id: 'nba-scores', label: 'Scores', icon: 'grid', title: 'NBA scores' },
+  { id: 'nba-game', label: 'Gamecast', short: 'Game', icon: 'tv', title: 'Gamecast' },
+  { id: 'nba-search', label: 'Search', icon: 'search', title: 'Search' },
+  { id: 'nba-watch', label: 'Watch', icon: 'media', title: 'Watch' },
+  { id: 'nba-standings', label: 'Standings', icon: 'trophy', title: 'NBA standings' },
+  { id: 'nba-schedule', label: 'Schedule', icon: 'schedule', title: 'Schedule' },
+  { id: 'nba-players', label: 'Players', icon: 'team', title: 'Rosters & player stats' },
+  { id: 'nba-stats', label: 'Stats', icon: 'spark', title: 'Leaders & team stats' },
+  { id: 'nba-injuries', label: 'Injuries', icon: 'rumor', title: 'Injury report' },
+  { id: 'nba-beat', label: 'The beat', icon: 'chat', title: 'The beat' },
+  { id: 'nba-rumors', label: 'Rumors', icon: 'rumor', title: 'Trades & rumors' },
+  { id: 'nba-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
+  { id: 'nba-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
+]
 // The Register: news, politics and world affairs. Reading first, not video.
 const REGISTER_NAV: NavItem[] = [
   { id: 'reg', label: 'Briefing', icon: 'today', title: 'Briefing' },
@@ -229,6 +254,7 @@ const STRIP_NAV: NavItem[] = [
 const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; home: Route }> = {
   knicks: { nav: KNICKS_NAV, tabs: ['today', 'search', 'scores', 'beat', 'watch', 'league'], reader: ['today', 'search', 'beat', 'saved', 'rumors'], home: 'today' },
   ufc: { nav: UFC_NAV, tabs: ['ufc', 'ufc-search', 'ufc-fight', 'ufc-events', 'ufc-beat', 'ufc-watch'], reader: ['ufc', 'ufc-search', 'ufc-beat', 'ufc-saved', 'ufc-rumors'], home: 'ufc' },
+  nba: { nav: NBA_NAV, tabs: ['nba', 'nba-scores', 'nba-game', 'nba-search', 'nba-watch', 'nba-standings'], reader: ['nba', 'nba-search', 'nba-saved', 'nba-rumors'], home: 'nba' },
   nyy: { nav: NYY_NAV, tabs: ['nyy', 'nyy-search', 'nyy-game', 'nyy-schedule', 'nyy-stats', 'nyy-stove'], reader: ['nyy', 'nyy-search', 'nyy-beat', 'nyy-saved', 'nyy-stove'], home: 'nyy' },
   register: { nav: REGISTER_NAV, tabs: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals'], reader: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections', 'reg-beat', 'reg-saved'], home: 'reg' },
   currents: { nav: CURRENTS_NAV, tabs: ['cur', 'cur-search', 'cur-map', 'cur-grid', 'cur-dockets', 'cur-brattle'], reader: ['cur', 'cur-search', 'cur-dockets', 'cur-meetings', 'cur-planning', 'cur-brattle', 'cur-news', 'cur-beat', 'cur-saved'], home: 'cur' },
@@ -239,7 +265,7 @@ const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; ho
 }
 
 // Order of the apps in the logo switcher (Joe, 2026-12-20).
-const SWITCH_ORDER: Brand[] = ['knicks', 'register', 'currents', 'golf', 'giants', 'snap', 'nyy', 'ufc', 'strip']
+const SWITCH_ORDER: Brand[] = ['knicks', 'nba', 'register', 'currents', 'golf', 'giants', 'snap', 'nyy', 'ufc', 'strip']
 
 const fromHash = (brand: Brand): Route => {
   const h = location.hash.slice(1) as Route
@@ -255,7 +281,7 @@ function orderNav(nav: NavItem[], tabs: Route[], saved: Route[]): NavItem[] {
 }
 
 function BrandMark({ brand, size }: { brand: Brand; size: number }) {
-  return brand === 'ufc' ? <OctagonMark size={size} /> : brand === 'golf' ? <GripMark size={size} /> : brand === 'giants' ? <RoyalMark size={size} /> : brand === 'nyy' ? <PinstripeMark size={size} /> : brand === 'register' ? <RegisterMark size={size} /> : brand === 'strip' ? <StripMark size={size} /> : brand === 'currents' ? <CurrentsMark size={size} /> : brand === 'snap' ? <SnapMark size={size} /> : <ParadeMark size={size} />
+  return brand === 'ufc' ? <OctagonMark size={size} /> : brand === 'golf' ? <GripMark size={size} /> : brand === 'giants' ? <RoyalMark size={size} /> : brand === 'nyy' ? <PinstripeMark size={size} /> : brand === 'register' ? <RegisterMark size={size} /> : brand === 'strip' ? <StripMark size={size} /> : brand === 'currents' ? <CurrentsMark size={size} /> : brand === 'snap' ? <SnapMark size={size} /> : brand === 'nba' ? <HandleMark size={size} /> : <ParadeMark size={size} />
 }
 
 // "Bing bong" – two notes, high then low. Only ever runs from a tap.
@@ -308,7 +334,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   const pullRefresh = useCallback(() => Promise.all([refresh(), refreshCrowd()]), [refresh])
   useBackToClose(story !== null, () => setStory(null))
   const contentEl = useCallback(() => document.querySelector<HTMLElement>('.content'), [])
-  const ptr = usePullToRefresh(contentEl, pullRefresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'nyy-saved', 'nyy-sources', 'nyg-saved', 'nyg-sources', 'reg-saved', 'reg-sources', 'strip-saved', 'strip-sources', 'strip-all', 'cur-saved', 'cur-sources', 'cur-map', 'snap-saved', 'snap-sources'].includes(route), tap)
+  const ptr = usePullToRefresh(contentEl, pullRefresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'nyy-saved', 'nyy-sources', 'nyg-saved', 'nyg-sources', 'reg-saved', 'reg-sources', 'strip-saved', 'strip-sources', 'strip-all', 'cur-saved', 'cur-sources', 'cur-map', 'snap-saved', 'snap-sources', 'nba-saved', 'nba-sources'].includes(route), tap)
   // The logo: bing bong, then the app switcher.
   const onLogo = () => {
     bingBong()
@@ -363,6 +389,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'reg-search':
       case 'cur-search':
       case 'snap-search':
+      case 'nba-search':
         return <Search open={open} activeId={story?.id} />
       case 'today':
         return <Today open={open} activeId={story?.id} wide={posture === 'wide'} />
@@ -393,7 +420,32 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'strip-sources':
       case 'cur-sources':
       case 'snap-sources':
+      case 'nba-sources':
         return <Sources sections={NAV} tabCount={L.tabs.length} onOrder={(ids) => setOrder(ids as Route[])} onReset={() => setOrder([])} />
+      case 'nba':
+        return <NbaToday open={open} activeId={story?.id} wide={posture === 'wide'} />
+      case 'nba-scores':
+        return <NbaScores />
+      case 'nba-game':
+        return <NbaGame tabletop={tabletop} setTabletop={setTabletop} wide={posture !== 'folded'} />
+      case 'nba-schedule':
+        return <NbaSchedule />
+      case 'nba-standings':
+        return <NbaStandings />
+      case 'nba-players':
+        return <NbaPlayers />
+      case 'nba-stats':
+        return <NbaStats />
+      case 'nba-injuries':
+        return <NbaInjuries />
+      case 'nba-watch':
+        return <NbaWatch />
+      case 'nba-beat':
+        return <NbaBeat />
+      case 'nba-rumors':
+        return <Rumors open={open} activeId={story?.id} />
+      case 'nba-saved':
+        return <Saved open={open} activeId={story?.id} />
       case 'cur':
         return <CurrentsToday open={open} activeId={story?.id} wide={posture === 'wide'} go={(r) => go(r as Route)} />
       case 'cur-map':
@@ -558,7 +610,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   })()
 
   return (
-    <div className={`app ${brand === 'strip' ? 'funnies' : brand} ${posture}${split ? ' split' : ''}${tabletop && (route === 'game' || route === 'ufc-fight' || route === 'nyy-game' || route === 'nyg-game' || route === 'snap-game') ? ' tt' : ''}`}>
+    <div className={`app ${brand === 'strip' ? 'funnies' : brand} ${posture}${split ? ' split' : ''}${tabletop && (route === 'game' || route === 'ufc-fight' || route === 'nyy-game' || route === 'nyg-game' || route === 'snap-game' || route === 'nba-game') ? ' tt' : ''}`}>
       <main className="content">
         <div className={ptr.busy ? 'ptr busy' : 'ptr'} style={{ height: ptr.pull, opacity: Math.min(1, ptr.pull / 50) }} aria-live="polite">
           <span className="ptr-mark" style={{ transform: `rotate(${ptr.pull * 4}deg)` }}>
@@ -576,7 +628,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         <Guard reset={`${brand}:${route}`}>{screen}</Guard>
       </main>
 
-      {split && <aside className="pane"><Guard reset={`${brand}:${route}:${story?.id ?? ''}`}>{!story && route === L.home ? brand === 'register' ? <RegisterRail go={(r) => go(r as Route)} open={open} /> : brand === 'currents' ? <CurrentsRail go={(r) => go(r as Route)} open={open} /> : brand === 'strip' ? <StripRail /> : <Rail /> : <Reader story={story} onClose={() => setStory(null)} asSheet={false} />}</Guard></aside>}
+      {split && <aside className="pane"><Guard reset={`${brand}:${route}:${story?.id ?? ''}`}>{!story && route === L.home ? brand === 'register' ? <RegisterRail go={(r) => go(r as Route)} open={open} /> : brand === 'currents' ? <CurrentsRail go={(r) => go(r as Route)} open={open} /> : brand === 'strip' ? <StripRail /> : brand === 'nba' ? <NbaRail /> : <Rail /> : <Reader story={story} onClose={() => setStory(null)} asSheet={false} />}</Guard></aside>}
 
       {sheet && (
         <>

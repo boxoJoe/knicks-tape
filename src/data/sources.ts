@@ -7,6 +7,7 @@ import { REGISTER_SOURCES } from './register-sources.ts'
 import { STRIP_SOURCES } from './strip-sources.ts'
 import { CURRENTS_SOURCES } from './currents-sources.ts'
 import { SNAP_SOURCES } from './snap-sources.ts'
+import { NBA_SOURCES } from './nba-sources.ts'
 
 // The source registry. Adding a source = adding a row here. Rows with a `feed`
 // are fetched live by ./feeds.ts. `knicksOnly` filters a league-wide feed down
@@ -71,7 +72,7 @@ export const BLUESKY: Account[] = [
 ]
 
 
-export const sourceById = (id: string) => SOURCES.find((s) => s.id === id) ?? UFC_SOURCES.find((s) => s.id === id) ?? GOLF_SOURCES.find((s) => s.id === id) ?? GIANTS_SOURCES.find((s) => s.id === id) ?? NYY_SOURCES.find((s) => s.id === id) ?? REGISTER_SOURCES.find((s) => s.id === id) ?? STRIP_SOURCES.find((s) => s.id === id) ?? CURRENTS_SOURCES.find((s) => s.id === id) ?? SNAP_SOURCES.find((s) => s.id === id) ?? SOURCES[0]
+export const sourceById = (id: string) => SOURCES.find((s) => s.id === id) ?? UFC_SOURCES.find((s) => s.id === id) ?? GOLF_SOURCES.find((s) => s.id === id) ?? GIANTS_SOURCES.find((s) => s.id === id) ?? NYY_SOURCES.find((s) => s.id === id) ?? REGISTER_SOURCES.find((s) => s.id === id) ?? STRIP_SOURCES.find((s) => s.id === id) ?? CURRENTS_SOURCES.find((s) => s.id === id) ?? SNAP_SOURCES.find((s) => s.id === id) ?? NBA_SOURCES.find((s) => s.id === id) ?? SOURCES[0]
 
 export const KIND_LABEL: Record<Source['kind'], string> = {
   news: 'News',

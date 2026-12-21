@@ -21,6 +21,7 @@
     "currents:snapshot": "BRAND=currents node scripts/snapshot-feeds.ts && BRAND=currents node scripts/keep-stories.ts && node scripts/snapshot-currents.ts",
     "register:snapshot": "BRAND=register node scripts/snapshot-feeds.ts && node scripts/snapshot-register.ts && node scripts/register-post.ts",
     "nyy:snapshot": "BRAND=nyy node scripts/snapshot-feeds.ts && BRAND=nyy node scripts/keep-stories.ts && node scripts/snapshot-nyy.ts",
+    "nba:snapshot": "BRAND=nba node scripts/snapshot-feeds.ts && BRAND=nba node scripts/keep-stories.ts && node scripts/snapshot-nba.ts",
     "strip:snapshot": "FORCE=1 node scripts/snapshot-strip.ts"
   },
   "dependencies": {

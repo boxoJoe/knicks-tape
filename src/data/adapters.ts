@@ -2,6 +2,7 @@
 // Pure string parsing (no DOM), so the same code runs in the iOS app, the
 // browser and Node (scripts/snapshot-feeds.mjs).
 import type { Source, Story, StoryTag } from './types'
+import { teamsIn } from './nba-teams.ts'
 
 export type Fetcher = (url: string) => Promise<string>
 
@@ -290,7 +291,7 @@ export function parseReddit(src: Source, raw: string): Story[] {
     }))
 }
 
-interface EspnArticle { id: number; headline: string; description?: string; published: string; type?: string; byline?: string; premium?: boolean; links?: { web?: { href?: string } }; images?: { url: string }[] }
+interface EspnArticle { id: number; headline: string; description?: string; published: string; type?: string; byline?: string; premium?: boolean; links?: { web?: { href?: string } }; images?: { url: string }[]; categories?: { type?: string; teamId?: number | string }[] }
 
 /** ESPN's JSON news feed (site.api.espn.com/.../news): readable from any web page. */
 export function parseEspnNews(src: Source, raw: string): Story[] {
@@ -311,6 +312,8 @@ export function parseEspnNews(src: Source, raw: string): Story[] {
         players: [],
         body: a.description ? [decode(a.description)] : undefined,
         hot: a.type === 'Media' ? 50 : 60,
+        // ESPN tags each story with the teams in it (The Handle filters by these)
+        teams: [...new Set((a.categories ?? []).filter((c) => c.type === 'team' && c.teamId).map((c) => String(c.teamId)))],
       }
     })
 }
@@ -326,6 +329,11 @@ export async function fetchSource(src: Source, get: Fetcher): Promise<Story[]> {
   if (src.topic === 'currents') return list.filter((s) => !currentsLowQuality(s, src) && currentsKeep(`${s.title} ${s.dek ?? ''}`, src.desk))
   // The Strip: drop auction listings, film databases and shops that news searches mix in.
   if (src.topic === 'strip') return list.filter((s) => !/\b(IMDb|Artnet|eBay|Heritage Auctions|Amazon|Etsy|Walmart)\b/i.test(s.outlet ?? '') && !/\boriginal art\b|\bfor sale\b/i.test(s.title))
+  // The Handle: every story knows its teams (the feed's tags, the team blog's team, the headline's words).
+  if (src.topic === 'nba')
+    return list
+      .filter((s) => !junk(s, 'nba'))
+      .map((s) => ({ ...s, teams: [...new Set([...(s.teams ?? []), ...(src.team ? [src.team] : []), ...teamsIn(`${s.title} ${s.dek ?? ''}`)])] }))
   return list
     .map((s) => (src.topic === 'giants' || src.topic === 'snap' ? { ...s, title: s.title.replace(/ - (The Athletic|The New York Times)$/, '') } : s))
     .filter((s) => !junk(s, src.topic))
@@ -346,6 +354,7 @@ const OWN: Record<string, RegExp> = {
   giants: /new york giants|\bnyg\b|giants'? (qb|quarterback|defense|offense|coach|rookie|draft|roster|injur|sign|re-sign|waive|release|trade|cut|win|lose|loss|fall|beat|vs)|\bnfl\b|football|quarterback|touchdown|daboll|schoen|metlife|big blue|nfc east/i,
   snap: /\bnfl\b|football|quarterback|touchdown|super bowl|\b(afc|nfc)\b|wide receiver|running back|linebacker|cornerback|safety|tight end|head coach|offensive coordinator|defensive coordinator|draft pick|wild card|playoff/i,
   nyy: /yankee|\bmlb\b|baseball|pitcher|bronx|boone|cashman|judge\b|cole\b|hot stove|spring training|al east/i,
+  nba: /\bnba\b|all-star|celtics|knicks|lakers|warriors|nuggets|thunder|cavaliers|cavs|bucks|76ers|sixers|timberwolves|mavericks|clippers|pacers|rockets|grizzlies|pelicans|spurs|wembanyama|lebron|curry|jokic|giannis|doncic|gilgeous/i,
 }
 const OTHER = /\b(nfl|nba|mlb|nhl|wnba|ncaa|ufc|mma|pga tour|lpga|super bowl|touchdowns?|quarterback|world series|stanley cup|slam dunk|march madness|college football|premier league|champions league|formula (1|one)|grand prix|nascar|tennis|wimbledon|soccer|cricket|rugby|boxing|golf(er)?|basketball|baseball|hockey|football)\b|san francisco giants|sf giants|\bmets\b/i
 // For each app, the words from its own sport that should not count as "another sport".
@@ -356,6 +365,7 @@ const SELF: Record<string, RegExp> = {
   giants: /\b(nfl|super bowl|touchdowns?|quarterback|football)\b/gi,
   snap: /\b(nfl|super bowl|touchdowns?|quarterback|football)\b/gi,
   nyy: /\b(mlb|world series|baseball)\b/gi,
+  nba: /\b(nba|wnba|basketball|slam dunk)\b/gi,
 }
 /** A story a sports app should not show: a promo, an index page, or another sport's news. */
 export function junk(s: Pick<Story, 'title' | 'dek' | 'outlet'>, topic?: Source['topic'], src?: Source): boolean {
