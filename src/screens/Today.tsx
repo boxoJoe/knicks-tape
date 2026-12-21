@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { PostRow, VideoRow } from '../components/Social'
 import { Skyline } from '../components/Skyline'
 import { Chips, Empty, StoryRow } from '../components/ui'
@@ -229,12 +229,15 @@ function Following({ stories, pick }: { stories: Story[]; pick: (q: string) => v
 }
 
 /** Right-hand column on the unfolded landscape layout, until a story is opened. */
-export function Rail() {
+/** The unfolded front page's side column. `top` replaces The beat there (Knicks Tape puts its live wire in). */
+export function Rail({ top }: { top?: ReactNode } = {}) {
   const app = useApp()
   const hl = useHighlights()
   return (
     <div className="rail">
-      {app.brand === 'giants' ? (
+      {top ? (
+        top
+      ) : app.brand === 'giants' ? (
         <GiantsRail />
       ) : (
       <section className="module">
