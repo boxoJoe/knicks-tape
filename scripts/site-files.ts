@@ -47,6 +47,12 @@ export const SITE_FILES: SiteFile[] = [
   { site: 'strip-data.json', local: 'src/data/strip-snapshot.json', seed: true },
   { site: 'strip.json', local: 'src/data/strip.json', seed: true },
   { site: 'strip-full.enc.json', local: 'strip-full.enc.json', optional: true },
+  // The Handle (every NBA team)
+  { site: 'nba-data.json', local: 'src/data/nba-snapshot.json', seed: true },
+  { site: 'nba.json', local: 'src/data/nba.json', seed: true },
+  { site: 'nba-teams.json', local: 'src/data/nba-teams.json', seed: true },
+  { site: 'nba-more.json', local: 'src/data/nba-more.json', optional: true },
+  { site: 'nba-full.enc.json', local: 'nba-full.enc.json', optional: true },
   // Currents
   { site: 'currents-data.json', local: 'src/data/currents-snapshot.json', seed: true },
   { site: 'currents.json', local: 'src/data/currents.json', seed: true },

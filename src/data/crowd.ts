@@ -8,13 +8,14 @@
 import type { Brand } from '../brand'
 import type { Post } from './types'
 import { fetchLiveChats, fetchRedditThread } from './crowd-live'
+import { nbaTeam } from './nba-teams'
 
 const BSKY = 'https://public.api.bsky.app/xrpc'
 const at = (did: string, rkey: string) => `at://did:plc:${did}/app.bsky.feed.generator/${rkey}`
 
 export interface CrowdConfig {
-  /** Community feeds, best first. */
-  feeds: { uri: string; name: string }[]
+  /** Community feeds, best first. `match`: keep only this feed's posts that match (a league-wide feed during one game). */
+  feeds: { uri: string; name: string; match?: RegExp }[]
   /** Posts must match this (plus the game's own words) when set; for feeds that wander off topic. */
   topic?: RegExp
   /** Reddit: the subreddit and how its live thread is titled (needs Joe's Reddit app ID). */
@@ -112,6 +113,34 @@ export function nflCrowd(teams: { sky: string; short: string }[]): CrowdConfig {
   }
 }
 
+// The Handle: league-wide chatter when no game is picked; every game gets its own crowd (nbaCrowd).
+const NBA_SKY = { uri: at('u45hqzk7counfbwyg5edhmvi', 'aaadvxju4txkk'), name: 'NBAsky' }
+const NBA_CONVO = { uri: at('25zp6dqvuu53muwi6fy7ln3u', 'nba-convo'), name: 'NBA Conversation' }
+CROWD.nba = { feeds: [NBA_SKY, NBA_CONVO] }
+const TEAM_FEEDS = 'hiir25vfvvwa6dmti5mu2gah'
+const WATCH_ALONG = /live|watch|stream|vs\.?|\bv\b|@|game|reaction|post ?game|pre ?game/i
+
+/**
+ * One game's crowd: both teams' live community feeds (built for game nights) and
+ * their everyday fan feeds, plus the league-wide feeds filtered to posts naming
+ * either team or a player in the game; YouTube watch-along chat from each team's
+ * fan channel (and the Knicks' regulars when the Knicks play).
+ */
+export function nbaCrowd(awayId: string, homeId: string, names: string[] = []): CrowdConfig {
+  const teams = [nbaTeam(awayId), nbaTeam(homeId)].filter(Boolean) as NonNullable<ReturnType<typeof nbaTeam>>[]
+  const words = [...teams.flatMap((t) => [t.short, t.abbr.length > 2 ? t.abbr : '']), ...names.filter((n) => n.length > 3)].filter(Boolean).map(esc)
+  const about = new RegExp(words.join('|'), 'i')
+  const youtube = teams.flatMap((t) => (t.id === '18' ? (CROWD.knicks?.youtube ?? []) : [{ ...t.fan, match: WATCH_ALONG }]))
+  return {
+    feeds: [
+      ...teams.map((t) => ({ uri: at(TEAM_FEEDS, `nba-${t.bsky}-li`), name: `${t.name} (Live)` })),
+      ...teams.map((t) => ({ uri: at(TEAM_FEEDS, `nba-${t.bsky}`), name: t.name })),
+      ...(words.length ? [{ ...NBA_SKY, match: about }, { ...NBA_CONVO, match: about }] : []),
+    ],
+    youtube,
+  }
+}
+
 interface FeedItem {
   post: {
     uri: string
@@ -181,7 +210,7 @@ export async function fetchCrowd(cfg: CrowdConfig, since: number, words: string[
         const oldest = items.at(-1)?.post.indexedAt
         if (!cursor || !items.length || (oldest && new Date(oldest).getTime() < since)) break
       }
-      return out
+      return f.match ? out.filter((i) => f.match!.test(i.post.record.text ?? '')) : out
     }),
   )
   const extraPosts = await Promise.allSettled([

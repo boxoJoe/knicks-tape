@@ -13,6 +13,7 @@ import { REGISTER_BLUESKY, REGISTER_SOURCES } from '../src/data/register-sources
 import { STRIP_BLUESKY, STRIP_SOURCES } from '../src/data/strip-sources.ts'
 import { CURRENTS_BLUESKY, CURRENTS_SOURCES } from '../src/data/currents-sources.ts'
 import { SNAP_BLUESKY, SNAP_SOURCES } from '../src/data/snap-sources.ts'
+import { NBA_BLUESKY, NBA_SOURCES } from '../src/data/nba-sources.ts'
 import { fetchAuthorPosts, fetchVideos } from '../src/data/social.ts'
 import { canExtract, extractText } from '../src/data/extract.ts'
 import { parseHTML } from 'linkedom'
@@ -29,9 +30,10 @@ const PUBLIC = process.env.PUBLIC === '1'
 // BRAND=strip: The Strip's comics news (strip-snapshot.json / strip-full.enc.json), once a day.
 // BRAND=currents: Currents' power-industry news (currents-snapshot.json / currents-full.enc.json).
 // BRAND=snap: The Snap's NFL news and videos (snap-snapshot.json / snap-full.enc.json).
-const BRAND = ['ufc', 'golf', 'giants', 'nyy', 'register', 'strip', 'currents', 'snap'].includes(process.env.BRAND ?? '') ? process.env.BRAND! : ''
-const SOURCES = BRAND === 'ufc' ? UFC_SOURCES : BRAND === 'golf' ? GOLF_SOURCES : BRAND === 'giants' ? GIANTS_SOURCES : BRAND === 'nyy' ? NYY_SOURCES : BRAND === 'register' ? REGISTER_SOURCES : BRAND === 'strip' ? STRIP_SOURCES : BRAND === 'currents' ? CURRENTS_SOURCES : BRAND === 'snap' ? SNAP_SOURCES : KNICKS_SOURCES
-const BLUESKY = BRAND === 'ufc' ? UFC_BLUESKY : BRAND === 'golf' ? GOLF_BLUESKY : BRAND === 'giants' ? GIANTS_BLUESKY : BRAND === 'nyy' ? NYY_BLUESKY : BRAND === 'register' ? REGISTER_BLUESKY : BRAND === 'strip' ? STRIP_BLUESKY : BRAND === 'currents' ? CURRENTS_BLUESKY : BRAND === 'snap' ? SNAP_BLUESKY : KNICKS_BLUESKY
+// BRAND=nba: The Handle's league and 30-team news, video and beat (nba-snapshot.json / nba-full.enc.json).
+const BRAND = ['ufc', 'golf', 'giants', 'nyy', 'register', 'strip', 'currents', 'snap', 'nba'].includes(process.env.BRAND ?? '') ? process.env.BRAND! : ''
+const SOURCES = BRAND === 'ufc' ? UFC_SOURCES : BRAND === 'golf' ? GOLF_SOURCES : BRAND === 'giants' ? GIANTS_SOURCES : BRAND === 'nyy' ? NYY_SOURCES : BRAND === 'register' ? REGISTER_SOURCES : BRAND === 'strip' ? STRIP_SOURCES : BRAND === 'currents' ? CURRENTS_SOURCES : BRAND === 'snap' ? SNAP_SOURCES : BRAND === 'nba' ? NBA_SOURCES : KNICKS_SOURCES
+const BLUESKY = BRAND === 'ufc' ? UFC_BLUESKY : BRAND === 'golf' ? GOLF_BLUESKY : BRAND === 'giants' ? GIANTS_BLUESKY : BRAND === 'nyy' ? NYY_BLUESKY : BRAND === 'register' ? REGISTER_BLUESKY : BRAND === 'strip' ? STRIP_BLUESKY : BRAND === 'currents' ? CURRENTS_BLUESKY : BRAND === 'snap' ? SNAP_BLUESKY : BRAND === 'nba' ? NBA_BLUESKY : KNICKS_BLUESKY
 const pre = BRAND ? `${BRAND}-` : ''
 // READER_KEY: the owner's passphrase. With it, full text is still collected but
 // written only as an encrypted vault (full.enc.json) that the app unlocks on the device.
@@ -86,9 +88,10 @@ await Promise.all(Array.from({ length: 8 }, worker))
 const videos: Video[] = []
 for (const s of SOURCES.filter((x) => x.feed?.type === 'youtube')) {
   try {
-    const r = await fetchVideos(s, get)
+    // YouTube's feeds answer 503 now and then; one more try after a short pause usually works.
+    const r = await fetchVideos(s, get).catch(() => new Promise((res) => setTimeout(res, 1500)).then(() => fetchVideos(s, get)))
     report.push(`ok   ${s.id.padEnd(12)} ${String(r.videos.length).padStart(3)} videos (channel ${r.channelId})`)
-    videos.push(...r.videos.slice(0, BRAND === 'golf' ? 6 : BRAND === 'snap' ? 6 : 8))
+    videos.push(...r.videos.slice(0, BRAND === 'golf' ? 6 : BRAND === 'snap' ? 6 : BRAND === 'nba' ? 6 : 8))
   } catch (e) {
     const kept = (last.videos ?? []).filter((v) => v.sourceId === s.id)
     report.push(`FAIL ${s.id.padEnd(12)} ${(e as Error).message}${kept.length ? ` (kept ${kept.length} videos from the last copy)` : ''}`)

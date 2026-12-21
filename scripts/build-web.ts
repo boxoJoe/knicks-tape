@@ -58,6 +58,10 @@ const STEPS: Step[] = [
   feeds('register', 'register', 'Register'),
   { app: 'register', name: 'Register data', script: 'snapshot-register.ts', writes: ['src/data/register.json'], limit: 6 },
   { app: 'register', name: 'Register story file', script: 'register-post.ts', writes: ['src/data/register-snapshot.json', 'src/data/register-more.json', 'src/data/register.json'] },
+  // The Handle: ~75 feeds (league, plus a news feed, blog and channel per team), then ESPN's league and team data.
+  { ...feeds('nba', 'nba', 'Handle'), limit: 6 },
+  keep('nba', 'nba', 'Handle'),
+  { app: 'nba', name: 'Handle data', script: 'snapshot-nba.ts', writes: ['src/data/nba.json', 'src/data/nba-teams.json'], limit: 5 },
   feeds('currents', 'currents', 'Currents'),
   keep('currents', 'currents', 'Currents'),
   { app: 'currents', name: 'Currents data', script: 'snapshot-currents.ts', writes: ['src/data/currents.json', 'src/data/currents-ferc-text.json'], limit: 8 },

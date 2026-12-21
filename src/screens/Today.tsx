@@ -23,7 +23,7 @@ import { SnapHero } from './snap/SnapHero'
 import { SnapRail } from './snap/SnapRail'
 import { hits, storyTeams, videoTeams } from './snap/parts'
 
-type Filter = 'all' | 'news' | 'blog' | 'rumor' | 'injury' | 'highlight' | 'result' | 'gear'
+export type Filter = 'all' | 'news' | 'blog' | 'rumor' | 'injury' | 'highlight' | 'result' | 'gear'
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'Top' },
   { id: 'news', label: 'News' },
@@ -181,7 +181,7 @@ function KnicksHero() {
 }
 
 /** Four or more outlets on the same story inside 45 minutes. */
-function BreakingBar({ items, open }: { items: Burst[]; open: (s: Story) => void }) {
+export function BreakingBar({ items, open }: { items: Burst[]; open: (s: Story) => void }) {
   if (!items.length) return null
   return (
     <section className="breaking-bar" aria-label="Breaking">
@@ -200,7 +200,7 @@ function BreakingBar({ items, open }: { items: Burst[]; open: (s: Story) => void
 }
 
 /** Followed players, fighters, golfers or topics, each with its own row: stories in the last 24 hours and the newest headline. */
-function Following({ stories, pick }: { stories: Story[]; pick: (q: string) => void }) {
+export function Following({ stories, pick }: { stories: Story[]; pick: (q: string) => void }) {
   const { teamFollows, toggleTeamFollow } = useApp()
   const rows = useMemo(
     () =>
