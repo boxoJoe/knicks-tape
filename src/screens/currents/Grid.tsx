@@ -4,7 +4,7 @@
 // real-time, binding transmission constraints, generation and transmission
 // outages, and the operator's own event log. Below: nuclear units below full
 // power, weather straining the grid, and (with a key) the utilities outside the markets.
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { ISOS, isoById, trackPoints, type IsoId, type IsoSnapshot } from '../../data/currents'
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
@@ -39,10 +39,10 @@ function Compare() {
             <th className="n">Load now</th>
             <th className="n">vs forecast</th>
             <th className="n">Peak forecast</th>
-            <th className="n">Reserves</th>
-            {rpShared && <th className="n">Reserve price</th>}
             <th className="n">RT price</th>
             <th className="n">DA price</th>
+            <th className="n">Reserves</th>
+            {rpShared && <th className="n">Reserve price</th>}
           </tr>
         </thead>
         <tbody>
@@ -57,6 +57,8 @@ function Compare() {
               <td className="n">{fmtGW(load)}</td>
               <td className={`n ${miss !== undefined && Math.abs(miss) > 3 ? 'warn' : ''}`}>{miss !== undefined ? `${miss >= 0 ? '+' : '−'}${Math.abs(miss).toFixed(1)}%` : '—'}</td>
               <td className="n">{fmtGW(peak)}</td>
+              <td className="n" style={{ color: rt !== undefined && rt > 100 ? '#f97316' : undefined }}>{fmtPrice(rt)}</td>
+              <td className="n">{fmtPrice(da)}</td>
               <td className={`n ${res && res.floor && res.mw < res.floor * 1.5 ? 'warn' : ''}`} title={res?.label}>
                 {res && Number.isFinite(res.mw) ? fmtMW(res.mw) : '—'}
                 {res && load ? <small> {((res.mw / load) * 100).toFixed(0)}%</small> : null}
@@ -66,8 +68,6 @@ function Compare() {
                   {rp ? fmtPrice(rp.price) : '—'}
                 </td>
               )}
-              <td className="n" style={{ color: rt !== undefined && rt > 100 ? '#f97316' : undefined }}>{fmtPrice(rt)}</td>
-              <td className="n">{fmtPrice(da)}</td>
             </tr>
           ))}
         </tbody>
@@ -138,7 +138,7 @@ function LoadPanel({ s }: { s: IsoSnapshot }) {
           to={new Date(Date.now() + 28 * 3600e3).toISOString()}
           label={`${z.name} load and forecast`}
         />
-        <p className="cur-note">GW, hourly, by way of Grid Status. {z.forecast.length ? 'The forecast is the operator’s newest run for this area.' : 'The operator publishes no forecast for this area.'}</p>
+        <p className="cur-note">GW, hourly, from the operator’s own postings. {z.forecast.length ? 'The forecast is the operator’s newest run for this area.' : 'The operator publishes no forecast for this area.'}</p>
       </>
     )
   }
@@ -410,25 +410,24 @@ function IsoPanel({ id }: { id: IsoId }) {
   const s: IsoSnapshot = cur.isos[id] ?? { id, prices: [], series: [], constraints: [], outages: [], outageTotals: [], events: [] }
   const needsKey = id === 'PJM' && cur.notes.includes('GRIDSTATUS_API_KEY')
   const alerts = cur.alerts.filter((a) => a.isos.includes(id))
-  return (
-    <div className="cur-iso" style={{ ['--iso' as string]: info.color }}>
-      <header className="cur-iso-h">
-        <h2>{info.name}</h2>
-        <StatusPill s={s.status} />
-        <small>{s.updatedAt ? `Updated ${ago(s.updatedAt)} ago` : 'Waiting for the first update'} · <ExtLink href={info.site}>{info.site.replace('https://www.', '')}</ExtLink></small>
-      </header>
-      {s.status?.note && <p className="cur-status-note">{s.status.note}</p>}
-      {needsKey && <KeyNote name="GRIDSTATUS_API_KEY" what="PJM’s live zone and hub prices come through Grid Status, which takes a free account (gridstatus.io). Until then PJM’s load, forecast and fuel mix come hourly from EIA and its price is NYISO’s price at the PJM border." />}
+  // Load and prices lead; the jump bar lists whatever this operator has.
+  const sections: { key: string; label: string; show: boolean; node: ReactNode }[] = [
+    { key: 'load', label: 'Load', show: true, node: (
+      <Mod title="Load and forecasts">
+        <LoadPanel s={s} key={`load-${id}`} />
+      </Mod>
+    ) },
+    { key: 'prices', label: 'Prices', show: true, node: (
+      <Mod title="Prices">
+        <PricePanel s={s} key={id} />
+      </Mod>
+    ) },
+    { key: 'stress', label: 'Stress', show: true, node: (
       <Mod title="Is it under stress?" note="Reserves, prices, congestion and weather decide" action={<StressBadge score={diag[id].score} />}>
         <DriverList drivers={diag[id].drivers} s={cur.isos[id]} />
       </Mod>
-      <MixPanel id={id} key={`mix-${id}`} />
-      {!!(s.windForecast?.length || s.solarForecast?.length) && sharedBy(cur, (x) => !!(x.windForecast?.length || x.solarForecast?.length)) && (
-        <Mod title="Wind and solar against forecast" note="The operator’s own forecast, dashed">
-          <RenewablesChart s={s} />
-        </Mod>
-      )}
-      {((!!s.reserves && sharedBy(cur, (x) => !!x.reserves)) || (!!s.reservePrices && sharedBy(cur, (x) => !!x.reservePrices))) && (
+    ) },
+    { key: 'reserves', label: 'Reserves', show: ((!!s.reserves && sharedBy(cur, (x) => !!x.reserves)) || (!!s.reservePrices && sharedBy(cur, (x) => !!x.reservePrices))), node: (
         <Mod title="Reserves" note={s.reservePrices ? 'What is held back, and what the market pays for it' : undefined}>
           {!!s.reserves && sharedBy(cur, (x) => !!x.reserves) && <ReserveGauge s={s} />}
           {!!s.reservePrices && sharedBy(cur, (x) => !!x.reservePrices) && (
@@ -442,29 +441,35 @@ function IsoPanel({ id }: { id: IsoId }) {
                   </li>
                 ))}
               </ul>
-              <p className="cur-note">Real-time clearing prices, $ per MW of reserve for an hour, as of {fmtClock(s.reservePrices.at)}, by way of Grid Status. Near zero means reserves are plentiful; prices climb into the hundreds when the operator is short.</p>
+              <p className="cur-note">Real-time clearing prices, $ per MW of reserve for an hour, as of {fmtClock(s.reservePrices.at)}, from the operator’s own postings. Near zero means reserves are plentiful; prices climb into the hundreds when the operator is short.</p>
             </>
           )}
         </Mod>
-      )}
-      <Mod title="Load and forecasts">
-        <LoadPanel s={s} key={`load-${id}`} />
-      </Mod>
-      <Mod title="Prices">
-        <PricePanel s={s} key={id} />
-      </Mod>
+    ) },
+    { key: 'constraints', label: 'Constraints', show: true, node: (
       <Mod title="Transmission constraints">
         <ConstraintPanel s={s} />
       </Mod>
+    ) },
+    { key: 'outages', label: 'Outages', show: true, node: (
       <Mod title="Outages">
         <OutagePanel s={s} />
       </Mod>
-      {alerts.length > 0 && (
+    ) },
+    { key: 'mix', label: 'Fuel mix', show: true, node: (
+      <MixPanel id={id} key={`mix-${id}`} />
+    ) },
+    { key: 'renewables', label: 'Wind and solar', show: !!(s.windForecast?.length || s.solarForecast?.length) && sharedBy(cur, (x) => !!(x.windForecast?.length || x.solarForecast?.length)), node: (
+        <Mod title="Wind and solar against forecast" note="The operator’s own forecast, dashed">
+          <RenewablesChart s={s} />
+        </Mod>
+    ) },
+    { key: 'weather', label: 'Weather', show: alerts.length > 0, node: (
         <Mod title="Weather on this grid" note="National Weather Service warnings in the footprint">
           <WeatherList alerts={alerts} />
         </Mod>
-      )}
-      {s.events.length > 0 && sharedBy(cur, (x) => x.events.length > 0) && (
+    ) },
+    { key: 'events', label: 'Event log', show: s.events.length > 0 && sharedBy(cur, (x) => x.events.length > 0), node: (
         <Mod title="Operator event log" note="As posted">
           <ul className="cur-events">
             {s.events.slice(0, 15).map((e, i) => (
@@ -474,7 +479,28 @@ function IsoPanel({ id }: { id: IsoId }) {
             ))}
           </ul>
         </Mod>
-      )}
+    ) },
+  ].filter((x) => x.show)
+  const jump = (key: string) => document.getElementById(`cur-sec-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  return (
+    <div className="cur-iso" style={{ ['--iso' as string]: info.color }}>
+      <header className="cur-iso-h">
+        <h2>{info.name}</h2>
+        <StatusPill s={s.status} />
+        <small>{s.updatedAt ? `Updated ${ago(s.updatedAt)} ago` : 'Waiting for the first update'} · <ExtLink href={info.site}>{info.site.replace('https://www.', '')}</ExtLink></small>
+      </header>
+      {s.status?.note && <p className="cur-status-note">{s.status.note}</p>}
+      {needsKey && <KeyNote name="GRIDSTATUS_API_KEY" what="PJM’s live zone and hub prices come through Grid Status, which takes a free account (gridstatus.io). Until then PJM’s load, forecast and fuel mix come hourly from EIA and its price is NYISO’s price at the PJM border." />}
+      <nav className="cur-jump" aria-label="Jump to a section">
+        {sections.map((x) => (
+          <button key={x.key} onClick={() => jump(x.key)}>{x.label}</button>
+        ))}
+      </nav>
+      {sections.map((x) => (
+        <div key={x.key} id={`cur-sec-${x.key}`} className="cur-sec">
+          {x.node}
+        </div>
+      ))}
     </div>
   )
 }

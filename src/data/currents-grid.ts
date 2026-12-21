@@ -272,6 +272,49 @@ export function parseIsoneReservePrices(text: string): { at: string; rows: Reser
   })
   return out.length ? { at, rows: out } : undefined
 }
+// ---------- Reserve prices from SPP's and CAISO's own postings ----------
+function topReservePrices(rows: { t: string; zone: string; product: string; price: number }[]): { at: string; rows: ReservePrice[] } | undefined {
+  const at = rows.map((r) => r.t).sort().at(-1)
+  if (!at) return undefined
+  const by = new Map<string, { zone: string; price: number }[]>()
+  for (const r of rows.filter((x) => x.t === at)) by.set(r.product, [...(by.get(r.product) ?? []), r])
+  const out: ReservePrice[] = []
+  for (const [product, list] of by) {
+    const top = list.reduce((a, b) => (b.price > a.price ? b : a))
+    out.push({ product, price: round(top.price, 2), zone: list.some((r) => Math.abs(r.price - top.price) > 0.005) ? top.zone : undefined })
+  }
+  return out.length ? { at, rows: out } : undefined
+}
+/** SPP real-time market clearing prices for reserves, newest five-minute interval (RTBM-MCP). */
+export function parseSppReservePrices(text: string): { at: string; rows: ReservePrice[] } | undefined {
+  const cols: [RegExp, string][] = [[/^\s*Spin\s*$/i, 'Spinning'], [/^\s*Supp\s*$/i, 'Supplemental'], [/^\s*RegUPService\s*$/i, 'Regulation up'], [/^\s*RegDNService\s*$/i, 'Regulation down'], [/^\s*RampUP\s*$/i, 'Ramp up'], [/^\s*RampDN\s*$/i, 'Ramp down'], [/^\s*UncUP\s*$/i, 'Uncertainty']]
+  const rows: { t: string; zone: string; product: string; price: number }[] = []
+  for (const r of table(text)) {
+    const raw = (pick(r, /GMTIntervalEnd/i) ?? '').trim()
+    if (!raw) continue
+    const t = gmt(raw)
+    const zone = (pick(r, /Reserve ?Zone/i) ?? '').trim()
+    for (const [re, product] of cols) {
+      const price = num(pick(r, re))
+      if (Number.isFinite(price)) rows.push({ t, zone: zone ? `zone ${zone}` : '', product, price })
+    }
+  }
+  return topReservePrices(rows)
+}
+/** CAISO OASIS real-time ancillary service prices (PRC_INTVL_AS), newest fifteen-minute interval. */
+export function parseCaisoReservePrices(text: string): { at: string; rows: ReservePrice[] } | undefined {
+  const names: Record<string, string> = { SR: 'Spinning', NR: 'Non-spinning', RU: 'Regulation up', RD: 'Regulation down' }
+  const rows: { t: string; zone: string; product: string; price: number }[] = []
+  for (const r of table(text)) {
+    const start = pick(r, /^INTERVALSTARTTIME_GMT$/i, /START.*GMT/i) ?? ''
+    const product = names[(pick(r, /^ANC_TYPE$/i) ?? '').trim().toUpperCase()]
+    const price = num(pick(r, /^MW$/i, /PRC$/i, /PRICE/i))
+    if (!start || !product || !Number.isFinite(price)) continue
+    rows.push({ t: new Date(/[zZ]$|[+-]\d{2}:?\d{2}$/.test(start) ? start : `${start}Z`).toISOString(), zone: (pick(r, /^ANC_REGION$/i) ?? '').trim().replace(/^AS_/, '').replace(/_EXP$/, ''), product, price })
+  }
+  return topReservePrices(rows)
+}
+
 // ---------- Generation on outage, from each operator's own daily postings ----------
 export type OutageRead = { totals: OutageTotal[]; series: { label: string; points: Point[] }[] }
 const nowPoint = (pts: Point[], nowMs: number) => pts.filter((p) => new Date(p.t).getTime() <= nowMs).at(-1) ?? pts[0]

@@ -22,7 +22,7 @@ import {
   parseMisoRtPrices, parseNyisoConstraints, parseNyisoDaPrices, parseNyisoEvents, parseNyisoForecast, parseNyisoGenOutages, parseNyisoLoad, parseNyisoOutages, parseNyisoRtPrices, parseReactors, parseSppConstraints, parseSppMtlf, parseSppRtPrices,
   frParagraphs, keepTracks, parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries,
 } from '../src/data/currents.ts'
-import { parseCaisoOutages, parseMisoOutages, parseSppOutages, type OutageRead, parseNyisoReservePrices, parseNyisoZonalForecast, parseNyisoZonalLoad, parseIsoneConstraints, parseIsoneReservePrices, parseIsoneZonalForecast, parseIsoneZonalLoad, PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmViewerFuel, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerMcp, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
+import { parseCaisoReservePrices, parseSppReservePrices, parseCaisoOutages, parseMisoOutages, parseSppOutages, type OutageRead, parseNyisoReservePrices, parseNyisoZonalForecast, parseNyisoZonalLoad, parseIsoneConstraints, parseIsoneReservePrices, parseIsoneZonalForecast, parseIsoneZonalLoad, PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmViewerFuel, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerMcp, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
 
 const OUT = new URL('../src/data/currents.json', import.meta.url).pathname
 const CACHE = new URL('../.cache/', import.meta.url).pathname
@@ -187,6 +187,8 @@ async function spp(): Promise<IsoSnapshot> {
   const rtc = await step('SPP real-time constraints', async () => parseSppConstraints(await get(`${fb}/rtbm-binding-constraints?path=%2FRTBM-BC-latestInterval.csv`), 'RT'), p.constraints.filter((c) => c.market === 'RT'), true)
   const c = localDay('America/Chicago')
   const dac = await step('SPP day-ahead constraints', async () => parseSppConstraints(await get(`${fb}/da-binding-constraints?path=${encodeURIComponent(`/${c.y}/${String(c.m).padStart(2, '0')}/By_Day/DA-BC-${c.ymd}0100.csv`)}`), 'DA'), p.constraints.filter((x) => x.market === 'DA'), true)
+  const rp = await step('SPP reserve prices', async () => parseSppReservePrices(await get(`${fb}/rtbm-mcp?path=%2FRTBM-MCP-latestInterval.csv`)) ?? null, null as IsoSnapshot['reservePrices'] | null, true)
+  if (rp) s.reservePrices = rp
   if (outagesDue(p))
     takeOutages(s, await step('SPP generation outages', async () => {
       const file = (d: { y: number; m: number; ymd: string }) => get(`${fb}/capacity-of-generation-on-outage?path=${encodeURIComponent(`/${d.y}/${String(d.m).padStart(2, '0')}/Capacity-Gen-Outage-${d.ymd}.csv`)}`)
@@ -221,6 +223,12 @@ async function caiso(): Promise<IsoSnapshot> {
   const nodes = Object.keys(CAISO_HUBS).join(',')
   const tomorrow = new Date(dayStart.getTime() + 864e5)
   const da = await step('CAISO day-ahead hub prices', async () => parseCaisoLmp(await oasis(`queryname=PRC_LMP&version=12&market_run_id=DAM&node=${nodes}`, dayStart, tomorrow), 'DA'), p.series.filter((x) => x.market === 'DA'))
+  // real-time ancillary service prices move slowly and OASIS is paced, so once an hour
+  if (now.getUTCMinutes() < 12 || !p.reservePrices) {
+    const from = new Date(Math.floor((now.getTime() - 2 * 3600e3) / 900e3) * 900e3)
+    const rp = await step('CAISO reserve prices', async () => parseCaisoReservePrices(await oasis('queryname=PRC_INTVL_AS&version=1&market_run_id=RTM&anc_type=ALL&anc_region=ALL', from, now)) ?? null, null as IsoSnapshot['reservePrices'] | null, true)
+    if (rp) s.reservePrices = rp
+  }
   if (outagesDue(p))
     takeOutages(s, await step('CAISO generation outages', async () => {
       // OASIS "Aggregated Generation Outages" (a report group): today and tomorrow, by trading hub and fuel category
