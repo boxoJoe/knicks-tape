@@ -22,7 +22,7 @@ import {
   parseMisoRtPrices, parseNyisoConstraints, parseNyisoDaPrices, parseNyisoEvents, parseNyisoForecast, parseNyisoGenOutages, parseNyisoLoad, parseNyisoOutages, parseNyisoRtPrices, parseReactors, parseSppConstraints, parseSppMtlf, parseSppRtPrices,
   frParagraphs, keepTracks, parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries,
 } from '../src/data/currents.ts'
-import { parseCaisoReservePrices, parseSppReservePrices, parseCaisoOutages, parseMisoOutages, parseSppOutages, type OutageRead, parseNyisoReservePrices, parseNyisoZonalForecast, parseNyisoZonalLoad, parseIsoneConstraints, parseIsoneReservePrices, parseIsoneZonalForecast, parseIsoneZonalLoad, PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmViewerFuel, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerMcp, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
+import { csvShape, parseCaisoReservePrices, parseSppReservePrices, parseCaisoOutages, parseMisoOutages, parseSppOutages, type OutageRead, parseNyisoReservePrices, parseNyisoZonalForecast, parseNyisoZonalLoad, parseIsoneConstraints, parseIsoneReservePrices, parseIsoneZonalForecast, parseIsoneZonalLoad, PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmViewerFuel, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerMcp, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
 
 const OUT = new URL('../src/data/currents.json', import.meta.url).pathname
 const CACHE = new URL('../.cache/', import.meta.url).pathname
@@ -194,6 +194,7 @@ async function spp(): Promise<IsoSnapshot> {
       const file = (d: { y: number; m: number; ymd: string }) => get(`${fb}/capacity-of-generation-on-outage?path=${encodeURIComponent(`/${d.y}/${String(d.m).padStart(2, '0')}/Capacity-Gen-Outage-${d.ymd}.csv`)}`)
       // posted at 8 a.m. Central; before that, yesterday's seven-day file still covers today
       const text = await file(c).catch(() => file(localDay('America/Chicago', new Date(now.getTime() - 864e5))))
+      report.push(`note SPP outage file: ${csvShape(text)}`)
       return parseSppOutages(text, now.getTime())
     }, null as OutageRead | null))
   s.constraints = [...rtc, ...dac]
@@ -235,6 +236,7 @@ async function caiso(): Promise<IsoSnapshot> {
       const r = await fetchOk(`https://oasis.caiso.com/oasisapi/GroupZip?resultformat=6&version=1&groupid=AGGR_OUTAGE_SCH_GRP&startdatetime=${fmt(dayStart)}&enddatetime=${fmt(new Date(dayStart.getTime() + 2 * 864e5))}`, {}, 40000)
       const text = unzipFirst(new Uint8Array(await r.arrayBuffer()))
       await sleep(5500)
+      report.push(`note CAISO outage file: ${csvShape(text)}`)
       return parseCaisoOutages(text, now.getTime())
     }, null as OutageRead | null))
   const hourAgo = new Date(Math.floor((now.getTime() - 90 * 60e3) / 300e3) * 300e3)
