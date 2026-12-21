@@ -76,7 +76,7 @@ function Compare() {
   )
 }
 
-function LoadPanel({ s }: { s: IsoSnapshot }) {
+function LoadPanel({ s, height }: { s: IsoSnapshot; height?: number }) {
   const { cur } = useApp()
   const capShared = sharedBy(cur, (x) => !!x.load?.capacity?.length)
   const clearedShared = sharedBy(cur, (x) => !!x.load?.cleared?.length)
@@ -136,6 +136,7 @@ function LoadPanel({ s }: { s: IsoSnapshot }) {
           fmt={(v) => fmtGW(v).replace(' GW', '')}
           from={new Date(Date.now() - 24 * 3600e3).toISOString()}
           to={new Date(Date.now() + 28 * 3600e3).toISOString()}
+          height={height}
           label={`${z.name} load and forecast`}
         />
         <p className="cur-note">GW, hourly, from the operator’s own postings. {z.forecast.length ? 'The forecast is the operator’s newest run for this area.' : 'The operator publishes no forecast for this area.'}</p>
@@ -178,14 +179,14 @@ function LoadPanel({ s }: { s: IsoSnapshot }) {
           </div>
         ) : null}
       </div>
-      <TimeChart series={series} unit="GW" fmt={(v) => fmtGW(v).replace(' GW', '')} from={start} to={end} label={`${s.id} load and forecasts`} />
+      <TimeChart series={series} unit="GW" fmt={(v) => fmtGW(v).replace(' GW', '')} from={start} to={end} height={height} label={`${s.id} load and forecasts`} />
       <p className="cur-note">GW. Day-ahead forecast is the operator’s forecast made the day before; latest forecast is its newest intraday run.</p>
     </>
   )
 }
 
 /** One priced place at a time: its real-time and day-ahead price now, and both through the day. */
-function PricePanel({ s }: { s: IsoSnapshot }) {
+function PricePanel({ s, height }: { s: IsoSnapshot; height?: number }) {
   const rows = s.prices.filter((p) => Number.isFinite(p.rt) || Number.isFinite(p.da))
   const [node, setNode] = useState(rows[0]?.node ?? '')
   const [all, setAll] = useState(false)
@@ -245,7 +246,7 @@ function PricePanel({ s }: { s: IsoSnapshot }) {
           </div>
         )}
       </div>
-      <TimeChart series={series} unit="$/MWh" fmt={(v) => `$${Math.round(v)}`} from={start} to={end} label={`${p.label} prices`} />
+      <TimeChart series={series} unit="$/MWh" fmt={(v) => `$${Math.round(v)}`} from={start} to={end} height={height} label={`${p.label} prices`} />
       <p className="cur-note">Solid: real-time, collected every five minutes{rt === track && rt.length ? ' and kept in 15-minute steps' : ''}. Dashed steps: day-ahead hourly prices{da.length ? ', through tomorrow once that market has cleared' : ' (not posted for this place)'}.</p>
       <button className="reg-more" onClick={() => setAll(!all)} aria-expanded={all}>
         {all ? 'Hide the comparison' : `Compare the ${rows.filter((x) => Number.isFinite(x.rt)).length} live locations`}
@@ -375,7 +376,7 @@ function OutagePanel({ s }: { s: IsoSnapshot }) {
 }
 
 /** Generation by fuel, for the operator being read or any other picked from the drop-down. */
-function MixPanel({ id }: { id: IsoId }) {
+function MixPanel({ id, height = 170 }: { id: IsoId; height?: number }) {
   const { cur } = useApp()
   const [pick, setPick] = useState<IsoId>(id)
   const have = ISOS.filter((i) => !!cur.isos[i.id]?.mix?.rows.length)
@@ -398,15 +399,18 @@ function MixPanel({ id }: { id: IsoId }) {
       }
     >
       <MixBars s={s} />
-      <MixArea s={s} height={170} />
+      <MixArea s={s} height={height} />
     </Mod>
   )
 }
 
-function IsoPanel({ id }: { id: IsoId }) {
+/**
+ * Everything one operator publishes, as titled sections in reading order. The Grid tab stacks them
+ * under a jump bar; the front page's wide layout shows one at a time behind tabs, with taller charts.
+ */
+export function useIsoSections(id: IsoId, height?: number) {
   const { cur } = useApp()
   const diag = useDiagnosis()
-  const info = isoById(id)!
   const s: IsoSnapshot = cur.isos[id] ?? { id, prices: [], series: [], constraints: [], outages: [], outageTotals: [], events: [] }
   const needsKey = id === 'PJM' && cur.notes.includes('GRIDSTATUS_API_KEY')
   const alerts = cur.alerts.filter((a) => a.isos.includes(id))
@@ -414,12 +418,12 @@ function IsoPanel({ id }: { id: IsoId }) {
   const sections: { key: string; label: string; show: boolean; node: ReactNode }[] = [
     { key: 'load', label: 'Load', show: true, node: (
       <Mod title="Load and forecasts">
-        <LoadPanel s={s} key={`load-${id}`} />
+        <LoadPanel s={s} key={`load-${id}`} height={height} />
       </Mod>
     ) },
     { key: 'prices', label: 'Prices', show: true, node: (
       <Mod title="Prices">
-        <PricePanel s={s} key={id} />
+        <PricePanel s={s} key={id} height={height} />
       </Mod>
     ) },
     { key: 'stress', label: 'Stress', show: true, node: (
@@ -457,7 +461,7 @@ function IsoPanel({ id }: { id: IsoId }) {
       </Mod>
     ) },
     { key: 'mix', label: 'Fuel mix', show: true, node: (
-      <MixPanel id={id} key={`mix-${id}`} />
+      <MixPanel id={id} key={`mix-${id}`} height={height} />
     ) },
     { key: 'renewables', label: 'Wind and solar', show: !!(s.windForecast?.length || s.solarForecast?.length) && sharedBy(cur, (x) => !!(x.windForecast?.length || x.solarForecast?.length)), node: (
         <Mod title="Wind and solar against forecast" note="The operator’s own forecast, dashed">
@@ -481,6 +485,12 @@ function IsoPanel({ id }: { id: IsoId }) {
         </Mod>
     ) },
   ].filter((x) => x.show)
+  return { s, sections, needsKey }
+}
+
+function IsoPanel({ id }: { id: IsoId }) {
+  const info = isoById(id)!
+  const { s, sections, needsKey } = useIsoSections(id)
   const jump = (key: string) => document.getElementById(`cur-sec-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   return (
     <div className="cur-iso" style={{ ['--iso' as string]: info.color }}>

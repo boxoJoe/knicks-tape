@@ -373,7 +373,8 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
     document.querySelector('.content')?.scrollTo({ top: 0 })
   }
 
-  const split = posture === 'wide' && READER_ROUTES.includes(route)
+  // Currents' front page takes the whole inner screen until a story is opened beside it
+  const split = posture === 'wide' && READER_ROUTES.includes(route) && !(brand === 'currents' && route === L.home && !story)
   const sheet = !split && story !== null
   const open = (s: Story) => {
     tap()
