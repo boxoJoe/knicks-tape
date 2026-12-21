@@ -1,0 +1,116 @@
+// Builds the public website (npm run build:web): every app's data steps, then the site.
+//
+// One app's trouble never stops the others or the deploy. Each data step runs on
+// its own with a time limit. If it fails, hangs, or leaves a file that is empty or
+// not JSON, the files it was meant to write are put back the way they were before
+// it ran, so that app keeps showing its last good copy (restore-last.ts has
+// already brought in the copy the website shows right now). Only a broken build
+// of the site itself (a type error, say) fails the run, and then GitHub Pages
+// keeps serving the last site that built.
+//   node scripts/build-web.ts            (ONLY=ufc,golf runs just those apps' steps, for testing)
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { SITE_FILES, usable } from './site-files.ts'
+
+const root = new URL('../', import.meta.url).pathname
+const onActions = process.env.GITHUB_ACTIONS === 'true'
+const warn = (title: string, msg: string) => console.log(onActions ? `::warning title=${title}::${msg}` : `WARNING ${title}: ${msg}`)
+
+interface Step {
+  app: string
+  name: string
+  script: string
+  env?: Record<string, string>
+  /** files the step writes; put back as they were if it fails */
+  writes: string[]
+  /** minutes before the step is stopped */
+  limit?: number
+}
+
+const feeds = (app: string, brand: string, name: string): Step => {
+  const pre = brand ? `${brand}-` : ''
+  return { app, name: `${name} feeds`, script: 'snapshot-feeds.ts', env: { PUBLIC: '1', BRAND: brand }, writes: [`src/data/${pre}snapshot.json`, `${pre}full.enc.json`] }
+}
+const keep = (app: string, brand: string, name: string): Step => {
+  const pre = brand ? `${brand}-` : ''
+  return { app, name: `${name} story file`, script: 'keep-stories.ts', env: { BRAND: brand }, writes: [`src/data/${pre}snapshot.json`, `src/data/${pre}more.json`] }
+}
+
+const STEPS: Step[] = [
+  feeds('knicks', '', 'Knicks'),
+  keep('knicks', '', 'Knicks'),
+  { app: 'knicks', name: 'Knicks scores and stats', script: 'snapshot-sports.ts', writes: ['src/data/sports.json'] },
+  feeds('ufc', 'ufc', 'UFC'),
+  keep('ufc', 'ufc', 'UFC'),
+  { app: 'ufc', name: 'UFC data', script: 'snapshot-ufc.ts', writes: ['src/data/ufc.json'] },
+  feeds('golf', 'golf', 'Golf'),
+  keep('golf', 'golf', 'Golf'),
+  { app: 'golf', name: 'Golf data', script: 'snapshot-golf.ts', writes: ['src/data/golf.json'] },
+  feeds('giants', 'giants', 'Giants'),
+  keep('giants', 'giants', 'Giants'),
+  { app: 'giants', name: 'Giants data', script: 'snapshot-giants.ts', writes: ['src/data/giants.json'] },
+  feeds('nyy', 'nyy', 'Pinstripe'),
+  keep('nyy', 'nyy', 'Pinstripe'),
+  { app: 'nyy', name: 'Pinstripe data', script: 'snapshot-nyy.ts', writes: ['src/data/nyy.json'] },
+  feeds('register', 'register', 'Register'),
+  { app: 'register', name: 'Register data', script: 'snapshot-register.ts', writes: ['src/data/register.json'], limit: 6 },
+  { app: 'register', name: 'Register story file', script: 'register-post.ts', writes: ['src/data/register-snapshot.json', 'src/data/register-more.json', 'src/data/register.json'] },
+  feeds('currents', 'currents', 'Currents'),
+  keep('currents', 'currents', 'Currents'),
+  { app: 'currents', name: 'Currents data', script: 'snapshot-currents.ts', writes: ['src/data/currents.json', 'src/data/currents-ferc-text.json'], limit: 8 },
+  { app: 'strip', name: 'Strip data', script: 'snapshot-strip.ts', env: { PUBLIC: '1' }, writes: ['src/data/strip.json', 'src/data/strip-snapshot.json', 'strip-full.enc.json'], limit: 6 },
+]
+
+const only = (process.env.ONLY ?? '').split(',').filter(Boolean)
+const failed: string[] = []
+const t0 = Date.now()
+
+for (const step of STEPS) {
+  if (only.length && !only.includes(step.app)) continue
+  const before = new Map(step.writes.map((f) => [f, existsSync(root + f) ? readFileSync(root + f) : null]))
+  const started = Date.now()
+  console.log(`\n=== ${step.name} (scripts/${step.script}) ===`)
+  const r = spawnSync(process.execPath, [`${root}scripts/${step.script}`], {
+    cwd: root,
+    stdio: 'inherit',
+    env: { ...process.env, ...step.env },
+    timeout: (step.limit ?? 4) * 60e3,
+    killSignal: 'SIGKILL',
+  })
+  const secs = Math.round((Date.now() - started) / 1000)
+  let problem = r.error && (r.error as NodeJS.ErrnoException).code === 'ETIMEDOUT' ? `stopped after ${step.limit ?? 4} minutes` : r.error ? r.error.message : r.status !== 0 ? `exited with ${r.signal ?? `code ${r.status}`}` : ''
+  if (!problem) {
+    // A file that was there before must still be good JSON with something in it.
+    const bad = step.writes.filter((f) => f.endsWith('.json') && existsSync(root + f) && before.get(f) && !usable(readFileSync(root + f, 'utf8')) && usable(before.get(f)!.toString('utf8')))
+    if (bad.length) problem = `left ${bad.join(', ')} empty or broken`
+  }
+  if (problem) {
+    for (const [f, buf] of before) {
+      if (buf) writeFileSync(root + f, buf)
+      else rmSync(root + f, { force: true })
+    }
+    failed.push(step.name)
+    warn(`${step.name} failed`, `${problem}; kept the last good copy`)
+  } else console.log(`=== ${step.name}: done in ${secs}s ===`)
+}
+
+console.log(`\nData steps finished in ${Math.round((Date.now() - t0) / 1000)}s${failed.length ? `; kept last copies for: ${failed.join(', ')}` : ', all fresh'}`)
+
+// The site itself. These must work: if they don't, the run fails and the last good site stays up.
+const run = (cmd: string, args: string[]) => {
+  const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit', env: process.env })
+  if (r.status !== 0) {
+    console.error(`\n${cmd} ${args.join(' ')} failed; the website keeps its last good build`)
+    process.exit(r.status ?? 1)
+  }
+}
+const bin = (name: string) => `${root}node_modules/.bin/${name}`
+run(bin('tsc'), ['-b'])
+run(bin('vite'), ['build', '--mode', 'web'])
+
+mkdirSync(root + 'dist', { recursive: true })
+for (const f of SITE_FILES) {
+  if (existsSync(root + f.local)) copyFileSync(root + f.local, `${root}dist/${f.site}`)
+  else if (!f.optional) warn('Missing data file', `${f.local} is missing, so ${f.site} is not on the site`)
+}
+console.log(`\nWebsite built in ${Math.round((Date.now() - t0) / 1000)}s`)

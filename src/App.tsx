@@ -20,6 +20,7 @@ import { League } from './screens/League'
 import { Scores } from './screens/Scores'
 import { Rail, Today } from './screens/Today'
 import { Search } from './screens/Search'
+import { Guard } from './components/Guard'
 import { AppProvider, useApp } from './state'
 import { usePersistent } from './lib/storage'
 import { BRANDS, initialBrand, rememberBrand, type Brand } from './brand'
@@ -521,15 +522,17 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
             <BrandMark brand={brand} size={36} />
           </button>
         </header>
-        {screen}
+        <Guard reset={`${brand}:${route}`}>{screen}</Guard>
       </main>
 
-      {split && <aside className="pane">{!story && route === L.home ? brand === 'register' ? <RegisterRail go={(r) => go(r as Route)} open={open} /> : brand === 'currents' ? <CurrentsRail go={(r) => go(r as Route)} open={open} /> : brand === 'strip' ? <StripRail /> : <Rail /> : <Reader story={story} onClose={() => setStory(null)} asSheet={false} />}</aside>}
+      {split && <aside className="pane"><Guard reset={`${brand}:${route}:${story?.id ?? ''}`}>{!story && route === L.home ? brand === 'register' ? <RegisterRail go={(r) => go(r as Route)} open={open} /> : brand === 'currents' ? <CurrentsRail go={(r) => go(r as Route)} open={open} /> : brand === 'strip' ? <StripRail /> : <Rail /> : <Reader story={story} onClose={() => setStory(null)} asSheet={false} />}</Guard></aside>}
 
       {sheet && (
         <>
           <div className="scrim" onClick={() => setStory(null)} />
-          <Reader story={story} onClose={() => setStory(null)} asSheet />
+          <Guard reset={story?.id}>
+            <Reader story={story} onClose={() => setStory(null)} asSheet />
+          </Guard>
         </>
       )}
 
