@@ -8,6 +8,7 @@ import type { Story, StoryTag } from '../../data/types'
 import { ago } from '../../lib/time'
 import { useApp } from '../../state'
 import { burstIds, ExtLink, Mod, outletOf, StoryList } from '../register/parts'
+import { MostCovered } from '../register/Briefing'
 import { searchFor } from '../Search'
 import { useDiagnosis } from './Diagnosis'
 import { fmtClock, fmtDay, fmtGW, MastArt, nowValue, useCurrentsStories, valueAt } from './parts'
@@ -348,6 +349,16 @@ function Following({ stories, pick }: { stories: Story[]; pick: (q: string) => v
   )
 }
 
+// The same outlet reaches the app by its own feed and by news searches under slightly different names
+// ("T&D World", "TD World"); count it once, under the first spelling seen.
+const outletNames = new Map<string, string>()
+const oneOutlet = (s: Story) => {
+  const name = outletOf(s)
+  const k = name.replace(/\(.*\)/, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+  if (!outletNames.has(k)) outletNames.set(k, name)
+  return outletNames.get(k)!
+}
+
 export function CurrentsToday({ open, activeId, go }: { open: (s: Story) => void; activeId?: string; wide: boolean; go: (r: string) => void }) {
   const app = useApp()
   const raw = useCurrentsStories()
@@ -360,6 +371,8 @@ export function CurrentsToday({ open, activeId, go }: { open: (s: Story) => void
       <Breaking stories={all} open={open} />
       <GridBoard go={go} />
       <Agenda go={go} />
+      {/* trade news moves slower than the national wire and rests at weekends: four days, and two outlets make a story */}
+      <MostCovered stories={all} open={open} limit={4} hours={96} minOutlets={2} outlet={oneOutlet} />
       <Mod title="Top stories" className="cur-top-mod" action={<button className="reg-more" onClick={() => go('cur-news')}>All news</button>}>
         <Following stories={all} pick={(f) => searchFor('currents', f, app.setSearchQ)} />
         <StoryList stories={all} open={open} activeId={activeId} limit={more ? 30 : 6} empty="No stories yet. Feeds refresh every 5 minutes." />

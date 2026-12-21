@@ -83,19 +83,19 @@ function Breaking({ stories, open }: { stories: Story[]; open: (s: Story) => voi
 
 /** The stories every newsroom is on right now: one row per story, outlets counted.
  *  Tap a row to drop down every outlet covering it; tap an outlet to read its version. */
-export function MostCovered({ stories, open, limit = 5 }: { stories: Story[]; open: (s: Story) => void; limit?: number }) {
-  const clusters = useMemo(() => clusterStories(stories, 12, outletOf).slice(0, limit), [stories, limit])
+export function MostCovered({ stories, open, limit = 5, hours = 12, minOutlets = 3, outlet = outletOf }: { stories: Story[]; open: (s: Story) => void; limit?: number; hours?: number; minOutlets?: number; outlet?: (s: Story) => string }) {
+  const clusters = useMemo(() => clusterStories(stories, hours, outlet, minOutlets).slice(0, limit), [stories, limit, hours, minOutlets, outlet])
   const [expanded, setExpanded] = useState<string | null>(null)
   if (!clusters.length) return null
   const max = clusters[0].outlets.length
   return (
-    <Mod title="Most covered now" note="Outlets on the same story, last 12 hours">
+    <Mod title="Most covered now" note={`Outlets on the same story, last ${hours >= 48 ? `${Math.round(hours / 24)} days` : `${hours} hours`}`}>
       <ol className="reg-clusters">
         {clusters.map((c, i) => {
           const on = expanded === c.lead.id
           // One row per outlet: its newest take on the story.
           const byOutlet = new Map<string, Story>()
-          for (const s of [...c.stories].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))) if (!byOutlet.has(outletOf(s))) byOutlet.set(outletOf(s), s)
+          for (const s of [...c.stories].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))) if (!byOutlet.has(outlet(s))) byOutlet.set(outlet(s), s)
           return (
             <li key={c.lead.id} className={on ? 'on' : undefined}>
               <button aria-expanded={on} onClick={() => setExpanded(on ? null : c.lead.id)}>

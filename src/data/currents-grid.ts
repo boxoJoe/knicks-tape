@@ -206,6 +206,128 @@ export function pickGsConstraints(catalog: GsDataset[], iso: IsoId): { id: strin
   const da = mine.filter((d) => /day_ahead|dam/.test(d.id)).sort((a, b) => a.id.length - b.id.length)[0]
   return da ? { id: da.id, market: 'DA' } : undefined
 }
+// ---------- ISO-NE ISO Express: zone load, zone forecast, reserve prices and binding constraints, all open CSV ----------
+/** Data rows ("D", ...) of an ISO Express CSV, cells unquoted and trimmed. */
+function isoneRows(text: string): string[][] {
+  return text
+    .split(/\r?\n/)
+    .filter((l) => /^"?D"?,/.test(l))
+    .map((l) => (l.match(/("[^"]*"|[^,]+)(?=\s*,|\s*$)/g) ?? []).slice(1).map((c) => c.trim().replace(/^"|"$/g, '').trim()))
+}
+/** "12/20/2026 18:55:00" or "2026-12-20 19:05:00", Eastern, to ISO. */
+function isoneStamp(s: string): string {
+  const a = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})/)
+  if (a) return zoned(+a[3], +a[1], +a[2], +a[4], +a[5], NY)
+  const b = s.match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})/)
+  return b ? zoned(+b[1], +b[2], +b[3], +b[4], +b[5], NY) : ''
+}
+const hourOf = (t: string) => `${t.slice(0, 13)}:00:00.000Z`
+const toSeries = (by: Map<string, Map<string, number>>) => new Map([...by].map(([name, m]) => [name, [...m].map(([t, v]) => ({ t, v })).sort((a, b) => a.t.localeCompare(b.t))]))
+/** Five-minute estimated zonal load: zone → hourly MW (the last reading of each hour). */
+export function parseIsoneZonalLoad(text: string): Map<string, Point[]> {
+  const by = new Map<string, Map<string, number>>()
+  for (const r of isoneRows(text).sort((a, b) => isoneStamp(a[0]).localeCompare(isoneStamp(b[0])))) {
+    const t = isoneStamp(r[0])
+    const v = Number(r[3])
+    if (!t || !r[2] || !Number.isFinite(v) || v <= 0) continue
+    const name = zoneName(r[2], 'ISONE')
+    if (!by.has(name)) by.set(name, new Map())
+    by.get(name)!.set(hourOf(t), round(v, 0))
+  }
+  return toSeries(by)
+}
+/** Three-day reliability region forecast: zone → hourly MW, the newest published run for each hour. */
+export function parseIsoneZonalForecast(text: string): Map<string, Point[]> {
+  const best = new Map<string, { pub: string; v: number }>()
+  for (const r of isoneRows(text)) {
+    const d = r[0]?.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
+    const he = Number(r[1])
+    const v = Number(r[3])
+    if (!d || !Number.isFinite(he) || !r[2] || !Number.isFinite(v)) continue
+    const t = zoned(+d[3], +d[1], +d[2], he - 1, 0, NY)
+    const pub = isoneStamp(r[5] ?? '')
+    const k = `${zoneName(r[2], 'ISONE')}|${t}`
+    if (!best.has(k) || best.get(k)!.pub < pub) best.set(k, { pub, v })
+  }
+  const by = new Map<string, Map<string, number>>()
+  for (const [k, x] of best) {
+    const [name, t] = k.split('|')
+    if (!by.has(name)) by.set(name, new Map())
+    by.get(name)!.set(t, round(x.v, 0))
+  }
+  return toSeries(by)
+}
+/** Five-minute reserve zone prices, newest interval: per product, the highest price across the reserve zones. */
+export function parseIsoneReservePrices(text: string): { at: string; rows: ReservePrice[] } | undefined {
+  const rows = isoneRows(text).map((r) => ({ zone: r[1], t: isoneStamp(r[2] ?? ''), p: [Number(r[6]), Number(r[7]), Number(r[8])] })).filter((r) => r.t)
+  const at = rows.map((r) => r.t).sort().at(-1)
+  if (!at) return undefined
+  const now = rows.filter((r) => r.t === at)
+  const out: ReservePrice[] = []
+  ;['10-minute spinning', '10-minute', '30-minute'].forEach((product, i) => {
+    const have = now.filter((r) => Number.isFinite(r.p[i]))
+    if (!have.length) return
+    const top = have.reduce((a, b) => (b.p[i] > a.p[i] ? b : a))
+    out.push({ product, price: round(top.p[i], 2), zone: have.some((r) => Math.abs(r.p[i] - top.p[i]) > 0.005) ? top.zone : undefined })
+  })
+  return out.length ? { at, rows: out } : undefined
+}
+// ---------- NYISO's own public files: load by zone (pal), zone forecast (isolf), reserve prices (rtasp) ----------
+/** Real-time actual load, one row per zone and reading: zone → hourly MW. */
+export function parseNyisoZonalLoad(text: string): Map<string, Point[]> {
+  const by = new Map<string, Map<string, number>>()
+  const rows = table(text).map((r) => ({ t: usStamp(pick(r, /^Time Stamp/i) ?? '', NY) ?? '', name: (pick(r, /^Name$/i) ?? '').trim(), v: num(pick(r, /^Load$/i)) }))
+  for (const r of rows.filter((x) => x.t && x.name && Number.isFinite(x.v) && x.v > 0).sort((a, b) => a.t.localeCompare(b.t))) {
+    const name = zoneName(r.name, 'NYISO')
+    if (!by.has(name)) by.set(name, new Map())
+    by.get(name)!.set(hourOf(r.t), round(r.v, 0))
+  }
+  return toSeries(by)
+}
+/** The ISO load forecast, one column per zone: zone → hourly MW. */
+export function parseNyisoZonalForecast(text: string): Map<string, Point[]> {
+  const by = new Map<string, Map<string, number>>()
+  for (const r of table(text)) {
+    const t = usStamp(pick(r, /^Time Stamp/i) ?? '', NY)
+    if (!t) continue
+    for (const [k, raw] of Object.entries(r)) {
+      const v = num(raw)
+      if (/^Time|^NYISO$/i.test(k.trim()) || !Number.isFinite(v) || v <= 0) continue
+      const name = zoneName(k, 'NYISO')
+      if (!by.has(name)) by.set(name, new Map())
+      by.get(name)!.set(hourOf(t), round(v, 0))
+    }
+  }
+  return toSeries(by)
+}
+/** Real-time ancillary service prices, newest interval: per product, the highest price across the zones. */
+export function parseNyisoReservePrices(text: string): { at: string; rows: ReservePrice[] } | undefined {
+  const cols: [RegExp, string][] = [[/10 Min Spin/i, '10-minute spinning'], [/10 Min Non/i, '10-minute non-spinning'], [/30 Min/i, '30-minute'], [/Regulation Capacity/i, 'Regulation']]
+  const rows = table(text).map((r) => ({ t: usStamp(pick(r, /^Time Stamp/i) ?? '', NY) ?? '', zone: (pick(r, /^Name$/i) ?? '').trim(), p: cols.map(([re]) => num(pick(r, re))) })).filter((r) => r.t)
+  const at = rows.map((r) => r.t).sort().at(-1)
+  if (!at) return undefined
+  const now = rows.filter((r) => r.t === at)
+  const out: ReservePrice[] = []
+  cols.forEach(([, product], i) => {
+    const have = now.filter((r) => Number.isFinite(r.p[i]))
+    if (!have.length) return
+    const top = have.reduce((a, b) => (b.p[i] > a.p[i] ? b : a))
+    out.push({ product, price: round(top.p[i], 2), zone: have.some((r) => Math.abs(r.p[i] - top.p[i]) > 0.005) ? zoneName(top.zone, 'NYISO') : undefined })
+  })
+  return out.length ? { at, rows: out } : undefined
+}
+/** Preliminary five-minute binding constraints: those binding in the last quarter hour. */
+export function parseIsoneConstraints(text: string, nowMs: number): Constraint[] {
+  const by = new Map<string, Constraint>()
+  for (const r of isoneRows(text)) {
+    const at = isoneStamp(`${r[0]} ${r[2]}`)
+    const shadow = Number(r[4])
+    if (!at || !r[3] || !Number.isFinite(shadow) || nowMs - new Date(at).getTime() > 16 * 60e3) continue
+    if (!by.has(r[3]) || (by.get(r[3])!.at ?? '') < at) by.set(r[3], { name: r[3], shadow: round(shadow, 2), market: 'RT', at })
+  }
+  return [...by.values()].sort((a, b) => Math.abs(b.shadow) - Math.abs(a.shadow))
+}
+
 // ---------- PJM Data Viewer (dataviewer.pjm.com): PJM's public, sign-in-free displays ----------
 // Each display loads a small JSON file from /dataviewer/rest/public/data/...; the constraints table is drawn by the page itself.
 export const PJM_VIEWER = 'https://dataviewer.pjm.com/dataviewer'
@@ -335,7 +457,7 @@ const ZONE_NAMES: Partial<Record<IsoId, Record<string, string>>> = {
   ps: 'PSEG', pseg: 'PSEG', reco: 'Rockland Electric', ug: 'UGI', ugi: 'UGI', pjm_mid_atlantic_region: 'Mid-Atlantic region', mid_atlantic_region: 'Mid-Atlantic region', pjm_western_region: 'Western region', western_region: 'Western region', pjm_southern_region: 'Southern region', southern_region: 'Southern region',
   },
   NYISO: {
-  capitl: 'Capital', centrl: 'Central', dunwod: 'Dunwoodie', genese: 'Genesee', hud_vl: 'Hudson Valley', longil: 'Long Island', mhk_vl: 'Mohawk Valley', millwd: 'Millwood', nyc: 'New York City',
+  capitl: 'Capital', centrl: 'Central', dunwod: 'Dunwoodie', genese: 'Genesee', hud_vl: 'Hudson Valley', longil: 'Long Island', mhk_vl: 'Mohawk Valley', millwd: 'Millwood', nyc: 'New York City', n_y_c_: 'New York City', n_y_c: 'New York City', north: 'North', west: 'West',
   },
   // ISO-NE load zones, and the reliability regions its forecast uses for the same areas
   ISONE: {
