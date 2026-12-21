@@ -22,7 +22,7 @@ import {
   parseMisoRtPrices, parseNyisoConstraints, parseNyisoDaPrices, parseNyisoEvents, parseNyisoForecast, parseNyisoGenOutages, parseNyisoLoad, parseNyisoOutages, parseNyisoRtPrices, parseReactors, parseSppConstraints, parseSppMtlf, parseSppRtPrices,
   frParagraphs, keepTracks, parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries,
 } from '../src/data/currents.ts'
-import { parseNyisoReservePrices, parseNyisoZonalForecast, parseNyisoZonalLoad, parseIsoneConstraints, parseIsoneReservePrices, parseIsoneZonalForecast, parseIsoneZonalLoad, PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmViewerFuel, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerMcp, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
+import { parseCaisoReservePrices, parseSppReservePrices, parseCaisoOutages, parseMisoOutages, parseSppOutages, type OutageRead, parseNyisoReservePrices, parseNyisoZonalForecast, parseNyisoZonalLoad, parseIsoneConstraints, parseIsoneReservePrices, parseIsoneZonalForecast, parseIsoneZonalLoad, PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmViewerFuel, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerMcp, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
 
 const OUT = new URL('../src/data/currents.json', import.meta.url).pathname
 const CACHE = new URL('../.cache/', import.meta.url).pathname
@@ -72,6 +72,14 @@ const needsYesterday = (p: IsoSnapshot) => !p.mix?.rows.length || new Date(p.mix
 const orNone = (x: Promise<MixRow[]>) => x.catch(() => [] as MixRow[])
 const mergeLoad = (a?: LoadSeries, b?: Partial<LoadSeries>): LoadSeries | undefined => (b ? { actual: [], dayAhead: [], latest: [], unit: 'MW', ...(a ?? {}), ...b } : a)
 
+// Generation outage postings change once a day; read them at the top of the hour, or whenever nothing is on file.
+const outagesDue = (p: IsoSnapshot) => now.getUTCMinutes() < 12 || !p.outageSeries?.length
+const takeOutages = (s: IsoSnapshot, got: OutageRead | null) => {
+  if (!got) return
+  s.outageTotals = got.totals
+  s.outageSeries = got.series
+}
+
 async function miso(): Promise<IsoSnapshot> {
   const p = before('MISO')
   const s: IsoSnapshot = { ...p, missing: [] }
@@ -86,6 +94,14 @@ async function miso(): Promise<IsoSnapshot> {
   s.prices = rt.length ? withDa(rt, da) : p.prices
   s.series = [...da, ...rtSeries(p.series, rt)]
   s.mix = await mixStep(p, 'MISO fuel mix', 'MISO', async () => [...(needsYesterday(p) ? await orNone(get(`${base}/FuelMix/Yesterday`).then(parseMisoFuelMix)) : []), ...(await orNone(get(`${base}/FuelMix/Today`).then(parseMisoFuelMix))), ...parseMisoFuelMix(await get(`${base}/FuelMix`))])
+  if (outagesDue(p))
+    takeOutages(s, await step('MISO generation outages', async () => {
+      const yd = new Date(e.getTime() - 864e5)
+      const old = `${yd.getUTCFullYear()}${String(yd.getUTCMonth() + 1).padStart(2, '0')}${String(yd.getUTCDate()).padStart(2, '0')}`
+      // today's look-ahead is posted during the morning; until then yesterday's still covers today
+      const text = await get(`https://docs.misoenergy.org/marketreports/${ymd}_sr_la_rg.csv`).catch(() => get(`https://docs.misoenergy.org/marketreports/${old}_sr_la_rg.csv`))
+      return parseMisoOutages(text, now.getTime())
+    }, null as OutageRead | null))
   s.constraints = await step('MISO binding constraints', async () => parseMisoConstraints(await get(`${base}/BindingConstraints/RealTime`)), p.constraints, true)
   s.updatedAt = iso(now)
   return s
@@ -171,6 +187,15 @@ async function spp(): Promise<IsoSnapshot> {
   const rtc = await step('SPP real-time constraints', async () => parseSppConstraints(await get(`${fb}/rtbm-binding-constraints?path=%2FRTBM-BC-latestInterval.csv`), 'RT'), p.constraints.filter((c) => c.market === 'RT'), true)
   const c = localDay('America/Chicago')
   const dac = await step('SPP day-ahead constraints', async () => parseSppConstraints(await get(`${fb}/da-binding-constraints?path=${encodeURIComponent(`/${c.y}/${String(c.m).padStart(2, '0')}/By_Day/DA-BC-${c.ymd}0100.csv`)}`), 'DA'), p.constraints.filter((x) => x.market === 'DA'), true)
+  const rp = await step('SPP reserve prices', async () => parseSppReservePrices(await get(`${fb}/rtbm-mcp?path=%2FRTBM-MCP-latestInterval.csv`)) ?? null, null as IsoSnapshot['reservePrices'] | null, true)
+  if (rp) s.reservePrices = rp
+  if (outagesDue(p))
+    takeOutages(s, await step('SPP generation outages', async () => {
+      const file = (d: { y: number; m: number; ymd: string }) => get(`${fb}/capacity-of-generation-on-outage?path=${encodeURIComponent(`/${d.y}/${String(d.m).padStart(2, '0')}/Capacity-Gen-Outage-${d.ymd}.csv`)}`)
+      // posted at 8 a.m. Central; before that, yesterday's seven-day file still covers today
+      const text = await file(c).catch(() => file(localDay('America/Chicago', new Date(now.getTime() - 864e5))))
+      return parseSppOutages(text, now.getTime())
+    }, null as OutageRead | null))
   s.constraints = [...rtc, ...dac]
   s.updatedAt = iso(now)
   return s
@@ -198,6 +223,20 @@ async function caiso(): Promise<IsoSnapshot> {
   const nodes = Object.keys(CAISO_HUBS).join(',')
   const tomorrow = new Date(dayStart.getTime() + 864e5)
   const da = await step('CAISO day-ahead hub prices', async () => parseCaisoLmp(await oasis(`queryname=PRC_LMP&version=12&market_run_id=DAM&node=${nodes}`, dayStart, tomorrow), 'DA'), p.series.filter((x) => x.market === 'DA'))
+  // real-time ancillary service prices move slowly and OASIS is paced, so once an hour
+  if (now.getUTCMinutes() < 12 || !p.reservePrices) {
+    const from = new Date(Math.floor((now.getTime() - 2 * 3600e3) / 900e3) * 900e3)
+    const rp = await step('CAISO reserve prices', async () => parseCaisoReservePrices(await oasis('queryname=PRC_INTVL_AS&version=1&market_run_id=RTM&anc_type=ALL&anc_region=ALL', from, now)) ?? null, null as IsoSnapshot['reservePrices'] | null, true)
+    if (rp) s.reservePrices = rp
+  }
+  if (outagesDue(p))
+    takeOutages(s, await step('CAISO generation outages', async () => {
+      // OASIS "Aggregated Generation Outages" (a report group): today and tomorrow, by trading hub and fuel category
+      const r = await fetchOk(`https://oasis.caiso.com/oasisapi/GroupZip?resultformat=6&version=1&groupid=AGGR_OUTAGE_SCH_GRP&startdatetime=${fmt(dayStart)}&enddatetime=${fmt(new Date(dayStart.getTime() + 2 * 864e5))}`, {}, 40000)
+      const text = unzipFirst(new Uint8Array(await r.arrayBuffer()))
+      await sleep(5500)
+      return parseCaisoOutages(text, now.getTime())
+    }, null as OutageRead | null))
   const hourAgo = new Date(Math.floor((now.getTime() - 90 * 60e3) / 300e3) * 300e3)
   const rt = await step('CAISO real-time hub prices', async () => parseCaisoLmp(await oasis(`queryname=PRC_INTVL_LMP&version=3&market_run_id=RTM&node=${nodes}`, hourAgo, now), 'RT'), p.series.filter((x) => x.market === 'RT'))
   s.series = [...da, ...rt]
