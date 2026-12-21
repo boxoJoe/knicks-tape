@@ -441,7 +441,7 @@ function IsoPanel({ id }: { id: IsoId }) {
                   </li>
                 ))}
               </ul>
-              <p className="cur-note">Real-time clearing prices, $ per MW of reserve for an hour, as of {fmtClock(s.reservePrices.at)}, from the operator’s own postings. Near zero means reserves are plentiful; prices climb into the hundreds when the operator is short.</p>
+              <p className="cur-note">{s.reservePrices.dayAhead ? 'Day-ahead market clearing prices for this hour' : 'Real-time clearing prices'}, $ per MW of reserve for an hour, as of {fmtClock(s.reservePrices.at)}, from the operator’s own postings. Near zero means reserves are plentiful; prices climb into the hundreds when the operator is short.</p>
             </>
           )}
         </Mod>
