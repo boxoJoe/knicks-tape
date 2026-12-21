@@ -5,6 +5,8 @@ import { Ext } from '../../components/sport'
 import { Chips } from '../../components/ui'
 import { myStanding, nextGame, recordText, result, type NflGame } from '../../data/nfl'
 import { countdown, gameDay, gameTime } from '../../lib/time'
+import { Cols } from '../../components/Cols'
+import { SeasonStrip } from '../../components/Charts'
 import { useApp } from '../../state'
 import { NflCrest, WLT } from './parts'
 
@@ -37,6 +39,7 @@ export function GiantsSchedule() {
 
   return (
     <div className="screen sched">
+      <div className="sched-top">
       {next && (
         <div className="next">
           <span className="next-label">{next.state === 'in' ? 'On now' : `Next up · ${next.weekText}`}</span>
@@ -67,18 +70,21 @@ export function GiantsSchedule() {
           ))}
         </div>
       )}
-      <div className="form">
-        <span>Form</span>
-        {played.slice(-6).map((g) => (
-          <WLT key={g.id} r={result(g.us, g.them)} />
-        ))}
       </div>
+      <SeasonStrip
+        games={all.filter((g) => g.state !== 'post' || g.us !== undefined).map((g) => ({ id: g.id, when: g.date, opp: `${g.home ? 'vs' : '@'} ${g.opp.abbr}`, margin: g.state === 'post' ? g.us! - g.them! : undefined }))}
+        nextId={next?.id}
+        jump={(id) => {
+          setF('all')
+          requestAnimationFrame(() => document.getElementById(`g-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+        }}
+      />
       <Chips value={f} options={FILTERS} onChange={setF} />
-      <ul className="games dense nyg-games">
+      <Cols className="games dense nyg-games" min={380} max={2} down>
         {list.map((g, i) => (
           <Row key={g.id} g={g} isNext={g.id === next?.id} bye={f === 'all' && giants.bye && list[i - 1] && list[i - 1].week < giants.bye && g.week > giants.bye ? giants.bye : undefined} />
         ))}
-      </ul>
+      </Cols>
       <p className="sample">
         {played.length} played · {all.length - played.length} to go{giants.bye ? ` · bye in week ${giants.bye}` : ''}. From ESPN. Tap a game for ESPN's game page.
       </p>
@@ -91,11 +97,11 @@ function Row({ g, isNext, bye }: { g: NflGame; isNext: boolean; bye?: number }) 
   return (
     <>
       {bye && (
-        <li className="g-month bye">
+        <div className="g-month bye">
           Week {bye} · Bye
-        </li>
+        </div>
       )}
-      <li id={`g-${g.id}`} className={isNext ? 'game now' : 'game'}>
+      <div id={`g-${g.id}`} className={isNext ? 'game now' : 'game'}>
         <Ext href={g.link} className="g-link">
           <div className="g-date">
             <strong>{g.seasonType === 3 ? g.weekText : `Wk ${g.week}`}</strong>
@@ -126,7 +132,7 @@ function Row({ g, isNext, bye }: { g: NflGame; isNext: boolean; bye?: number }) 
             )}
           </div>
         </Ext>
-      </li>
+      </div>
     </>
   )
 }

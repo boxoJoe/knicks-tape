@@ -9,6 +9,7 @@ import { Ext } from '../../components/sport'
 import { Chips, Section } from '../../components/ui'
 import { currentGame, divisionTable, lastGame, myStanding, NYG, nextGame, recordText, type GameDetail, type Giants, type NflGame } from '../../data/nfl'
 import { countdown, gameDay, gameTime } from '../../lib/time'
+import { Block, Cols } from '../../components/Cols'
 import { useApp } from '../../state'
 import { Field, InjuryList, isNyg, NflBox, NflCrest, quarter, ScoringSummary, Tape, TeamStats, WatchLinks, WinChart } from './parts'
 import { Crowd } from '../../components/Crowd'
@@ -26,18 +27,33 @@ export function GiantsGameDay({ tabletop, setTabletop }: { tabletop: boolean; se
   const next = nextGame(giants)
   const last = lastGame(giants)
   const showLive = now && live && live.state !== 'pre'
+  // Under the board, everything sits in one column on the outer display and two on the inner one.
+  const crowd = (
+    <Block key="crowd" w={9}>
+      <Crowd brand="giants" live={false} start={last?.date} />
+    </Block>
+  )
+  const final = last && giants.games[last.id] && (
+    <Block key="last" w={8}>
+      <Final g={last} d={giants.games[last.id]} />
+    </Block>
+  )
   return (
     <div className={tabletop ? 'screen gameday nyg-gd tabletop' : 'screen gameday nyg-gd'}>
       {showLive ? (
         <LiveGame g={now} d={live} tabletop={tabletop} setTabletop={setTabletop} />
       ) : next ? (
-        <PreGame g={next} s={giants} />
+        <PreGame g={next} s={giants} crowd={crowd} last={final} />
       ) : (
         <p className="empty">The season is over. See you in September.</p>
       )}
       {showLive && <Crowd brand="giants" live={live.state === 'in'} start={now.date} />}
-      {!showLive && <Crowd brand="giants" live={false} start={last?.date} />}
-      {!showLive && last && giants.games[last.id] && <Final g={last} d={giants.games[last.id]} />}
+      {!showLive && !next && (
+        <Cols min={400} max={2}>
+          {crowd}
+          {final}
+        </Cols>
+      )}
     </div>
   )
 }
@@ -174,7 +190,7 @@ function DriveList({ d }: { d: GameDetail }) {
   )
 }
 
-function PreGame({ g, s }: { g: NflGame; s: Giants }) {
+function PreGame({ g, s, crowd, last }: { g: NflGame; s: Giants; crowd: React.ReactNode; last: React.ReactNode }) {
   const cd = countdown(g.date)
   const d = s.games[g.id]
   const me = myStanding(s)
@@ -245,6 +261,10 @@ function PreGame({ g, s }: { g: NflGame; s: Giants }) {
       </div>
       <p className="legend-note">Per game, with the NFL rank in each column. Green is top 8, red bottom 8.</p>
 
+      <Cols min={400} max={2}>
+      {crowd}
+      {last}
+      <Block w={5}>
       <div className="gd-grid">
         <Section title="Giants injury report">
           <InjuryList list={s.injuries.filter((i) => i.status !== 'Injured Reserve')} />
@@ -253,7 +273,9 @@ function PreGame({ g, s }: { g: NflGame; s: Giants }) {
           <InjuryList list={(s.report?.[g.opp.abbr] ?? d?.injuries?.[g.opp.abbr] ?? []).filter((i) => i.status !== 'Injured Reserve')} />
         </Section>
       </div>
+      </Block>
 
+      <Block w={4}>
       <div className="gd-grid">
         <Section title="Giants leaders">
           <ul className="leaders">
@@ -289,6 +311,8 @@ function PreGame({ g, s }: { g: NflGame; s: Giants }) {
           </Section>
         )}
       </div>
+      </Block>
+      </Cols>
       <div className="watch">
         <Ext className="watch-btn" href={g.link}>
           <Icon name="tv" size={18} /> Preview on ESPN

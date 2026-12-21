@@ -669,7 +669,8 @@ export function parseElectionCalendar(wikitext: string, year: number): Election[
   let month = -1
   let day: number | null = null
   for (const line of wikitext.split('\n')) {
-    const h = line.match(/^==+\s*([A-Za-z]+)\s*==+/)
+    // "== Unknown date ==" ends the months: those elections have no date to show.
+    const h = line.match(/^==+\s*([A-Za-z]+)[^=]*==+/)
     if (h) {
       month = MONTHS.indexOf(h[1])
       day = null
@@ -684,7 +685,8 @@ export function parseElectionCalendar(wikitext: string, year: number): Election[
       day = Number(dm[1])
       text = text.slice(dm[0].length)
     } else if (m[1].length === 1) day = null
-    if (!text || text.length < 4) continue
+    text = text.replace(new RegExp(`^(?:[\\s,]*(?:and\\s+)?\\d|(?:${MONTHS.join('|')})\\b)[^:,]*(?:,[^:]*)?:\\s*`), '')
+    if (text.length < 4 || /electoral calendar$|^list of elections/i.test(text)) continue
     const date = `${year}-${String(month + 1).padStart(2, '0')}${day ? `-${String(day).padStart(2, '0')}` : ''}`
     out.push({ date, text, country: text.split(/[,:]/)[0].trim() })
   }

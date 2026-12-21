@@ -16,6 +16,7 @@ import { recOf, isLiveish } from '../../data/snap'
 import { teamByAbbr } from '../../data/snap-teams'
 import type { GameDetail, ScoreGame } from '../../data/nfl'
 import { countdown, gameDay, gameTime } from '../../lib/time'
+import { Block, Cols } from '../../components/Cols'
 import { useApp } from '../../state'
 import { InjuryList, NflBox, ScoringSummary, Tape, TeamStats } from '../giants/parts'
 import { gameHas, quarterOf, SnapCrest, SnapField, SnapWin, teamsOf } from './parts'
@@ -47,6 +48,17 @@ export function SnapGame({ tabletop, setTabletop }: { tabletop: boolean; setTabl
   const sg = snap.week?.games.find((g) => g.id === id)
   const { d, failed } = useGamecast(id)
 
+  const crowd = d && (
+        <Crowd
+brand="snap"
+          id={d.id}
+          config={nflCrowd(teamsOf([d.away.abbr, d.home.abbr]))}
+          live={d.state === 'in'}
+          start={sg?.date ?? d.date}
+          title={d.state === 'in' ? `The crowd · ${d.away.short} and ${d.home.short} fans, live` : d.state === 'post' ? `The crowd · ${d.away.short} and ${d.home.short} fans` : `Fan chatter · ${d.away.short} and ${d.home.short}`}
+        />
+  )
+
   if (!snap.week && !id) return <p className="empty">Loading this week's games…</p>
   return (
     <div className={tabletop ? 'screen gameday nyg-gd sn-gd tabletop' : 'screen gameday nyg-gd sn-gd'}>
@@ -67,17 +79,8 @@ export function SnapGame({ tabletop, setTabletop }: { tabletop: boolean; setTabl
       )}
       {!d && failed && <p className="empty">Couldn't reach ESPN for this game. Pull down to try again.</p>}
       {!d && !failed && <p className="empty">Loading the gamecast…</p>}
-      {d && (d.state === 'pre' ? <PreGame d={d} sg={sg} /> : <LiveGame d={d} sg={sg} tabletop={tabletop} setTabletop={setTabletop} />)}
-      {d && (
-        <Crowd
-          brand="snap"
-          id={d.id}
-          config={nflCrowd(teamsOf([d.away.abbr, d.home.abbr]))}
-          live={d.state === 'in'}
-          start={sg?.date ?? d.date}
-          title={d.state === 'in' ? `The crowd · ${d.away.short} and ${d.home.short} fans, live` : d.state === 'post' ? `The crowd · ${d.away.short} and ${d.home.short} fans` : `Fan chatter · ${d.away.short} and ${d.home.short}`}
-        />
-      )}
+      {d && (d.state === 'pre' ? <PreGame d={d} sg={sg} crowd={crowd} /> : <LiveGame d={d} sg={sg} tabletop={tabletop} setTabletop={setTabletop} />)}
+      {d && d.state !== 'pre' && crowd}
     </div>
   )
 }
@@ -254,7 +257,7 @@ const matchup = (k1: 'off' | 'def', k2: 'off' | 'def') => {
   ]
 }
 
-function PreGame({ d, sg }: { d: GameDetail & { date?: string }; sg?: ScoreGame }) {
+function PreGame({ d, sg, crowd }: { d: GameDetail & { date?: string }; sg?: ScoreGame; crowd: React.ReactNode }) {
   const { snap } = useApp()
   const date = sg?.date ?? d.date ?? ''
   const cd = date ? countdown(date) : { s: 0, label: '' }
@@ -315,6 +318,9 @@ function PreGame({ d, sg }: { d: GameDetail & { date?: string }; sg?: ScoreGame 
       </div>
       <p className="legend-note">Per game, with the NFL rank in each column. Green is top 8, red bottom 8.</p>
 
+      <Cols min={400} max={2}>
+      <Block w={8}>{crowd}</Block>
+      <Block w={6}>
       <div className="gd-grid">
         {[away, home].map((t) => (
           <Section key={t.abbr} title={`${t.short} injury report`}>
@@ -322,6 +328,8 @@ function PreGame({ d, sg }: { d: GameDetail & { date?: string }; sg?: ScoreGame 
           </Section>
         ))}
       </div>
+      </Block>
+      </Cols>
     </>
   )
 }

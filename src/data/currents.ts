@@ -944,7 +944,8 @@ const fercDate = (s: string, hour = 17) => {
 }
 /** FERC's "Combined Notice of Filings": one block per filing, with its comment date. */
 export function parseCombinedNotice(text: string, url: string, published: string): Filing[] {
-  const t = text.replace(/\s+/g, ' ')
+  // The Federal Register's page marks can land inside a filing.
+  const t = text.replace(/\[\[Page \d+\]\]/g, ' ').replace(/\s+/g, ' ')
   const out: Filing[] = []
   const re = /Docket Numbers?:\s*(.+?)\s*Applicants?:\s*(.+?)\s*Description:\s*(.+?)\s*Filed Dates?:\s*(.+?)\s*Accession Numbers?:\s*(.+?)\s*Comment Date:\s*(.+?\d{1,2}\/\d{1,2}\/\d{2,4})/g
   for (const m of t.matchAll(re)) {
@@ -967,7 +968,11 @@ export function parseSunshine(text: string, url: string): OpenMeeting | null {
   const flat = t.replace(/\n(?![EGHMCA]-\d)/g, ' ')
   for (const m of flat.matchAll(/\b([EGHMCA]-\d{1,2})\b[\s.]+((?:[A-Z]{2}\d{2}-\d+-\d{3}[\s,;.]*(?:and\s+)?)+)(.*)/g)) {
     const dockets = [...m[2].matchAll(/[A-Z]{2}\d{2}-\d+-\d{3}/g)].map((x) => x[0])
-    const title = m[3].replace(/\s+/g, ' ').replace(/^[\s.]+/, '').split(/\s+[EGHMCA]-\d{1,2}\b/)[0].trim().slice(0, 200)
+    let title = m[3].replace(/\s+/g, ' ').replace(/^[\s.]+/, '').split(/\s+[EGHMCA]-\d{1,2}\b/)[0]
+      .replace(/[.\s]*-{4,}[\s\S]*$/, '')
+      .replace(/\s*([A-Z]{2}\d{2}-\d+-\d{3})\.{3,}\s*/g, '; $1 ')
+      .trim()
+    if (title.length > 200) title = `${title.slice(0, 200).replace(/\s+\S*$/, '')}…`
     if (!items.some((x) => x.item === m[1])) items.push({ item: m[1], dockets, title })
   }
   return { date, url, items }
@@ -1114,7 +1119,13 @@ export function parseCaisoMeetings(html: string): Meeting[] {
     if (kind) body = body.slice(1)
     const head = body.find((l) => l.includes(H) && text(l).length > 3 && !KIND.test(text(l))) ?? body[0]
     let title = head ? text(head) : ''
-    if (!title || title.length > 160 || /^holiday/.test(kind)) continue
+    // "Canceled:" can be a heading of its own, with the meeting's name on the next line.
+    if (/^(canceled|cancelled|postponed|rescheduled)\s*:?$/i.test(title)) {
+      const name = body.slice(body.indexOf(head!) + 1).map(text).find((l) => l.length > 3 && !KIND.test(l) && !PLACE.test(l))
+      if (!name) continue
+      title = `${title.replace(/\s*:$/, '')}: ${name}`
+    }
+    if (!title || title.length > 160 || /^holiday/.test(kind) || /["<>]/.test(title)) continue
     title = title.replace(/^(canceled|cancelled|postponed|rescheduled)\s*[:-]?\s*/i, (_, w: string) => `${w[0].toUpperCase()}${w.slice(1).toLowerCase()}: `)
     const more = body.map((l) => l.match(new RegExp(`${L}(https?://[^${L}]*caiso\\.com/[^${L}]*|/[^${L}]*)${L}\\s*View more events`, 'i'))?.[1]).find(Boolean)
     const page = more ? new URL(more, 'https://www.caiso.com').toString() : 'https://www.caiso.com/meetings-events/meetings'

@@ -1,6 +1,7 @@
 // Equipment: new clubs, balls and tech from the big makers, tour bags (WITB),
 // reviews from the gear sites and videos from testers and the OEMs.
 import { useMemo, useState } from 'react'
+import { Cols } from '../../components/Cols'
 import { Icon } from '../../components/Icon'
 import { VideoRow } from '../../components/Social'
 import { StoryRow } from '../../components/ui'
@@ -70,11 +71,11 @@ export function Equipment({ open, activeId }: { open: (s: Story) => void; active
       <section className="sec">
         <h2 className="h2">{oem ? `${oem.name} news` : view === 'tour' ? "What's in the bag" : view === 'review' ? 'Reviews and tests' : 'Equipment news'}</h2>
         {list.length ? (
-          <div className="feed">
+          <Cols className="feed" min={320} max={2}>
             {list.map((s) => (
               <StoryRow key={s.id} noDek story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />
             ))}
-          </div>
+          </Cols>
         ) : (
           <p className="empty">No gear stories here right now.</p>
         )}

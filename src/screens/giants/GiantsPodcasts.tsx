@@ -2,17 +2,22 @@
 import { useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { agoText } from '../../lib/time'
+import { Cols } from '../../components/Cols'
 import { useApp } from '../../state'
 import './giants.css'
 
 export function GiantsPodcasts() {
   const { giants } = useApp()
   const [playing, setPlaying] = useState<string | null>(null)
-  const pods = (giants.podcasts ?? []).filter((p) => p.episodes.length)
+  const pods = (giants.podcasts ?? [])
+    // A show that stopped publishing drops out by itself.
+    .map((p) => ({ ...p, episodes: p.episodes.filter((e) => !e.date || Date.now() - new Date(e.date).getTime() < 60 * 864e5) }))
+    .filter((p) => p.episodes.length)
   if (!pods.length) return null
   return (
     <section className="module pods">
       <h2 className="h2">Podcasts</h2>
+      <Cols min={290} className="gap">
       {pods.map((p) => (
         <div key={p.id} className="pod">
           <h3>
@@ -43,6 +48,7 @@ export function GiantsPodcasts() {
           </ul>
         </div>
       ))}
+      </Cols>
     </section>
   )
 }

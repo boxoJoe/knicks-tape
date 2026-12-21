@@ -86,7 +86,7 @@
 .seed-team { display: grid; gap: 1px; }
 .seed-team small { color: var(--muted); font-size: 12.5px; }
 .seed-rec { font-variant-numeric: tabular-nums; font-weight: 700; }
-.seeds li:nth-child(7) { border-bottom: 2px solid var(--accent-ink); }
+.seeds .last-in, .seeds li:nth-child(7) { border-bottom: 2px solid var(--accent-ink); }
 .seeds.draft li:nth-child(7) { border-bottom: 1px solid var(--line); }
 sup.cl { font-size: 10px; margin-inline-start: 3px; color: var(--muted); }
 
@@ -105,8 +105,7 @@ sup.cl { font-size: 10px; margin-inline-start: 3px; color: var(--muted); }
 .nfl-last { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.35; }
 
 /* Depth chart */
-.depth { list-style: none; margin: 0; padding: 0; display: grid; }
-.depth li { display: grid; grid-template-columns: 54px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+.depth .slot { display: grid; grid-template-columns: 54px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
 .depth-pos { font: 800 15px/1 var(--display); color: var(--accent-ink); letter-spacing: 0.03em; }
 .depth-names { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 14px; }
 .depth-names .dc-first { color: var(--ink); font-weight: 700; font-size: 15px; }
@@ -121,12 +120,12 @@ sup.cl { font-size: 10px; margin-inline-start: 3px; color: var(--muted); }
 .nfl-leaders .ll-line { display: block; color: var(--muted); font-size: 12px; }
 
 /* Front office */
-.office-bar { grid-template-columns: repeat(4, 1fr); }
+.recbar.office-bar { grid-template-columns: repeat(4, 1fr); }
 .office-bar b.neg, .office-t td.neg { color: var(--loss); }
 .office-t td { font-variant-numeric: tabular-nums; }
 .office-lead { font-size: 16px; line-height: 1.45; margin: 0; }
 .moves { list-style: none; margin: 0; padding: 0; display: grid; }
-.moves li { display: grid; grid-template-columns: 58px 1fr; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; line-height: 1.4; }
+.moves :is(li, .mv-row) { display: grid; grid-template-columns: 58px 1fr; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; line-height: 1.4; }
 .moves .t { color: var(--muted); font-weight: 700; font-size: 13px; }
 
 /* Podcasts */

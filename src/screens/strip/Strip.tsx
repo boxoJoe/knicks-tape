@@ -6,6 +6,7 @@ import { Capacitor } from '@capacitor/core'
 import { Browser } from '@capacitor/browser'
 import { Chips, Empty, Section, StoryRow } from '../../components/ui'
 import { Icon } from '../../components/Icon'
+import { Cols } from '../../components/Cols'
 import { StripArt } from '../../components/StripArt'
 import { COMICS, HOME_LABEL, comicById, runsOn, shiftDay, stripUrl, type Comic } from '../../data/strip-catalog'
 import type { Story } from '../../data/types'
@@ -169,9 +170,11 @@ export function StripToday({ open, activeId, go, wide }: { open: (s: Story) => v
 
       {news.length > 0 && (
         <Section title="From the funnies desk" action={<button className="ts-link" onClick={() => go('strip-news')}>More</button>}>
+          <Cols className="feed" max={2}>
           {news.map((s) => (
             <StoryRow key={s.id} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} noDek />
           ))}
+          </Cols>
         </Section>
       )}
 
@@ -270,9 +273,11 @@ export function StripNews({ open, activeId }: { open: (s: Story) => void; active
   return (
     <div className="screen ts-screen">
       <p className="ts-sub">News from the funny pages: new strips, retirements, anniversaries and cartoonists in the news. Refreshed once a day.</p>
+      <Cols className="feed" max={2}>
       {stories.map((s) => (
         <StoryRow key={s.id} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />
       ))}
+      </Cols>
       {!stories.length && <Empty>The funnies desk fills in after the next daily update.</Empty>}
     </div>
   )

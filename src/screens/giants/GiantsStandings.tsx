@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { Chips, Section } from '../../components/ui'
 import { confTable, divisionTable, draftOrder, recordText, type StandTeam } from '../../data/nfl'
+import { RaceStrip } from '../../components/Charts'
+import { Cols } from '../../components/Cols'
 import { useApp } from '../../state'
 import { isNyg, NflCrest } from './parts'
 
@@ -28,14 +30,25 @@ export function GiantsStandings() {
         ]}
         onChange={setView}
       />
-      {view === 'div' && <Table rows={divisionTable(rows, 'NFC East')} full />}
+      {view !== 'draft' && view !== 'all' && <RaceStrip title={`${view === 'afc' ? 'AFC' : 'NFC'} by winning percentage. Colored teams hold a playoff spot.`} rows={confTable(rows, view === 'afc' ? 'AFC' : 'NFC').map((r) => ({ id: r.team.id, label: r.team.abbr, pct: parseFloat(r.pct) || 0, me: isNyg(r.team.id), in: !!r.seed && r.seed <= 7 }))} />}
+      {view === 'div' && (
+        <>
+          <Table rows={divisionTable(rows, 'NFC East')} full />
+          <div className="not-folded">
+            <Picture rows={confTable(rows, 'NFC')} />
+          </div>
+        </>
+      )}
       {(view === 'nfc' || view === 'afc') && <Picture rows={confTable(rows, view === 'nfc' ? 'NFC' : 'AFC')} />}
-      {view === 'all' &&
-        DIVS.map((d) => (
-          <Section key={d} title={d}>
-            <Table rows={divisionTable(rows, d)} />
-          </Section>
-        ))}
+      {view === 'all' && (
+        <div className="pair w">
+          {DIVS.map((d) => (
+            <Section key={d} title={d}>
+              <Table rows={divisionTable(rows, d)} />
+            </Section>
+          ))}
+        </div>
+      )}
       {view === 'draft' && <Draft rows={rows} />}
       <p className="sample">
         From ESPN. Clinched: z/* = top seed, y = division, x = playoff spot, e = eliminated.
@@ -111,7 +124,7 @@ function Picture({ rows }: { rows: StandTeam[] }) {
     </li>
   )
   return (
-    <>
+    <div className="pair">
       <Section title="In the playoffs">
         <ol className="seeds">{inn.map(line)}</ol>
         <p className="legend-note">1 seed gets the only bye. 2-4 are division winners, 5-7 wild cards.</p>
@@ -119,7 +132,7 @@ function Picture({ rows }: { rows: StandTeam[] }) {
       <Section title="In the hunt">
         <ol className="seeds">{hunt.map(line)}</ol>
       </Section>
-    </>
+    </div>
   )
 }
 
@@ -127,9 +140,9 @@ function Draft({ rows }: { rows: StandTeam[] }) {
   const order = draftOrder(rows)
   return (
     <Section title="If the season ended today">
-      <ol className="seeds draft">
+      <Cols className="seeds draft" min={280} down>
         {order.map((r, i) => (
-          <li key={r.team.id} className={`seed-row${isNyg(r.team.id) ? ' me' : ''}`}>
+          <div key={r.team.id} className={`seed-row${isNyg(r.team.id) ? ' me' : ''}`}>
             <span className="seed">{i + 1}</span>
             <NflCrest abbr={r.team.abbr} id={r.team.id} size="xs" />
             <span className="seed-team">
@@ -137,9 +150,9 @@ function Draft({ rows }: { rows: StandTeam[] }) {
               <small>{r.seed && r.seed <= 7 ? 'Playoff team (final spot depends on the playoffs)' : r.conf}</small>
             </span>
             <span className="seed-rec">{recordText(r)}</span>
-          </li>
+          </div>
         ))}
-      </ol>
+      </Cols>
       <p className="legend-note">Non-playoff teams pick 1-18, worst record first. The NFL breaks ties by strength of schedule; this list uses point differential until that's known.</p>
     </Section>
   )

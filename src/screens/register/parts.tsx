@@ -1,11 +1,12 @@
 // Shared pieces of The Register: the brand mark, the masthead, sparklines,
 // bars, desk filters and the story list (same rows and reader as Knicks Tape).
-import { Fragment, useMemo, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { StoryRow, Empty } from '../../components/ui'
 import { sourceById } from '../../data/sources'
 import { offbeat, socialOutlet } from '../../data/adapters'
 import { clusterStories, type Quote } from '../../data/register'
 import type { Story, StoryTag } from '../../data/types'
+import { Block, Cols } from '../../components/Cols'
 import { useApp } from '../../state'
 import { useFeed } from '../Today'
 import { ago } from '../../lib/time'
@@ -211,14 +212,16 @@ export function StoryList({ stories, open, activeId, limit, interleave, empty }:
   const list = limit ? stories.slice(0, limit) : stories
   if (!list.length) return <Empty>{empty ?? 'Nothing here yet. Feeds refresh every 5 minutes.'}</Empty>
   return (
-    <div className="feed">
-      {list.map((s, i) => (
-        <Fragment key={s.id}>
-          <StoryRow story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />
-          {interleave?.[i]}
-        </Fragment>
-      ))}
-    </div>
+    <Cols className="feed" max={2}>
+      {list.flatMap((s, i) => [
+        <StoryRow key={s.id} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />,
+        interleave?.[i] && (
+          <Block key={`m${i}`} w={5}>
+            {interleave[i]}
+          </Block>
+        ),
+      ])}
+    </Cols>
   )
 }
 

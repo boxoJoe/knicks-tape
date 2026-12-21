@@ -35,6 +35,20 @@ export function MyPicks({ go }: { go: (r: string) => void }) {
           <small>wrong</small>
         </div>
       </div>
+      {past.length > 1 && (
+        <figure className="pick-hist">
+          <figcaption>Every event you called: right on top, wrong below</figcaption>
+          <div>
+            {[...past].reverse().map(({ e, hit, miss }) => (
+              <span key={e.id} title={`${e.short}: ${hit} right, ${miss} wrong`}>
+                <i className="w" style={{ flexGrow: hit }} />
+                <i className="l" style={{ flexGrow: miss }} />
+              </span>
+            ))}
+          </div>
+        </figure>
+      )}
+      <div className="pair">
       <section className="sec">
         <h2 className="h2">Coming up</h2>
         <ul className="settings">
@@ -44,6 +58,9 @@ export function MyPicks({ go }: { go: (r: string) => void }) {
                 <strong>{e.short}</strong>
                 <span>
                   {n} of {e.bouts.length} picked
+                </span>
+                <span className="pick-bar" aria-hidden="true">
+                  <i style={{ width: `${(n / Math.max(1, e.bouts.length)) * 100}%` }} />
                 </span>
               </div>
             </li>
@@ -72,6 +89,7 @@ export function MyPicks({ go }: { go: (r: string) => void }) {
           </ul>
         )}
       </section>
+      </div>
       <p className="gd-note">Picks stay on this device.</p>
     </div>
   )

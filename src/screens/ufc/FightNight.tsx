@@ -3,6 +3,7 @@
 // they land (refreshed every 20 seconds). Tabletop mode on the iPhone Duo puts
 // the live fight on the top half and the card on the bottom half.
 import { useEffect, useState } from 'react'
+import { Cols } from '../../components/Cols'
 import { Icon } from '../../components/Icon'
 import { Ext } from '../../components/sport'
 import { isLive, lastEvent, mainEvent, nextEvent, resultLine, winnerName, type UfcEvent } from '../../data/ufc'
@@ -124,14 +125,14 @@ export function FightNight({ tabletop, setTabletop, go }: { tabletop: boolean; s
       {!live && last && (
         <section className="sec">
           <h2 className="h2">Last event · {last.short}</h2>
-          <div className="bouts">
+          <Cols className="bouts" min={300}>
             {last.bouts
               .filter((b) => b.segment === 'Main card' || b.segment === 'Fight card')
               .reverse()
               .map((b) => (
                 <BoutRow key={b.id} b={b} />
               ))}
-          </div>
+          </Cols>
           <button className="link" onClick={() => go('ufc-events')}>
             All results →
           </button>

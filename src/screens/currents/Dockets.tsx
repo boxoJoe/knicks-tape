@@ -3,6 +3,7 @@
 // reader follows), the monthly open meeting agenda, rules and proposed rules
 // with their comment dates, the newest RTO/ISO filings, and FERC coverage.
 import { useMemo, useState } from 'react'
+import { Block, Cols } from '../../components/Cols'
 import { baseDocket, DOCKETS, docketUrl, isoById, type Filing } from '../../data/currents'
 import type { Story } from '../../data/types'
 import { useApp } from '../../state'
@@ -54,8 +55,10 @@ function Deadlines({ followed }: { followed: Set<string> }) {
         <p className="empty sm">No open deadlines match.</p>
       ) : (
         <div className="cur-days">
+          <Cols min={280} max={2} className="gap" down>
           {byDay.map(([day, list]) => (
-            <section key={day}>
+            <Block key={day} w={list.length + 0.5}>
+            <section>
               <h3 className="cur-day">
                 {fmtDay(list[0].comment!, { weekday: 'long', month: 'short', day: 'numeric' })} <small>{untilLabel(list[0].comment!)}</small>
               </h3>
@@ -65,7 +68,9 @@ function Deadlines({ followed }: { followed: Set<string> }) {
                 ))}
               </ul>
             </section>
+            </Block>
           ))}
+          </Cols>
           {rows.length > 160 && <p className="cur-note">{rows.length - 160} more later; search to narrow.</p>}
         </div>
       )}
@@ -216,9 +221,9 @@ function OpenMeeting() {
   return (
     <Mod title={`FERC open meeting, ${fmtDay(m.date, { weekday: 'long', month: 'long', day: 'numeric' })}`} note={past ? 'Most recent agenda' : `${untilLabel(m.date)} · ${fmtClock(m.date)}`} action={<ExtLink href={m.url} className="reg-more">Sunshine notice</ExtLink>}>
       {electric.length ? (
-        <ul className="cur-agenda-items">
+        <Cols className="cur-agenda-items" min={280} max={2} down>
           {electric.map((i) => (
-            <li key={i.item}>
+            <div className="ag" key={i.item}>
               <b>{i.item}</b>
               <span>
                 {i.dockets.map((d) => (
@@ -228,9 +233,9 @@ function OpenMeeting() {
                 ))}
                 <small>{i.title}</small>
               </span>
-            </li>
+            </div>
           ))}
-        </ul>
+        </Cols>
       ) : (
         <p className="empty sm">The agenda’s electric items will appear here when FERC posts them.</p>
       )}
@@ -253,7 +258,7 @@ function Rules({ open }: { open: (s: Story) => void }) {
   if (!rules.length) return null
   return (
     <Mod title="Rules, proposed rules and notices with comment dates" note="Federal Register: the official text, readable here in full">
-      <ul className="cur-mini big">
+      <ul className="cur-mini big two">
         {rules.map((d) => (
           <li key={d.id}>
             <small>
@@ -295,7 +300,7 @@ function RtoFilings({ followed }: { followed: Set<string> }) {
           </button>
         ))}
       </div>
-      <ul className="cur-filings">
+      <ul className="cur-filings two">
         {list.map((f) => (
           <FilingRow key={`${f.docket}|${f.accession}`} f={f} followed={followed.has(baseDocket(f.docket))} showDue />
         ))}

@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Ext } from '../../components/sport'
 import { Chips, Section } from '../../components/ui'
 import { draftOrder, NYG, type RosterPlayer } from '../../data/nfl'
+import { Cols } from '../../components/Cols'
 import { useApp } from '../../state'
 
 type View = 'fa' | 'contracts' | 'draft' | 'moves'
@@ -57,6 +58,7 @@ export function GiantsOffice() {
 
       {view === 'fa' && (
         <>
+          <Cols min={400} max={2} className="gap">
           {['Offense', 'Defense', 'Special teams'].map((grp) => {
             const list = expiring.filter((p) => (GROUP[p.pos] ?? 'Defense') === grp)
             return list.length ? (
@@ -65,6 +67,7 @@ export function GiantsOffice() {
               </Section>
             ) : null
           })}
+          </Cols>
           <p className="legend-note">
             Players whose contracts end after the {season} season, biggest salary first. Younger players with under four seasons may be restricted or exclusive-rights free agents the Giants can keep.
           </p>
@@ -73,13 +76,16 @@ export function GiantsOffice() {
 
       {view === 'contracts' && (
         <>
-          <Table list={signed} season={season} years />
+          <div className="pair w">
+            <PayBars list={signed} season={season} />
+            <Table list={signed} season={season} years />
+          </div>
           <p className="legend-note">{season} salary as ESPN lists it. That is cash this season, not the cap hit; signing bonuses are spread differently on the cap.</p>
         </>
       )}
 
       {view === 'draft' && (
-        <>
+        <div className="pair w">
           <Section title={`${draftYear} NFL Draft`}>
             {giants.picks?.length ? (
               <ol className="seeds draft">
@@ -129,19 +135,19 @@ export function GiantsOffice() {
               ))}
             </ol>
           </Section>
-        </>
+        </div>
       )}
 
       {view === 'moves' && (
-        <ul className="moves">
+        <Cols className="moves" min={400} max={2} down>
           {(giants.moves ?? []).map((m, i) => (
-            <li key={i}>
+            <div className="mv-row" key={i}>
               <span className="t">{day(m.date)}</span>
               <span>{m.text}</span>
-            </li>
+            </div>
           ))}
           {!giants.moves?.length && <p className="empty sm">The transaction wire loads with the next refresh.</p>}
-        </ul>
+        </Cols>
       )}
 
       <div className="watch">
@@ -157,6 +163,35 @@ export function GiantsOffice() {
       </div>
       <p className="sample">Contracts, moves and draft order from ESPN; cap room from Over The Cap{giants.cap ? '' : ' (not loaded yet)'}. Refreshed every 20 minutes.</p>
     </div>
+  )
+}
+
+/** Where the money goes: this season's salaries added up by position. */
+function PayBars({ list, season }: { list: RosterPlayer[]; season: number }) {
+  const by = new Map<string, { sum: number; n: number }>()
+  for (const p of list) {
+    const pos = /^(OT|G|OG|C)$/.test(p.pos) ? 'O-line' : /^(DE|DT|NT)$/.test(p.pos) ? 'D-line' : /LB$/.test(p.pos) ? 'Linebacker' : /^(S|SS|FS)$/.test(p.pos) ? 'Safety' : ({ QB: 'Quarterback', RB: 'Running back', FB: 'Running back', WR: 'Receiver', TE: 'Tight end', CB: 'Cornerback' } as Record<string, string>)[p.pos] ?? 'Kicking'
+    const cur = by.get(pos) ?? { sum: 0, n: 0 }
+    by.set(pos, { sum: cur.sum + (p.salary ?? 0), n: cur.n + 1 })
+  }
+  const rows = [...by].sort((a, b) => b[1].sum - a[1].sum)
+  const max = rows[0]?.[1].sum ?? 1
+  return (
+    <Section title={`${season} salaries by position`}>
+      <ul className="paybars">
+        {rows.map(([pos, { sum, n }]) => (
+          <li key={pos}>
+            <span>
+              {pos} <small>{n}</small>
+            </span>
+            <i>
+              <i style={{ width: `${(sum / max) * 100}%` }} />
+            </i>
+            <b>{usd(sum)}</b>
+          </li>
+        ))}
+      </ul>
+    </Section>
   )
 }
 

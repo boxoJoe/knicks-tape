@@ -3,6 +3,7 @@ import { PostRow } from '../components/Social'
 import { SourceBar } from '../components/SourceBar'
 import type { Story } from '../data/types'
 import { useApp } from '../state'
+import { Cols } from '../components/Cols'
 
 // `open`/`activeId` are kept so callers don't change; the beat is posts only now.
 export function Beat(_: { open: (s: Story) => void; activeId?: string }) {
@@ -21,11 +22,11 @@ export function Beat(_: { open: (s: Story) => void; activeId?: string }) {
       />
       <section className="sec">
         {posts.length ? (
-          <div className="posts">
+          <Cols className="posts" min={300}>
             {posts.map((p) => (
               <PostRow key={p.id} p={p} full={app.brand === 'register'} />
             ))}
-          </div>
+          </Cols>
         ) : (
           <p className="empty sm">Beat writers' and fan accounts' posts load here in the app.</p>
         )}

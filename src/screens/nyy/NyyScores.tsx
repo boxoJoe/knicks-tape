@@ -1,12 +1,13 @@
 // Every MLB game on a day, live from ESPN: score, inning, outs and runners,
 // probable starters before first pitch, decisions after. Yankees game first.
 import { useEffect, useState } from 'react'
+import { Cols } from '../../components/Cols'
 import { Icon } from '../../components/Icon'
 import { Empty } from '../../components/ui'
-import { fetchScoreboard, isUs, nextGame, type ScoreGame } from '../../data/nyy'
+import { fetchScoreboard, isUs, nextGame, type MGame, type ScoreGame } from '../../data/nyy'
 import { gameTime } from '../../lib/time'
 import { useApp } from '../../state'
-import { Diamond, Tm } from './parts'
+import { Diamond, GameRow, Tm } from './parts'
 
 const day = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 
@@ -59,12 +60,30 @@ export function NyyScores() {
           )}
         </Empty>
       )}
+      {games && !games.length && next && <Ahead games={nyy.games.filter((g) => g.state === 'pre' && !g.postponed && g.date >= date.toISOString()).slice(0, 9)} />}
       <div className="sb-grid">
         {sorted.map((g) => (
           <ScoreCard key={g.id} g={g} />
         ))}
       </div>
     </div>
+  )
+}
+
+/** A day without baseball still shows what is coming. */
+function Ahead({ games }: { games: MGame[] }) {
+  if (!games.length) return null
+  return (
+    <section className="sec">
+      <header className="sec-h">
+        <h2>Next for the Yankees</h2>
+      </header>
+      <Cols min={280} max={3} className="rowgap">
+        {games.map((g) => (
+          <GameRow key={g.id} g={g} />
+        ))}
+      </Cols>
+    </section>
   )
 }
 

@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Chips, Section } from '../../components/ui'
 import { injuryRank, type RosterPlayer } from '../../data/nfl'
+import { Cols } from '../../components/Cols'
 import { useApp } from '../../state'
 import { InjuryList } from './parts'
 
@@ -43,9 +44,9 @@ export function GiantsRoster() {
       />
       {unit && (
         <Section title={`${unit.unit} · ${unit.formation}`}>
-          <ul className="depth">
+          <Cols className="depth" min={280} down>
             {unit.slots.map((s) => (
-              <li key={s.pos}>
+              <div className="slot" key={s.pos}>
                 <span className="depth-pos" title={s.label}>
                   {s.pos.replace(/(\D)(\d)$/, '$1 $2')}
                 </span>
@@ -57,18 +58,24 @@ export function GiantsRoster() {
                     </span>
                   ))}
                 </span>
-              </li>
+              </div>
             ))}
-          </ul>
+          </Cols>
         </Section>
       )}
       {['Offense', 'Defense', 'Special teams'].includes(view) && !unit && <p className="empty">The depth chart loads with the next refresh.</p>}
       {view === 'injuries' && (
         <Section title="Injury report">
-          <h3 className="h3">This week ({week.length})</h3>
-          <InjuryList list={week} notes />
-          <h3 className="h3">Injured reserve and long term ({longTerm.length})</h3>
-          <InjuryList list={longTerm} notes />
+          <div className="pair">
+            <div>
+              <h3 className="h3">This week ({week.length})</h3>
+              <InjuryList list={week} notes />
+            </div>
+            <div>
+              <h3 className="h3">Injured reserve and long term ({longTerm.length})</h3>
+              <InjuryList list={longTerm} notes />
+            </div>
+          </div>
           <p className="legend-note">ESPN's league injury report, refreshed whenever the app is open. Scratch means a healthy player left off the game-day roster. Return dates are ESPN's estimates.</p>
         </Section>
       )}

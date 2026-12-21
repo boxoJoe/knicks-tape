@@ -6,6 +6,9 @@ import { Chips, Empty, Section } from '../../components/ui'
 import { confTable, divisionTable, draftOrder, recordText, type StandTeam } from '../../data/nfl'
 import { DIVISIONS } from '../../data/snap-teams'
 import { ordinalShort } from '../../components/sport'
+import { Cols } from '../../components/Cols'
+import { RaceStrip } from '../../components/Charts'
+import { teamByAbbr } from '../../data/snap-teams'
 import { useApp } from '../../state'
 import { SnapCrest, TeamBar } from './parts'
 
@@ -30,6 +33,16 @@ export function SnapStandings() {
           { id: 'draft', label: 'Draft order' },
         ]}
       />
+      <div className={view === 'div' ? 'pair w' : 'pair-off'}>
+      {view !== 'draft' &&
+        (view === 'div' ? (['AFC', 'NFC'] as const) : [view]).map((c) => (
+          <RaceStrip
+            key={c}
+            title={`${c} by winning percentage. Faded teams are outside the seven playoff spots.`}
+            rows={confTable(rows, c).map((r) => ({ id: r.team.id, label: r.team.abbr, pct: parseFloat(r.pct) || 0, color: teamByAbbr(r.team.abbr)?.color, me: mine(r), in: !!r.seed && r.seed <= 7 }))}
+          />
+        ))}
+      </div>
       {view === 'div' && (
         <div className="sn-divgrid">
           {DIVISIONS.map((d) => (
@@ -70,9 +83,9 @@ export function SnapStandings() {
       {(view === 'AFC' || view === 'NFC') && <Picture rows={confTable(rows, view)} mine={mine} />}
       {view === 'draft' && (
         <Section title="Draft order if the season ended today">
-          <ol className="seeds draft">
+          <Cols className="seeds draft" min={280} down>
             {draftOrder(rows).map((r, i) => (
-              <li key={r.team.id} className={`seed-row${mine(r) ? ' me' : ''}`}>
+              <div key={r.team.id} className={`seed-row${mine(r) ? ' me' : ''}`}>
                 <span className="seed">{i + 1}</span>
                 <SnapCrest abbr={r.team.abbr} size="xs" />
                 <span className="seed-team">
@@ -80,9 +93,9 @@ export function SnapStandings() {
                   <small>{r.seed && r.seed <= 7 ? `${r.conf} ${ordinalShort(r.seed)} seed` : r.div}</small>
                 </span>
                 <span className="seed-rec">{recordText(r)}</span>
-              </li>
+              </div>
             ))}
-          </ol>
+          </Cols>
           <p className="legend-note">Non-playoff teams worst first, then playoff teams. Ties broken by point differential (the league uses strength of schedule).</p>
         </Section>
       )}
@@ -94,9 +107,9 @@ function Picture({ rows, mine }: { rows: StandTeam[]; mine: (r: StandTeam) => bo
   if (!rows.length) return <Empty>No standings yet.</Empty>
   return (
     <Section title="Seeds 1-7 make the playoffs">
-      <ol className="seeds">
+      <Cols className="seeds" min={300} max={2} down>
         {rows.map((r) => (
-          <li key={r.team.id} className={`seed-row${mine(r) ? ' me' : ''}${r.clinch === 'e' ? ' out' : ''}`}>
+          <div key={r.team.id} className={`seed-row${mine(r) ? ' me' : ''}${r.clinch === 'e' ? ' out' : ''}${r.seed === 7 ? ' last-in' : ''}`}>
             <span className="seed">{r.seed || '–'}</span>
             <SnapCrest abbr={r.team.abbr} size="xs" />
             <span className="seed-team">
@@ -110,9 +123,9 @@ function Picture({ rows, mine }: { rows: StandTeam[]; mine: (r: StandTeam) => bo
               </small>
             </span>
             <span className="seed-rec">{recordText(r)}</span>
-          </li>
+          </div>
         ))}
-      </ol>
+      </Cols>
     </Section>
   )
 }

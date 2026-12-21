@@ -2,6 +2,7 @@
 // the day's events, prediction-market odds and their 24-hour moves,
 // earthquakes, severe U.S. weather, global disaster alerts and cyber advisories.
 import { useMemo, useState } from 'react'
+import { Block, Cols } from '../../components/Cols'
 import { Chips } from '../../components/ui'
 import type { Story } from '../../data/types'
 import { useApp } from '../../state'
@@ -55,8 +56,10 @@ function Ledger() {
   return (
     <>
       <Chips value={day || days[0]} onChange={setDay} options={days.map((d) => ({ id: d, label: new Date(`${d}T12:00:00`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) }))} />
+      <Cols min={280} max={2} className="gap">
       {[...cats.entries()].map(([cat, list]) => (
-        <div key={cat} className="ledger-cat">
+        <Block key={cat} w={list.length * 3 + 1}>
+        <div className="ledger-cat">
           <h3 className="reg-h3">{cat}</h3>
           <ul className="ledger">
             {list.map((l, i) => (
@@ -67,7 +70,9 @@ function Ledger() {
             ))}
           </ul>
         </div>
+        </Block>
       ))}
+      </Cols>
       <p className="reg-sub">
         From <ExtLink href="https://en.wikipedia.org/wiki/Portal:Current_events">Wikipedia: Current events</ExtLink>, written by volunteer editors with sources.
       </p>
@@ -118,6 +123,8 @@ function Hazards() {
   const disasters = [...reg.disasters].sort((a, b) => (a.level === 'Red' ? 0 : a.level === 'Orange' ? 1 : 2) - (b.level === 'Red' ? 0 : b.level === 'Orange' ? 1 : 2) || b.date.localeCompare(a.date)).slice(0, 12)
   return (
     <>
+      <Cols min={280} max={3} className="gap">
+      <div>
       <h3 className="reg-h3">Severe U.S. weather alerts</h3>
       {reg.alerts.length ? (
         <>
@@ -139,6 +146,8 @@ function Hazards() {
       ) : (
         <p className="empty sm">No severe or extreme weather alerts in effect.</p>
       )}
+      </div>
+      <div>
       <h3 className="reg-h3">Earthquakes, magnitude 5+ (7 days)</h3>
       <ul className="quakes">
         {quakes.map((q) => (
@@ -157,6 +166,8 @@ function Hazards() {
         ))}
         {!quakes.length && <p className="empty sm">No M5+ earthquakes this week.</p>}
       </ul>
+      </div>
+      <div>
       <h3 className="reg-h3">Global disaster alerts (GDACS)</h3>
       <ul className="docs">
         {disasters.map((d) => (
@@ -172,6 +183,8 @@ function Hazards() {
         ))}
         {!disasters.length && <p className="empty sm">No disaster alerts right now.</p>}
       </ul>
+      </div>
+      </Cols>
     </>
   )
 }

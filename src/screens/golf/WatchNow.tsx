@@ -1,6 +1,7 @@
 // Watch: where to watch what's on now (TV network plus a direct link to the
 // app that streams it), and full rounds, broadcasts and matches to replay.
 import { useMemo } from 'react'
+import { Cols } from '../../components/Cols'
 import { Icon } from '../../components/Icon'
 import { VideoRow } from '../../components/Social'
 import { BOARD_TOURS, tourById, type GolfEvent, type TeamMatch, type TourId } from '../../data/golf'
@@ -43,6 +44,7 @@ export function WatchGuide({ limit }: { limit?: number }) {
   if (!slots.length) return <p className="empty sm">No events on the schedule right now.</p>
   return (
     <div className="watch-guide">
+      <Cols min={290} max={2} className="rowgap">
       {slots.map((s) => {
         const plan = watchPlan(s.tv, s.tour)
         const t = tourById(s.tour)
@@ -77,6 +79,7 @@ export function WatchGuide({ limit }: { limit?: number }) {
           </div>
         )
       })}
+      </Cols>
       <p className="fine">Buttons open the app on your phone when it's installed. YouTube TV opens its Live guide, since it has no links to a single channel.</p>
     </div>
   )

@@ -7,6 +7,8 @@ import { recOf } from '../../data/snap'
 import { teamByAbbr } from '../../data/snap-teams'
 import type { ScoreGame } from '../../data/nfl'
 import { gameDay, gameTime } from '../../lib/time'
+import { Cols } from '../../components/Cols'
+import { SeasonStrip } from '../../components/Charts'
 import { useApp } from '../../state'
 import { GameCard, gameHas, SnapCrest, TeamBar, TeamSelect } from './parts'
 
@@ -52,14 +54,22 @@ function TeamSchedule({ abbr, go }: { abbr: string; go: (r: string) => void }) {
         <SnapCrest abbr={abbr} size="xs" /> {t?.name} · {recOf(snap, abbr) || `${w}-${l}`}
         {p.coach && ` · Coach ${p.coach}`}
       </p>
-      <ul className="games sn-games">
+      <SeasonStrip
+        games={p.schedule.filter((g) => g.seasonType !== 1 && (g.state !== 'post' || g.us !== undefined)).map((g) => ({ id: g.id, when: g.date, opp: `${g.home ? 'vs' : '@'} ${g.opp}`, margin: g.state === 'post' ? g.us! - g.them! : undefined }))}
+        nextId={p.schedule.find((g) => g.state !== 'post')?.id}
+        jump={(id) => {
+          setSnapGameId(id)
+          go('snap-game')
+        }}
+      />
+      <Cols className="games sn-games" min={380} max={2} down>
         {rows.map((g) =>
           'bye' in g ? (
-            <li key="bye" className="g-month bye">
+            <div key="bye" className="g-month bye">
               Week {g.bye}: bye
-            </li>
+            </div>
           ) : (
-            <li key={g.id}>
+            <div key={g.id} className="sn-game">
               <button
                 className="sn-game-row"
                 onClick={() => {
@@ -88,10 +98,10 @@ function TeamSchedule({ abbr, go }: { abbr: string; go: (r: string) => void }) {
                   )}
                 </span>
               </button>
-            </li>
+            </div>
           ),
         )}
-      </ul>
+      </Cols>
     </>
   )
 }
@@ -116,8 +126,9 @@ function ComingUp({ go }: { go: (r: string) => void }) {
     <>
       <p className="sn-sub">Coming up: the rest of {cur.label}{nextRef ? ` and ${nextRef.label}` : ''}. Pick a team above for its whole season.</p>
       {!list.length && <Empty>No more games on the calendar yet.</Empty>}
+      <div className="daypack">
       {days.map(([day, games]) => (
-        <section key={day}>
+        <section key={day} className={`sec g${Math.min(3, games.length)}`}>
           <h2 className="h2">{day}</h2>
           <div className="nfl-cards">
             {games.map((g) => (
@@ -133,6 +144,7 @@ function ComingUp({ go }: { go: (r: string) => void }) {
           </div>
         </section>
       ))}
+      </div>
     </>
   )
 }

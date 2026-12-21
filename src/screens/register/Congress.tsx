@@ -2,6 +2,7 @@
 // (with party splits), bills on the move, new laws, executive orders and
 // major rules, then the news from the Congress desk.
 import { useMemo, useState } from 'react'
+import { Cols } from '../../components/Cols'
 import { Chips } from '../../components/ui'
 import { BILL_STAGES, billKey, billName, billStage, type Bill, type Vote } from '../../data/register'
 import type { Story } from '../../data/types'
@@ -71,6 +72,8 @@ function Bills({ stories, open }: { stories: Story[]; open: (s: Story) => void }
   const [scope, setScope] = useState<'moving' | 'all'>('moving')
   const [openId, setOpenId] = useState<string | null>(null)
   const [sort, setSort] = useState<BillSort>('stage')
+  const [all, setAll] = useState(false)
+  const [only, setOnly] = useState<number | null>(null)
   const rows = useMemo(() => {
     const votes = new Map<string, Vote[]>()
     for (const v of reg.votes) if (v.bill) votes.set(billKey(v.bill), [...(votes.get(billKey(v.bill)) ?? []), v])
@@ -85,7 +88,7 @@ function Bills({ stories, open }: { stories: Story[]; open: (s: Story) => void }
   }, [reg.bills, reg.votes, stories])
   const moving = rows.filter((r) => r.stage >= 1 || r.votes.length > 0)
   const list = useMemo(() => {
-    const base = [...(scope === 'moving' && moving.length ? moving : rows)]
+    const base = (scope === 'moving' && moving.length ? moving : rows).filter((r) => only === null || r.stage === only)
     const recent = (x: (typeof rows)[number], y: (typeof rows)[number]) => y.b.date.localeCompare(x.b.date)
     if (sort === 'recent') base.sort(recent)
     if (sort === 'cosponsors') base.sort((x, y) => (y.b.detail?.cosponsors ?? -1) - (x.b.detail?.cosponsors ?? -1) || y.stage - x.stage)
@@ -94,12 +97,25 @@ function Bills({ stories, open }: { stories: Story[]; open: (s: Story) => void }
     if (sort === 'chamber') base.sort((x, y) => Number(/^S/.test(x.b.number)) - Number(/^S/.test(y.b.number)) || y.stage - x.stage || recent(x, y))
     return base
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, scope, sort])
+  }, [rows, scope, sort, only])
+  const most = Math.max(1, ...BILL_STAGES.map((_, i) => rows.filter((r) => r.stage === i).length))
   if (!rows.length) return <p className="empty sm">The bill tracker fills in after the next build. It reads Congress.gov's free API.</p>
   return (
     <>
+      <div className="reg-pipe" role="group" aria-label="Bills at each stage">
+        {BILL_STAGES.map((label, i) => {
+          const n = rows.filter((r) => r.stage === i).length
+          return (
+            <button key={label} className={only === i ? 'on' : undefined} aria-pressed={only === i} disabled={!n} onClick={() => { setOnly(only === i ? null : i); setScope('all') }}>
+              <b>{n}</b>
+              <i style={{ height: `${Math.max(4, Math.sqrt(n / most) * 44)}px` }} />
+              <small>{label}</small>
+            </button>
+          )
+        })}
+      </div>
       <div className="reg-bill-bar">
-        <Chips value={scope} onChange={setScope} options={[{ id: 'moving', label: `Moving (${moving.length})` }, { id: 'all', label: `All recent (${rows.length})` }]} />
+        <Chips value={scope} onChange={(s) => { setScope(s); setOnly(null) }} options={[{ id: 'moving', label: `Moving (${moving.length})` }, { id: 'all', label: `All recent (${rows.length})` }]} />
         <label className="reg-sort">
           <span>Sort</span>
           <select value={sort} onChange={(e) => setSort(e.target.value as BillSort)} aria-label="Sort bills by">
@@ -108,13 +124,13 @@ function Bills({ stories, open }: { stories: Story[]; open: (s: Story) => void }
         </label>
       </div>
       <p className="reg-sub">Tap a bill for its summary, sponsors and path. {updated(reg.updatedAt)}.</p>
-      <ul className="reg-bills">
-        {list.slice(0, 80).map(({ b, stage, votes, news }) => {
+      <Cols className="reg-bills" min={285} max={2}>
+        {list.slice(0, all ? 150 : 20).map(({ b, stage, votes, news }) => {
           const d = b.detail
           const on = openId === b.id
           const facts = [d?.sponsor && short(d.sponsor), d?.cosponsors ? `${d.cosponsors} cosponsor${d.cosponsors > 1 ? 's' : ''}` : null, d?.area].filter(Boolean)
           return (
-            <li key={b.id} className={on ? 'on' : undefined}>
+            <article key={b.id} className={on ? 'on' : undefined}>
               <button className="reg-bill" aria-expanded={on} onClick={() => setOpenId(on ? null : b.id)}>
                 <small>
                   <b>{b.number}</b> · <em className={`stage s${stage}`}>{BILL_STAGES[stage]}</em> · {fmtDate(b.date)}
@@ -216,10 +232,15 @@ function Bills({ stories, open }: { stories: Story[]; open: (s: Story) => void }
                   </div>
                 </div>
               )}
-            </li>
+            </article>
           )
         })}
-      </ul>
+      </Cols>
+      {!all && list.length > 20 && (
+        <button className="crowd-more" onClick={() => setAll(true)}>
+          Show all {list.length} bills
+        </button>
+      )}
     </>
   )
 }
@@ -244,7 +265,8 @@ export function Congress({ open, activeId }: { open: (s: Story) => void; activeI
       )}
       {tab === 'bills' && <Bills stories={stories} open={open} />}
       {tab === 'exec' && (
-        <>
+        <div className="pair">
+          <div>
           <h3 className="reg-h3">Presidential documents</h3>
           <ul className="docs">
             {pres.slice(0, 25).map((d) => (
@@ -260,6 +282,8 @@ export function Congress({ open, activeId }: { open: (s: Story) => void; activeI
             ))}
             {!pres.length && <p className="empty sm">Loading the Federal Register…</p>}
           </ul>
+          </div>
+          <div>
           <h3 className="reg-h3">Major rules</h3>
           <ul className="docs">
             {rules.slice(0, 20).map((d) => (
@@ -273,10 +297,11 @@ export function Congress({ open, activeId }: { open: (s: Story) => void; activeI
               </li>
             ))}
           </ul>
-        </>
+          </div>
+        </div>
       )}
       {tab === 'laws' && (
-        <ul className="docs">
+        <ul className="docs two">
           {reg.laws.length ? (
             reg.laws.map((d) => (
               <li key={d.id}>
@@ -293,6 +318,7 @@ export function Congress({ open, activeId }: { open: (s: Story) => void; activeI
           )}
         </ul>
       )}
+      <div className={reg.floor.length > 0 ? 'pair w' : undefined}>
       {reg.floor.length > 0 && (
         <Mod title="On the floor" note="Congress.gov, today">
           <ul className="reg-floor">
@@ -314,6 +340,7 @@ export function Congress({ open, activeId }: { open: (s: Story) => void; activeI
           <ExtLink href="https://www.senate.gov/floor/">Senate floor</ExtLink>
         </div>
       </Mod>
+      </div>
       <h2 className="h2">Congress & White House news</h2>
       <StoryList stories={news} open={open} activeId={activeId} limit={60} />
     </div>

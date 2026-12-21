@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { PostRow, VideoRow } from '../components/Social'
 import { Skyline } from '../components/Skyline'
 import { Chips, Empty, StoryRow } from '../components/ui'
@@ -13,6 +13,7 @@ import { bursts, frontPage, matcher, outletName } from '../data/storytools'
 import { searchFor } from './Search'
 import { ago } from '../lib/time'
 import { gameDay, gameTime } from '../lib/time'
+import { Block, Cols } from '../components/Cols'
 import { useApp } from '../state'
 import { UfcHero } from './ufc/UfcHero'
 import { GolfHero } from './golf/GolfHero'
@@ -319,13 +320,22 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
       {filter === 'highlight' && (highlights.length ? <div className="videos">{highlights.map((v) => <VideoRow key={v.id} v={v} />)}</div> : <Empty>No highlight videos right now.</Empty>)}
       <div className="feed">
           {filter !== 'highlight' && feed.length === 0 && <Empty>Nothing here yet. Turn on more sources in Settings.</Empty>}
-          {feed.map((s, i) => (
-            <Fragment key={s.id}>
-              {row(s, i)}
-              {!wide && plain && i === 4 && beat}
-              {!wide && plain && i === 9 && watch}
-            </Fragment>
-          ))}
+          {plain && feed[0] && row(feed[0], 0)}
+          <Cols max={2}>
+            {feed.slice(plain ? 1 : 0).flatMap((s, i) => [
+              row(s, plain ? i + 1 : i),
+              !wide && plain && i === 3 && beat && (
+                <Block key="beat" w={7}>
+                  {beat}
+                </Block>
+              ),
+              !wide && plain && i === 8 && watch && (
+                <Block key="watch" w={6}>
+                  {watch}
+                </Block>
+              ),
+            ])}
+          </Cols>
       </div>
     </div>
   )

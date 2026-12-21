@@ -6,6 +6,7 @@ import { Ext, f1 } from '../../components/sport'
 import { Chips } from '../../components/ui'
 import type { NbaPlayer } from '../../data/nba'
 import { nbaTeam } from '../../data/nba-teams'
+import { Cols } from '../../components/Cols'
 import { useApp } from '../../state'
 import { Logo, TeamBar, usePick } from './parts'
 
@@ -147,11 +148,11 @@ function Rosters({ q, injured }: { q: string; injured: Map<string, { status: str
               </small>
             </button>
             {isOpen && (
-              <ul className="roster">
+              <Cols className="roster" min={380} max={2}>
                 {players.map((p) => {
                   const inj = injured.get(p.name)
                   return (
-                    <li key={p.id}>
+                    <div className="li" key={p.id}>
                       {p.headshot ? <img src={p.headshot.replace('/i/headshots/', '/combiner/i?img=/i/headshots/') + '&w=96&h=70'} alt="" loading="lazy" width={48} height={35} onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} /> : <span className="hs" />}
                       <span className="rp">
                         <b>
@@ -173,10 +174,10 @@ function Rosters({ q, injured }: { q: string; injured: Map<string, { status: str
                           <small>No games yet</small>
                         )}
                       </span>
-                    </li>
+                    </div>
                   )
                 })}
-              </ul>
+              </Cols>
             )}
             {isOpen && t && (
               <Ext className="more-link" href={`https://www.espn.com/nba/team/roster/_/name/${t.abbr.toLowerCase()}`}>

@@ -9,6 +9,7 @@ import { gameTime } from '../../lib/time'
 import { tap } from '../../lib/haptics'
 import { useApp } from '../../state'
 import { EventHead, PlayerRow, TourChips, useBoard, usePlayerCard } from './parts'
+import { BoardInsights } from './BoardInsights'
 import { Crowd } from '../../components/Crowd'
 
 export function Leaderboard({ wide }: { wide: boolean }) {
@@ -81,7 +82,9 @@ export function Leaderboard({ wide }: { wide: boolean }) {
           {!board ? (
             <p className="empty">{loading ? 'Loading leaderboard…' : ev.tour === 'world' && ev.state !== 'post' ? 'Live scores for this tour aren\'t available. Final results appear here a day or two after it ends.' : ev.state === 'pre' ? 'The field and tee times appear here the week of the event.' : ev.teamResult ? ev.teamResult : 'Leaderboard not available.'}</p>
           ) : (
-            <>
+            <div className="golf-two">
+              <BoardInsights board={board} ev={ev} />
+              <div className="golf-main">
               {mine.length > 0 && (
                 <section className="sec">
                   <h2 className="h2">
@@ -116,7 +119,8 @@ export function Leaderboard({ wide }: { wide: boolean }) {
                   </div>
                 ))}
               </div>
-            </>
+              </div>
+            </div>
           )}
           <a className="link out-link" href={ev.link} target="_blank" rel="noreferrer">
             Full leaderboard and shot tracker on ESPN <Icon name="out" size={14} />

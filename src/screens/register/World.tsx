@@ -6,7 +6,7 @@ import { Chips } from '../../components/ui'
 import { COUNTRY_WORDS, CONFLICTS, REGIONS } from '../../data/register'
 import type { Story } from '../../data/types'
 import { useApp } from '../../state'
-import { ExtLink, fmtDate, Mod, Spark, StoryList, takeConflict, useRegisterStories } from './parts'
+import { Bars, ExtLink, fmtDate, Mod, Spark, StoryList, takeConflict, useRegisterStories } from './parts'
 import { WorldMap, type MapDot } from './WorldMap'
 
 type Layer = 'news' | 'advisory' | 'hazards'
@@ -47,6 +47,9 @@ export function World({ open, activeId }: { open: (s: Story) => void; activeId?:
     return [...q, ...d]
   }, [layer, reg.quakes, reg.disasters])
 
+  const hot = Object.entries(heat).sort((a, b) => b[1] - a[1]).slice(0, 9)
+  const worst = reg.advisories.filter((a) => a.level === 4).sort((a, b) => a.country.localeCompare(b.country))
+  const shakes = [...reg.quakes].sort((a, b) => b.mag - a.mag).slice(0, 8)
   const pickedStories = picked ? stories.filter((s) => (COUNTRY_WORDS[picked] ?? new RegExp(picked, 'i')).test(`${s.title} ${s.dek ?? ''}`)) : []
   const pickedAdv = picked ? reg.advisories.find((a) => a.map === picked) : undefined
   const worldNews = useMemo(() => {
@@ -106,6 +109,7 @@ export function World({ open, activeId }: { open: (s: Story) => void; activeId?:
     <div className="screen reg-world">
       <Mod title="World map" note={layer === 'news' ? 'Countries in today’s headlines' : layer === 'advisory' ? 'U.S. State Department travel advisories' : 'M5+ earthquakes (7 days) and orange/red disaster alerts'}>
         <Chips value={layer} onChange={setLayer} options={[{ id: 'news', label: 'News heat' }, { id: 'advisory', label: 'Travel advisories' }, { id: 'hazards', label: 'Quakes & disasters' }]} />
+        <div className="reg-mapwrap">
         <WorldMap fills={fills} dots={dots} onPick={(c) => setPicked(c === picked ? null : c)} picked={picked} label="World map" />
         {layer === 'advisory' && (
           <div className="legend">
@@ -116,6 +120,33 @@ export function World({ open, activeId }: { open: (s: Story) => void; activeId?:
             ))}
           </div>
         )}
+        <div className="map-side">
+          {layer === 'news' && hot.length > 0 && (
+            <>
+              <h3 className="reg-h3">Most in the headlines</h3>
+              <Bars rows={hot.map(([c, n]) => ({ id: c, label: c, value: n, color: '#c8102e' }))} active={picked ?? undefined} onPick={(c) => setPicked(c === picked ? null : c)} />
+            </>
+          )}
+          {layer === 'advisory' && (
+            <>
+              <h3 className="reg-h3">Do not travel · {worst.length}</h3>
+              <p className="map-names">
+                {worst.map((a) => (
+                  <ExtLink key={a.country} href={a.url}>
+                    {a.country}
+                  </ExtLink>
+                ))}
+              </p>
+            </>
+          )}
+          {layer === 'hazards' && (
+            <>
+              <h3 className="reg-h3">Strongest quakes this week</h3>
+              <Bars rows={shakes.map((q) => ({ id: q.id, label: q.place.replace(/^.* of /, ''), value: Number(q.mag.toFixed(1)), color: '#f97316' }))} />
+            </>
+          )}
+        </div>
+        </div>
         {picked && (
           <div className="picked">
             <h3 className="reg-h3">{picked}</h3>
@@ -178,7 +209,7 @@ export function World({ open, activeId }: { open: (s: Story) => void; activeId?:
 
       {reg.advisories.length > 0 && (
         <Mod title="Travel advisories" note="Latest State Department changes">
-          <ul className="docs">
+          <ul className="docs two">
             {[...reg.advisories]
               .sort((a, b) => b.date.localeCompare(a.date))
               .slice(0, 8)

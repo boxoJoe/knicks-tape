@@ -3,7 +3,7 @@
 // probability, the crowd (both teams' fans, live), play-by-play, box scores,
 // a shot chart and team stats, refreshed every 15 seconds. Before tip: the
 // matchup, injuries and a tale of the tape. After: the final box score.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Icon } from '../../components/Icon'
 import { Crowd } from '../../components/Crowd'
 import { Ext, f1, Rank } from '../../components/sport'
@@ -13,6 +13,7 @@ import { etDate, type BoxPlayer, type GameCast, type ScoreGame } from '../../dat
 import { nbaTeam } from '../../data/nba-teams'
 import { useGameCast } from '../../data/nba-state'
 import { countdown, gameDay } from '../../lib/time'
+import { Block, Cols } from '../../components/Cols'
 import { useApp } from '../../state'
 import { Logo, tipTime, usePick } from './parts'
 
@@ -211,10 +212,7 @@ function Body({ id, cast, awayId, homeId, tipoff, state, wide }: { id: string; c
   const h = nbaTeam(homeId)
   const crowd = <Crowd brand="nba" config={crowdCfg} id={id} live={state === 'in'} start={tipoff} title={state === 'in' ? 'Live comments' : state === 'post' ? 'What fans said' : 'Pregame chatter'} />
   if (state === 'pre') return (
-    <>
-      <PreGame cast={cast} awayId={awayId} homeId={homeId} />
-      {crowd}
-    </>
+    <PreGame cast={cast} awayId={awayId} homeId={homeId} crowd={crowd} />
   )
   const tabs: { id: Tab; label: string }[] = [
     ...(wide ? [] : [{ id: 'crowd' as Tab, label: 'Live comments' }]),
@@ -571,7 +569,7 @@ const TAPE: [string, string, boolean?][] = [
   ['avgBlocks', 'Blocks'],
 ]
 
-function PreGame({ cast, awayId, homeId }: { cast: GameCast | null; awayId: string; homeId: string }) {
+function PreGame({ cast, awayId, homeId, crowd }: { cast: GameCast | null; awayId: string; homeId: string; crowd: ReactNode }) {
   const { nba, nbaTeams } = useApp()
   const la = nba.league.find((t) => t.team.id === awayId)
   const lh = nba.league.find((t) => t.team.id === homeId)
@@ -590,7 +588,9 @@ function PreGame({ cast, awayId, homeId }: { cast: GameCast | null; awayId: stri
   return (
     <>
       <p className="gd-note">The live board, play-by-play, box scores and shot chart switch on at tip-off. Fans' comments are below.</p>
+      <Cols min={400} max={2}>
       {la && lh && (
+        <Block w={9}>
         <Section title="Tale of the tape">
           <table className="tot">
             <thead>
@@ -640,7 +640,10 @@ function PreGame({ cast, awayId, homeId }: { cast: GameCast | null; awayId: stri
             </tbody>
           </table>
         </Section>
+        </Block>
       )}
+      <Block w={10}>{crowd}</Block>
+      <Block w={3}>
       <div className="gd-grid">
         {[awayId, homeId].map((id) => (
           <Section key={id} title={`${nbaTeam(id)?.short ?? ''} to watch`}>
@@ -657,6 +660,8 @@ function PreGame({ cast, awayId, homeId }: { cast: GameCast | null; awayId: stri
           </Section>
         ))}
       </div>
+      </Block>
+      <Block w={3}>
       <div className="gd-grid">
         {[awayId, homeId].map((id) => (
           <Section key={id} title={`${nbaTeam(id)?.short ?? ''} injuries`}>
@@ -664,6 +669,8 @@ function PreGame({ cast, awayId, homeId }: { cast: GameCast | null; awayId: stri
           </Section>
         ))}
       </div>
+      </Block>
+      </Cols>
     </>
   )
 }

@@ -2,6 +2,7 @@
 // Ryder / Presidents / Solheim Cups, the Olympics, flagship events and any
 // field with 10+ of the world's top 50.
 import { useMemo, useState } from 'react'
+import { Block, Cols } from '../../components/Cols'
 import { Chips } from '../../components/ui'
 import { bigKind, STROKE_TOURS, top50, tourById, type BigKind, type GolfEvent, type TourId } from '../../data/golf'
 import { tap } from '../../lib/haptics'
@@ -58,8 +59,10 @@ export function GolfSchedule({ go }: { go: (r: string) => void }) {
         onChange={setWhen}
       />
       {list.length === 0 && <p className="empty">{golf.events.length ? 'Nothing here right now.' : 'Loading the schedule…'}</p>}
+      <Cols min={285} className="gap" down={months.size > 1}>
       {[...months].map(([m, evs]) => (
-        <section key={m} className="sec">
+        <Block key={m} w={evs.length + 0.6}>
+        <section className="sec">
           <h2 className="h2">{m}</h2>
           <div className="sched">
             {evs.map((e) => {
@@ -97,7 +100,9 @@ export function GolfSchedule({ go }: { go: (r: string) => void }) {
             })}
           </div>
         </section>
+        </Block>
       ))}
+      </Cols>
     </div>
   )
 }

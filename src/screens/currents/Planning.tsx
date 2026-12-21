@@ -3,6 +3,7 @@
 // (FERC's published schedule), each region's filings and coverage, and the
 // planning and interconnection news.
 import { useMemo, useState } from 'react'
+import { Block, Cols } from '../../components/Cols'
 import { ORDER_1920_SCHEDULE_URL, PLANNING_REGIONS, type PlanningRegion } from '../../data/currents'
 import type { Story } from '../../data/types'
 import { useApp } from '../../state'
@@ -151,11 +152,13 @@ export function Planning({ open, activeId }: { open: (s: Story) => void; activeI
           </button>
         ))}
       </div>
-      <div className="cur-regions">
+      <Cols min={270} max={3} className="cur-regions rowgap">
         {regions.map((r) => (
-          <RegionCard key={r.id} r={r} stories={stories} open={open} />
+          <Block key={r.id} w={3}>
+            <RegionCard r={r} stories={stories} open={open} />
+          </Block>
         ))}
-      </div>
+      </Cols>
       <p className="cur-note">ERCOT plans under Texas rules, outside FERC’s Order No. 1920. Dates are FERC’s schedule as of its last update; extensions are granted from time to time, so check the docket.</p>
       <Mod title="Planning and interconnection news">
         <StoryList stories={news} open={open} activeId={activeId} limit={40} />
