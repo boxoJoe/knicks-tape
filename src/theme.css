@@ -72,7 +72,7 @@ h1, h2, h3 { margin: 0; }
 .dock .tab.on { background: color-mix(in srgb, currentColor 14%, transparent); }
 
 .scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.45); z-index: 30; animation: fade 0.2s; }
-.more-sheet { position: fixed; inset-inline: 0; bottom: 0; z-index: 31; background: var(--surface); border-radius: 26px 26px 0 0; padding: 10px 16px calc(var(--safe-b) + 18px); display: grid; gap: 4px; animation: up 0.25s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.more-sheet { position: fixed; inset-inline: 0; bottom: 0; z-index: 31; background: var(--surface); border-radius: 26px 26px 0 0; padding: 10px 16px calc(var(--safe-b) + 18px); display: grid; align-content: start; gap: 4px; max-height: calc(100dvh - var(--safe-t) - 24px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; animation: up 0.25s cubic-bezier(0.2, 0.9, 0.3, 1); }
 .grabber { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 10px; }
 .more-btn { display: flex; gap: 14px; align-items: center; min-height: 54px; padding: 0 12px; border-radius: 14px; font-weight: 600; font-size: 17px; }
 .more-btn:hover { background: var(--surface2); }
