@@ -126,6 +126,7 @@ export interface Post {
   image?: string
   linkTitle?: string // headline of the article the post links to
   linkText?: string // and its summary
+  link?: string // address of the article or page the post links to (link card first, else the first link in the text)
   long?: string // the post with its line breaks kept
   via?: 'bluesky' | 'reddit' | 'youtube' // where a crowd post came from
 }
