@@ -28,6 +28,11 @@ export const SITE_FILES: SiteFile[] = [
   { site: 'giants.json', local: 'src/data/giants.json', seed: true },
   { site: 'giants-more.json', local: 'src/data/giants-more.json', optional: true },
   { site: 'giants-full.enc.json', local: 'giants-full.enc.json', optional: true },
+  // The Snap
+  { site: 'snap-data.json', local: 'src/data/snap-snapshot.json', seed: true },
+  { site: 'snap.json', local: 'src/data/snap.json', seed: true },
+  { site: 'snap-more.json', local: 'src/data/snap-more.json', optional: true },
+  { site: 'snap-full.enc.json', local: 'snap-full.enc.json', optional: true },
   // The Pinstripe
   { site: 'nyy-data.json', local: 'src/data/nyy-snapshot.json', seed: true },
   { site: 'nyy.json', local: 'src/data/nyy.json', seed: true },

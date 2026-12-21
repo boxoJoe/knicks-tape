@@ -16,6 +16,7 @@
     "ufc:snapshot": "BRAND=ufc node scripts/snapshot-feeds.ts && BRAND=ufc node scripts/keep-stories.ts && node scripts/snapshot-ufc.ts",
     "sports:snapshot": "node scripts/snapshot-sports.ts",
     "golf:snapshot": "BRAND=golf node scripts/snapshot-feeds.ts && BRAND=golf node scripts/keep-stories.ts && node scripts/snapshot-golf.ts",
+    "snap:snapshot": "BRAND=snap node scripts/snapshot-feeds.ts && BRAND=snap node scripts/keep-stories.ts && node scripts/snapshot-snap.ts",
     "giants:snapshot": "BRAND=giants node scripts/snapshot-feeds.ts && BRAND=giants node scripts/keep-stories.ts && node scripts/snapshot-giants.ts",
     "currents:snapshot": "BRAND=currents node scripts/snapshot-feeds.ts && BRAND=currents node scripts/keep-stories.ts && node scripts/snapshot-currents.ts",
     "register:snapshot": "BRAND=register node scripts/snapshot-feeds.ts && node scripts/snapshot-register.ts && node scripts/register-post.ts",

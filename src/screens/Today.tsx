@@ -19,6 +19,9 @@ import { GiantsHero } from './giants/GiantsHero'
 import { GiantsRail } from './giants/GiantsRail'
 import { NyyHero } from './nyy/NyyHero'
 import { FullRounds, WatchGuide } from './golf/WatchNow'
+import { SnapHero } from './snap/SnapHero'
+import { SnapRail } from './snap/SnapRail'
+import { hits, storyTeams, videoTeams } from './snap/parts'
 
 type Filter = 'all' | 'news' | 'blog' | 'rumor' | 'injury' | 'highlight' | 'result' | 'gear'
 const FILTERS: { id: Filter; label: string }[] = [
@@ -67,12 +70,14 @@ export function useRanked(): { list: Story[]; breaking: Burst[] } {
   const app = useApp()
   return useMemo(() => {
     // Reddit threads are no longer shown anywhere in the apps.
-    const ranked = rankStories(app.feed.stories, app.enabled).filter((s) => sourceById(s.sourceId).feed?.type !== 'reddit' && !junk(s, sourceById(s.sourceId).topic))
+    const all = rankStories(app.feed.stories, app.enabled).filter((s) => sourceById(s.sourceId).feed?.type !== 'reddit' && !junk(s, sourceById(s.sourceId).topic))
+    // The Snap: only the teams the fan picked (none picked = the whole league).
+    const ranked = app.brand === 'snap' && app.snapTeams.length ? all.filter((s) => hits(storyTeams(s), app.snapTeams)) : all
     const breaking = bursts(ranked)
     const ids = new Set(breaking.flatMap((b) => b.stories.map((s) => s.id)))
     const list = ids.size ? ranked.map((s) => (ids.has(s.id) && !s.tags.includes('breaking') ? { ...s, tags: [...s.tags, 'breaking' as StoryTag] } : s)) : ranked
     return { list, breaking }
-  }, [app.feed.stories, app.enabled])
+  }, [app.feed.stories, app.enabled, app.brand, app.snapTeams])
 }
 
 export function useFeed(filter: Filter | 'watch' = 'all') {
@@ -111,17 +116,18 @@ export function useFeed(filter: Filter | 'watch' = 'all') {
 // Highlight reels from the video channels: game highlights, top plays, finishes.
 const HIGHLIGHT = /highlight|home run|homers?\b|grand slam|walk-?off|diving catch|robs?\b|immaculate|strikes out \d+|\d+ strikeouts|recap|top \d+|top plays|best (plays|of)|play of|dunk|buzzer|game[- ]winner|clutch|career[- ]high|\d+ (pts|points)|drops \d+|goes off|full game|knockout|\bkos?\b|finish(es)?\b|submission|free fight|full fight|hole[- ]in[- ]one|eagle|ace\b|shot of|every shot|best shots|final round|round [1-4]\b|condensed|extended|touchdown|\btds?\b|sacks?\b|interception|pick-six|one-handed|catch of|every (catch|sack|touchdown)|game recap/i
 export function useHighlights() {
-  const { feed } = useApp()
+  const { feed, brand, snapTeams } = useApp()
   return useMemo(() => {
-    const hits = feed.videos.filter((v) => HIGHLIGHT.test(v.title))
+    const vids = brand === 'snap' && snapTeams.length ? feed.videos.filter((v) => hits(videoTeams(v), snapTeams)) : feed.videos
+    const found = vids.filter((v) => HIGHLIGHT.test(v.title))
     // Quiet day: fall back to the newest videos so the section is never empty.
-    return hits.length >= 3 ? hits : feed.videos
-  }, [feed.videos])
+    return found.length >= 3 ? found : vids
+  }, [feed.videos, brand, snapTeams])
 }
 
 function Hero() {
   const app = useApp()
-  return app.brand === 'ufc' ? <UfcHero /> : app.brand === 'golf' ? <GolfHero /> : app.brand === 'giants' ? <GiantsHero /> : app.brand === 'nyy' ? <NyyHero /> : <KnicksHero />
+  return app.brand === 'ufc' ? <UfcHero /> : app.brand === 'golf' ? <GolfHero /> : app.brand === 'giants' ? <GiantsHero /> : app.brand === 'nyy' ? <NyyHero /> : app.brand === 'snap' ? <SnapHero /> : <KnicksHero />
 }
 
 function KnicksHero() {
@@ -236,6 +242,8 @@ export function Rail() {
     <div className="rail">
       {app.brand === 'giants' ? (
         <GiantsRail />
+      ) : app.brand === 'snap' ? (
+        <SnapRail />
       ) : (
       <section className="module">
           <h2 className="h2">The beat</h2>

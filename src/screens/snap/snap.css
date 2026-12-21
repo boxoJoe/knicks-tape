@@ -1,0 +1,100 @@
+/* ---------- The Snap (the whole NFL) ----------
+   Night-game look: near-black, turf green and a gold for the ball and the
+   highlights. Each team shows in its own colors (crests, end zones, boards).
+   Switched on by <html data-brand="snap">. */
+:root[data-brand='snap'] {
+  --blue: #1c6b37;
+  --orange: #f5b301;
+  --bg: light-dark(#ffffff, #06080d);
+  --surface: light-dark(#f1f3f1, #10151d);
+  --surface2: light-dark(#e3e8e4, #18202b);
+  --ink: light-dark(#0b0f17, #eef2f6);
+  --muted: light-dark(#56606b, #97a3b1);
+  --line: light-dark(#dde2de, #1f2a36);
+  --accent-ink: light-dark(#14592c, #f5b301);
+}
+:root[data-brand='snap'] .tab.on { color: light-dark(#14592c, #f5b301); }
+:root[data-brand='snap'] .primary { background: #1c6b37; color: #fff; }
+:root[data-brand='snap'] .chip.on { background: #0b0f17; color: #f5b301; }
+:root[data-brand='snap'] .hero, :root[data-brand='snap'] .strip { background: #05070d; }
+:root[data-brand='snap'] .strip span { color: #f5b301; }
+:root[data-brand='snap'] .bingbong span { color: #f5b301; -webkit-text-stroke-color: #0b0f17; }
+:root[data-brand='snap'] .bingbong span + span { color: #1c6b37; -webkit-text-stroke-color: #fff; }
+:root[data-brand='snap'] .board { box-shadow: 0 18px 40px rgb(0 0 0 / 0.35); color: #fff; }
+:root[data-brand='snap'] .app.tt .gd-top { background: #05070d; }
+:root[data-brand='snap'] tr.me td, :root[data-brand='snap'] tr.me th { background: color-mix(in srgb, #f5b301 16%, transparent); }
+:root[data-brand='snap'] .seed-row.me { background: color-mix(in srgb, #f5b301 16%, transparent); }
+:root[data-brand='snap'] .nfl-card.mine { box-shadow: inset 0 0 0 2px #f5b301; }
+:root[data-brand='snap'] .tot .edge { color: light-dark(#14592c, #f5b301); }
+.sn-gd .board .next-label { justify-self: center; color: #e7ecf3 !important; }
+.sn-gd .board-team .tname { display: inline-flex; align-items: center; gap: 6px; }
+.sn-crest { text-shadow: 0 1px 2px rgb(0 0 0 / 0.45); }
+
+/* The team bar */
+.sn-teambar { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 8px 0 6px; align-items: center; }
+.sn-teambar::-webkit-scrollbar { display: none; }
+.sn-teambar .chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.sn-teamchip .crest.xs { width: 20px; height: 20px; font-size: 8px; }
+.sn-pick { color: var(--accent-ink) !important; font-weight: 700 !important; }
+.sn-note { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+
+/* The team picker sheet */
+.sn-sheet { max-height: 86vh; overflow-y: auto; }
+.sn-sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.sn-sheet-head span { display: flex; gap: 6px; }
+.sn-sheet-note { margin: 0 0 8px; color: var(--muted); font-size: 13.5px; }
+.sn-divs { display: grid; gap: 10px 14px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.sn-divs h3 { margin: 4px 0 2px; font: 800 13px/1.2 var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.sn-team { width: 100%; display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 7px 8px; border-radius: 10px; text-align: start; font-weight: 600; font-size: 15px; }
+.sn-team.on { background: color-mix(in srgb, #f5b301 18%, transparent); }
+
+.sn-select select { min-height: 34px; padding: 0 10px; border-radius: 17px; background: var(--surface2); color: var(--ink); border: 0; font: 600 14px/1 inherit; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.sn-weeknav { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0 8px; }
+.sn-weeknav .chip[disabled] { opacity: 0.4; }
+.sn-sub { margin: 6px 0 4px; color: var(--muted); font-size: 13.5px; font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* Games */
+.sn-card { text-align: start; width: 100%; position: relative; }
+.sn-card .sn-open { justify-self: end; display: inline-flex; gap: 4px; align-items: center; font-size: 12px; font-weight: 700; color: var(--accent-ink); }
+.sn-strip { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 8px 0; }
+.sn-strip::-webkit-scrollbar { display: none; }
+.sn-chipgame { flex: none; display: grid; gap: 1px; min-width: 78px; padding: 6px 10px; border-radius: 10px; background: var(--surface); color: var(--ink); text-align: start; font: 700 13px/1.25 var(--display); }
+.sn-chipgame span { display: flex; justify-content: space-between; gap: 8px; }
+.sn-chipgame small { color: var(--muted); font: 600 11px/1.3 inherit; white-space: nowrap; }
+.sn-chipgame.on { background: #0b0f17; color: #fff; box-shadow: inset 0 0 0 2px #f5b301; }
+.sn-chipgame.live small { color: #ff6b6b; }
+.sn-chipgame.mine { box-shadow: inset 0 0 0 2px #f5b301; }
+.sn-herostrip { background: #05070d; padding: 6px 12px 8px; }
+.sn-herostrip .sn-chipgame { background: rgb(255 255 255 / 0.07); color: #fff; }
+.sn-herostrip .sn-chipgame small { color: #a9b2be; }
+.sn-railcards { grid-template-columns: 1fr; }
+
+/* Schedule rows */
+.sn-games li { border-bottom: 1px solid var(--line); }
+.sn-game-row { width: 100%; display: grid; grid-template-columns: 54px 1fr auto; gap: 10px; align-items: center; padding: 9px 2px; text-align: start; font-size: 15px; }
+.sn-game-row .wk { font: 800 13px/1 var(--display); color: var(--muted); }
+.sn-game-row .opp { display: inline-flex; gap: 6px; align-items: center; font-weight: 700; }
+.sn-game-row .res { text-align: end; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sn-game-row .res small { color: var(--muted); font-weight: 600; }
+
+/* Standings, stats, teams */
+.sn-divgrid { display: grid; gap: 4px 14px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.team-c { display: flex; align-items: center; gap: 6px; }
+.sn-teamhead { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 14px; color: #fff; margin: 4px 0 8px; }
+.sn-teamhead span { display: grid; gap: 2px; }
+.sn-teamhead strong { font: 800 22px/1.1 var(--display); }
+.sn-teamhead small { opacity: 0.85; font-size: 13.5px; }
+.sn-mine { background: color-mix(in srgb, #f5b301 14%, transparent); border-radius: 6px; }
+.sn-ranks li > span:first-child { display: inline-flex; gap: 6px; align-items: center; }
+.sn-tm { display: inline-block; min-width: 30px; padding: 1px 4px; margin-inline-end: 4px; border-radius: 4px; color: #fff; font: 800 10px/1.4 var(--display); text-align: center; vertical-align: 1px; }
+.sn-movelist li { grid-template-columns: auto 1fr; align-items: start; }
+.sn-movelist small { color: var(--muted); }
+
+/* Fans */
+.sn-live-list { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.sn-live-game { display: grid; gap: 2px; padding: 8px 12px; border-radius: 12px; background: var(--surface); text-align: start; }
+.sn-live-game b { font: 800 17px/1.1 var(--display); }
+.sn-live-game small { color: var(--muted); font-size: 12.5px; }
+.sn-weeknav .sn-select { flex: 1 1 150px; min-width: 0; }
+.sn-weeknav .sn-select select { width: 100%; }
