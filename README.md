@@ -109,6 +109,15 @@ API to make Game Day real.
 - r/NYKnicks: Reddit refuses requests from cloud servers (403); it is expected
   to work from a phone.
 
+## Live wire (Knicks Tape)
+
+`src/screens/LiveWire.tsx`: every Knicks story, beat Bluesky post and YouTube video
+from the last 48 hours, newest first, under hour headings. Filters: Everything,
+Breaking (bursts of coverage, or posts saying breaking / per sources), Stories,
+Bluesky, Videos, plus a Source dropdown. Third tab on the phone (Standings moved
+to More). On the unfolded front page the side pane leads with the wire in place
+of The beat, with Highlights below.
+
 ## Web app (GitHub Pages)
 
 `.github/workflows/deploy.yml` runs every 20 minutes: it fetches every feed on
