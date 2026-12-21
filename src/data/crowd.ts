@@ -99,6 +99,19 @@ export const CROWD: Partial<Record<Brand, CrowdConfig>> = {
   },
 }
 
+// The Snap: every NFL team has a pair of public Bluesky fan feeds ("<Team>" and
+// "<Team> Live", by one feed builder; checked 2026-12-20 during Lions-Vikings: ~90
+// posts an hour in each). A game's crowd is both teams' feeds.
+const NFL_FEEDS = 'hiir25vfvvwa6dmti5mu2gah'
+export function nflCrowd(teams: { sky: string; short: string }[]): CrowdConfig {
+  return {
+    feeds: teams.flatMap((t) => [
+      { uri: at(NFL_FEEDS, `nfl-${t.sky}-li`), name: `${t.short} Live` },
+      { uri: at(NFL_FEEDS, `nfl-${t.sky}`), name: t.short },
+    ]),
+  }
+}
+
 interface FeedItem {
   post: {
     uri: string

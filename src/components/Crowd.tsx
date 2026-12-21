@@ -2,7 +2,7 @@
 // refresh (and it checks on its own every 45 seconds while the game is live).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Brand } from '../brand'
-import { CROWD, fetchCrowd, loudness, onCrowdRefresh } from '../data/crowd'
+import { CROWD, fetchCrowd, loudness, onCrowdRefresh, type CrowdConfig } from '../data/crowd'
 import { crowdKeys } from '../data/crowd-live'
 import type { Post } from '../data/types'
 import { PostRow } from './Social'
@@ -10,13 +10,14 @@ import { Chips, Section } from './ui'
 
 const cache = new Map<string, { at: number; posts: Post[] }>()
 
-export function Crowd({ brand, live, start, words = [], title }: { brand: Brand; live: boolean; start?: string; words?: string[]; title?: string }) {
-  const cfg = CROWD[brand]
+/** `config` replaces the brand's own feeds (The Snap passes the two teams' fan feeds for each game). */
+export function Crowd({ brand, live, start, words = [], title, config, id = '' }: { brand: Brand; live: boolean; start?: string; words?: string[]; title?: string; config?: CrowdConfig; id?: string }) {
+  const cfg = config ?? CROWD[brand]
   // Live or just finished: everything since a little before the start. Otherwise the last 12 hours.
   const t0 = start ? new Date(start).getTime() : 0
   const recent = t0 && Date.now() - t0 < 6 * 36e5 && Date.now() > t0 - 30 * 60e3
   const since = live || recent ? t0 - 20 * 60e3 : Date.now() - 12 * 36e5
-  const key = `${brand}:${live || recent ? t0 : 'chatter'}`
+  const key = `${brand}:${id}:${live || recent ? t0 : 'chatter'}`
   const [posts, setPosts] = useState<Post[] | null>(() => cache.get(key)?.posts ?? null)
   const [fresh, setFresh] = useState<Set<string>>(new Set())
   const [mode, setMode] = useState<'new' | 'loud'>('new')

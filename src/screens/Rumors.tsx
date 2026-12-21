@@ -17,7 +17,7 @@ const NFL_RUMOR = /\btrade[sd]?\b|rumou?r|free agen|\bsign(s|ed|ing)?\b|re-?sign
 export function Rumors({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
   const app = useApp()
   const stories = useFeed('rumor').sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
-  const re = app.brand === 'ufc' ? UFC_RUMOR : app.brand === 'giants' ? NFL_RUMOR : RUMOR
+  const re = app.brand === 'ufc' ? UFC_RUMOR : app.brand === 'giants' || app.brand === 'snap' ? NFL_RUMOR : RUMOR
   const posts = app.feed.posts.filter((p) => re.test(p.text)).slice(0, 15)
   return (
     <div className="screen">
@@ -32,7 +32,7 @@ export function Rumors({ open, activeId }: { open: (s: Story) => void; activeId?
       )}
       <Section title="Reports and rumors">
         {stories.length === 0 ? (
-          <p className="empty">{app.brand === 'ufc' ? 'No booking chatter in the feeds right now.' : app.brand === 'giants' ? 'No signing, trade or coaching chatter in the feeds right now.' : 'No trade or signing chatter in the feeds right now.'}</p>
+          <p className="empty">{app.brand === 'ufc' ? 'No booking chatter in the feeds right now.' : app.brand === 'giants' || app.brand === 'snap' ? 'No signing, trade or coaching chatter in the feeds right now.' : 'No trade or signing chatter in the feeds right now.'}</p>
         ) : (
           <div className="feed">
             {stories.map((s) => (

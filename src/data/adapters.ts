@@ -195,7 +195,7 @@ function tagsFor(text: string, topic?: Source['topic'], gear?: boolean, desk?: S
   if (topic === 'currents') return currentsTags(text, desk)
   if (topic === 'strip') return []
   if (topic === 'ufc') return ufcTags(text)
-  if (topic === 'giants') return nflTags(text)
+  if (topic === 'giants' || topic === 'snap') return nflTags(text)
   if (topic === 'golf') return golfTags(text, gear)
   if (topic === 'nyy') return baseballTags(text)
   const t: StoryTag[] = []
@@ -327,7 +327,7 @@ export async function fetchSource(src: Source, get: Fetcher): Promise<Story[]> {
   // The Strip: drop auction listings, film databases and shops that news searches mix in.
   if (src.topic === 'strip') return list.filter((s) => !/\b(IMDb|Artnet|eBay|Heritage Auctions|Amazon|Etsy|Walmart)\b/i.test(s.outlet ?? '') && !/\boriginal art\b|\bfor sale\b/i.test(s.title))
   return list
-    .map((s) => (src.topic === 'giants' ? { ...s, title: s.title.replace(/ - (The Athletic|The New York Times)$/, '') } : s))
+    .map((s) => (src.topic === 'giants' || src.topic === 'snap' ? { ...s, title: s.title.replace(/ - (The Athletic|The New York Times)$/, '') } : s))
     .filter((s) => !junk(s, src.topic))
 }
 // Index pages, player bio pages and store listings that Google News files as "articles".
@@ -344,6 +344,7 @@ const OWN: Record<string, RegExp> = {
   ufc: /\bufc\b|\bmma\b|octagon|\bfight(s|er|ers|ing)?\b|\bbout\b|knock ?out|\bko\b|\btko\b|submission|weigh-?in|bellator|\bpfl\b|one championship|boxing|dana white|contender series/i,
   golf: /golf|\bpga\b|\blpga\b|\bliv\b|dp world|korn ferry|\btgl\b|the masters|open championship|ryder cup|solheim|presidents cup|birdie|bogey|fairway|\bowgr\b|scottie scheffler|rory mcilroy/i,
   giants: /new york giants|\bnyg\b|giants'? (qb|quarterback|defense|offense|coach|rookie|draft|roster|injur|sign|re-sign|waive|release|trade|cut|win|lose|loss|fall|beat|vs)|\bnfl\b|football|quarterback|touchdown|daboll|schoen|metlife|big blue|nfc east/i,
+  snap: /\bnfl\b|football|quarterback|touchdown|super bowl|\b(afc|nfc)\b|wide receiver|running back|linebacker|cornerback|safety|tight end|head coach|offensive coordinator|defensive coordinator|draft pick|wild card|playoff/i,
   nyy: /yankee|\bmlb\b|baseball|pitcher|bronx|boone|cashman|judge\b|cole\b|hot stove|spring training|al east/i,
 }
 const OTHER = /\b(nfl|nba|mlb|nhl|wnba|ncaa|ufc|mma|pga tour|lpga|super bowl|touchdowns?|quarterback|world series|stanley cup|slam dunk|march madness|college football|premier league|champions league|formula (1|one)|grand prix|nascar|tennis|wimbledon|soccer|cricket|rugby|boxing|golf(er)?|basketball|baseball|hockey|football)\b|san francisco giants|sf giants|\bmets\b/i
@@ -353,6 +354,7 @@ const SELF: Record<string, RegExp> = {
   ufc: /\b(ufc|mma|boxing)\b/gi,
   golf: /\b(pga tour|lpga|golf(er)?)\b/gi,
   giants: /\b(nfl|super bowl|touchdowns?|quarterback|football)\b/gi,
+  snap: /\b(nfl|super bowl|touchdowns?|quarterback|football)\b/gi,
   nyy: /\b(mlb|world series|baseball)\b/gi,
 }
 /** A story a sports app should not show: a promo, an index page, or another sport's news. */
@@ -363,6 +365,7 @@ export function junk(s: Pick<Story, 'title' | 'dek' | 'outlet'>, topic?: Source[
   if ((PROMO.test(s.title) && !BET_NEWS.test(s.title)) || (WATCH_GUIDE.test(s.title) && topic !== 'golf') || JUNK.test(s.title) || /online store|fanatics|pro shop/i.test(s.outlet ?? '')) return true
   const app = topic ?? 'knicks'
   const text = `${s.title} ${s.dek ?? ''}`
+  if (app === 'snap' && /college football|\bncaa\b|\bcfp\b|heisman|bowl game|transfer portal|recruit/i.test(text) && !/\bnfl\b/i.test(text)) return true
   if (app === 'giants' && /san francisco giants|sf giants|giants (ace|pitcher|outfielder|infielder|catcher)/i.test(text) && !/\bnfl\b|football/i.test(text)) return true
   return OTHER.test(text.replace(SELF[app], ' ')) && !OWN[app].test(text)
 }

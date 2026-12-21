@@ -75,6 +75,15 @@ import { Meetings } from './screens/currents/Meetings'
 import { Planning } from './screens/currents/Planning'
 import { Brattle } from './screens/currents/Brattle'
 import { News } from './screens/currents/News'
+import { SnapMark } from './components/SnapArt'
+import { SnapGame } from './screens/snap/SnapGame'
+import { SnapScores } from './screens/snap/SnapScores'
+import { SnapSchedule } from './screens/snap/SnapSchedule'
+import { SnapStandings } from './screens/snap/SnapStandings'
+import { SnapTeams } from './screens/snap/SnapTeams'
+import { SnapStats } from './screens/snap/SnapStats'
+import { SnapFans } from './screens/snap/SnapFans'
+import { SnapMoves } from './screens/snap/SnapMoves'
 
 type Route =
   | 'search' | 'ufc-search' | 'golf-search' | 'nyg-search' | 'nyy-search' | 'reg-search' | 'cur-search'
@@ -85,6 +94,7 @@ type Route =
   | 'nyg' | 'nyg-game' | 'nyg-scores' | 'nyg-standings' | 'nyg-schedule' | 'nyg-watch' | 'nyg-roster' | 'nyg-stats' | 'nyg-office' | 'nyg-fantasy' | 'nyg-rumors' | 'nyg-saved' | 'nyg-sources'
   | 'reg' | 'reg-wire' | 'reg-congress' | 'reg-hearings' | 'reg-elections' | 'reg-world' | 'reg-signals' | 'reg-beat' | 'reg-saved' | 'reg-sources'
   | 'strip' | 'strip-classics' | 'strip-all' | 'strip-news' | 'strip-beat' | 'strip-saved' | 'strip-sources'
+  | 'snap' | 'snap-search' | 'snap-scores' | 'snap-game' | 'snap-schedule' | 'snap-standings' | 'snap-teams' | 'snap-stats' | 'snap-watch' | 'snap-fans' | 'snap-moves' | 'snap-saved' | 'snap-sources'
   | 'nyy' | 'nyy-game' | 'nyy-scores' | 'nyy-schedule' | 'nyy-standings' | 'nyy-stats' | 'nyy-stove' | 'nyy-beat' | 'nyy-watch' | 'nyy-saved' | 'nyy-sources'
 type NavItem = { id: Route; label: string; icon: string; title: string; short?: string } // short: label in the phone tab bar
 
@@ -161,6 +171,22 @@ const NYY_NAV: NavItem[] = [
   { id: 'nyy-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
   { id: 'nyy-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
 ]
+// The Snap: the whole NFL, every game's gamecast, narrowed to the fan's teams when picked.
+const SNAP_NAV: NavItem[] = [
+  { id: 'snap', label: 'Today', icon: 'today', title: 'Today' },
+  { id: 'snap-search', label: 'Search', icon: 'search', title: 'Search' },
+  { id: 'snap-scores', label: 'Scores', icon: 'grid', title: 'NFL scores' },
+  { id: 'snap-game', label: 'Gamecast', short: 'Game', icon: 'football', title: 'Gamecast' },
+  { id: 'snap-schedule', label: 'Schedule', icon: 'schedule', title: 'Schedule' },
+  { id: 'snap-standings', label: 'Standings', icon: 'trophy', title: 'Standings & playoff picture' },
+  { id: 'snap-teams', label: 'Teams', icon: 'team', title: 'Teams: stats, depth chart, injuries & roster' },
+  { id: 'snap-stats', label: 'Stats', icon: 'spark', title: 'League stats' },
+  { id: 'snap-watch', label: 'Watch', icon: 'media', title: 'Watch' },
+  { id: 'snap-fans', label: 'Fans', icon: 'chat', title: 'Fans' },
+  { id: 'snap-moves', label: 'Moves', icon: 'rumor', title: 'Moves & rumors' },
+  { id: 'snap-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
+  { id: 'snap-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
+]
 // The Register: news, politics and world affairs. Reading first, not video.
 const REGISTER_NAV: NavItem[] = [
   { id: 'reg', label: 'Briefing', icon: 'today', title: 'Briefing' },
@@ -208,11 +234,12 @@ const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; ho
   currents: { nav: CURRENTS_NAV, tabs: ['cur', 'cur-search', 'cur-map', 'cur-grid', 'cur-dockets', 'cur-brattle'], reader: ['cur', 'cur-search', 'cur-dockets', 'cur-meetings', 'cur-planning', 'cur-brattle', 'cur-news', 'cur-beat', 'cur-saved'], home: 'cur' },
   strip: { nav: STRIP_NAV, tabs: ['strip', 'strip-classics', 'strip-all', 'strip-news'], reader: ['strip', 'strip-news', 'strip-saved', 'strip-beat'], home: 'strip' },
   golf: { nav: GOLF_NAV, tabs: ['golf', 'golf-search', 'golf-board', 'golf-gear', 'golf-watch', 'golf-standings'], reader: ['golf', 'golf-search', 'golf-beat', 'golf-saved', 'golf-gear'], home: 'golf' },
+  snap: { nav: SNAP_NAV, tabs: ['snap', 'snap-search', 'snap-scores', 'snap-game', 'snap-schedule', 'snap-standings'], reader: ['snap', 'snap-search', 'snap-saved', 'snap-moves'], home: 'snap' },
   giants: { nav: GIANTS_NAV, tabs: ['nyg', 'nyg-search', 'nyg-game', 'nyg-scores', 'nyg-standings', 'nyg-schedule'], reader: ['nyg', 'nyg-search', 'nyg-saved', 'nyg-rumors'], home: 'nyg' },
 }
 
 // Order of the apps in the logo switcher (Joe, 2026-12-20).
-const SWITCH_ORDER: Brand[] = ['knicks', 'register', 'currents', 'golf', 'giants', 'nyy', 'ufc', 'strip']
+const SWITCH_ORDER: Brand[] = ['knicks', 'register', 'currents', 'golf', 'giants', 'snap', 'nyy', 'ufc', 'strip']
 
 const fromHash = (brand: Brand): Route => {
   const h = location.hash.slice(1) as Route
@@ -228,7 +255,7 @@ function orderNav(nav: NavItem[], tabs: Route[], saved: Route[]): NavItem[] {
 }
 
 function BrandMark({ brand, size }: { brand: Brand; size: number }) {
-  return brand === 'ufc' ? <OctagonMark size={size} /> : brand === 'golf' ? <GripMark size={size} /> : brand === 'giants' ? <RoyalMark size={size} /> : brand === 'nyy' ? <PinstripeMark size={size} /> : brand === 'register' ? <RegisterMark size={size} /> : brand === 'strip' ? <StripMark size={size} /> : brand === 'currents' ? <CurrentsMark size={size} /> : <ParadeMark size={size} />
+  return brand === 'ufc' ? <OctagonMark size={size} /> : brand === 'golf' ? <GripMark size={size} /> : brand === 'giants' ? <RoyalMark size={size} /> : brand === 'nyy' ? <PinstripeMark size={size} /> : brand === 'register' ? <RegisterMark size={size} /> : brand === 'strip' ? <StripMark size={size} /> : brand === 'currents' ? <CurrentsMark size={size} /> : brand === 'snap' ? <SnapMark size={size} /> : <ParadeMark size={size} />
 }
 
 // "Bing bong" – two notes, high then low. Only ever runs from a tap.
@@ -281,7 +308,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   const pullRefresh = useCallback(() => Promise.all([refresh(), refreshCrowd()]), [refresh])
   useBackToClose(story !== null, () => setStory(null))
   const contentEl = useCallback(() => document.querySelector<HTMLElement>('.content'), [])
-  const ptr = usePullToRefresh(contentEl, pullRefresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'nyy-saved', 'nyy-sources', 'nyg-saved', 'nyg-sources', 'reg-saved', 'reg-sources', 'strip-saved', 'strip-sources', 'strip-all', 'cur-saved', 'cur-sources', 'cur-map'].includes(route), tap)
+  const ptr = usePullToRefresh(contentEl, pullRefresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'nyy-saved', 'nyy-sources', 'nyg-saved', 'nyg-sources', 'reg-saved', 'reg-sources', 'strip-saved', 'strip-sources', 'strip-all', 'cur-saved', 'cur-sources', 'cur-map', 'snap-saved', 'snap-sources'].includes(route), tap)
   // The logo: bing bong, then the app switcher.
   const onLogo = () => {
     bingBong()
@@ -335,6 +362,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'nyy-search':
       case 'reg-search':
       case 'cur-search':
+      case 'snap-search':
         return <Search open={open} activeId={story?.id} />
       case 'today':
         return <Today open={open} activeId={story?.id} wide={posture === 'wide'} />
@@ -364,6 +392,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'reg-sources':
       case 'strip-sources':
       case 'cur-sources':
+      case 'snap-sources':
         return <Sources sections={NAV} tabCount={L.tabs.length} onOrder={(ids) => setOrder(ids as Route[])} onReset={() => setOrder([])} />
       case 'cur':
         return <CurrentsToday open={open} activeId={story?.id} wide={posture === 'wide'} go={(r) => go(r as Route)} />
@@ -483,6 +512,28 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         return <Rumors open={open} activeId={story?.id} />
       case 'nyg-saved':
         return <Saved open={open} activeId={story?.id} />
+      case 'snap':
+        return <Today open={open} activeId={story?.id} wide={posture === 'wide'} />
+      case 'snap-scores':
+        return <SnapScores go={(r) => go(r as Route)} />
+      case 'snap-game':
+        return <SnapGame tabletop={tabletop} setTabletop={setTabletop} />
+      case 'snap-schedule':
+        return <SnapSchedule go={(r) => go(r as Route)} />
+      case 'snap-standings':
+        return <SnapStandings />
+      case 'snap-teams':
+        return <SnapTeams />
+      case 'snap-stats':
+        return <SnapStats />
+      case 'snap-watch':
+        return <Watch />
+      case 'snap-fans':
+        return <SnapFans go={(r) => go(r as Route)} />
+      case 'snap-moves':
+        return <SnapMoves open={open} activeId={story?.id} />
+      case 'snap-saved':
+        return <Saved open={open} activeId={story?.id} />
       case 'ufc':
         return <Today open={open} activeId={story?.id} wide={posture === 'wide'} />
       case 'ufc-fight':
@@ -507,7 +558,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   })()
 
   return (
-    <div className={`app ${brand === 'strip' ? 'funnies' : brand} ${posture}${split ? ' split' : ''}${tabletop && (route === 'game' || route === 'ufc-fight' || route === 'nyy-game' || route === 'nyg-game') ? ' tt' : ''}`}>
+    <div className={`app ${brand === 'strip' ? 'funnies' : brand} ${posture}${split ? ' split' : ''}${tabletop && (route === 'game' || route === 'ufc-fight' || route === 'nyy-game' || route === 'nyg-game' || route === 'snap-game') ? ' tt' : ''}`}>
       <main className="content">
         <div className={ptr.busy ? 'ptr busy' : 'ptr'} style={{ height: ptr.pull, opacity: Math.min(1, ptr.pull / 50) }} aria-live="polite">
           <span className="ptr-mark" style={{ transform: `rotate(${ptr.pull * 4}deg)` }}>

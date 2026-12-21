@@ -12,6 +12,7 @@ import nyySnapshot from './nyy-snapshot.json'
 import registerSnapshot from './register-snapshot.json'
 import stripSnapshot from './strip-snapshot.json'
 import currentsSnapshot from './currents-snapshot.json'
+import snapSnapshot from './snap-snapshot.json'
 import { sourceById } from './sources'
 import type { BrandConfig } from '../brand'
 import { fetchAuthorPosts, fetchVideos } from './social'
@@ -68,7 +69,7 @@ export function dedupe(list: Story[]) {
 
 type Snap = { generatedAt: string | null; stories: Story[]; videos?: Video[]; posts?: Post[] }
 export const snapshotResult = (b: BrandConfig): FeedResult | null => {
-  const snap = (b.id === 'ufc' ? ufcSnapshot : b.id === 'golf' ? golfSnapshot : b.id === 'giants' ? giantsSnapshot : b.id === 'nyy' ? nyySnapshot : b.id === 'register' ? registerSnapshot : b.id === 'strip' ? stripSnapshot : b.id === 'currents' ? currentsSnapshot : snapshot) as Snap
+  const snap = (b.id === 'ufc' ? ufcSnapshot : b.id === 'golf' ? golfSnapshot : b.id === 'giants' ? giantsSnapshot : b.id === 'nyy' ? nyySnapshot : b.id === 'register' ? registerSnapshot : b.id === 'strip' ? stripSnapshot : b.id === 'currents' ? currentsSnapshot : b.id === 'snap' ? snapSnapshot : snapshot) as Snap
   return snap.stories.length ? { stories: dedupe(snap.stories), videos: snap.videos ?? [], posts: snap.posts ?? [], mode: 'snapshot', updatedAt: snap.generatedAt, failed: [] } : null
 }
 

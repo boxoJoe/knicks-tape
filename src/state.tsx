@@ -12,6 +12,7 @@ import { useNyyState } from './data/nyy-state'
 import { useRegisterState } from './data/register-state'
 import { useStripState } from './data/strip-state'
 import { useCurrentsState } from './data/currents-state'
+import { useSnapState } from './data/snap-state'
 import { stripDay } from './data/strip-catalog'
 import { READ_ON_KEY, type ReadOnRoute } from './lib/readOn'
 
@@ -40,6 +41,7 @@ function useAppState(brand: Brand) {
   const registerState = useRegisterState(brand === 'register')
   const stripState = useStripState(brand === 'strip')
   const currentsState = useCurrentsState(brand === 'currents')
+  const snapState = useSnapState(brand === 'snap')
   const feeds = useFeeds(enabled, cfg)
   const vault = useVault(feeds.feed.updatedAt, cfg)
 
@@ -80,11 +82,12 @@ function useAppState(brand: Brand) {
     ...registerState,
     ...stripState,
     ...currentsState,
+    ...snapState,
     ...feeds,
     ...vault,
     refresh: async () => {
       if (brand === 'giants') window.dispatchEvent(new Event('nyg-fantasy-refresh')) // temporary fantasy viewer
-      await Promise.all([feeds.refresh(), brand === 'ufc' ? ufcState.refreshUfc() : brand === 'golf' ? golfState.refreshGolf() : brand === 'giants' ? giantsState.refreshGiants() : brand === 'nyy' ? nyyState.refreshNyy() : brand === 'register' ? registerState.refreshRegister() : brand === 'strip' ? stripState.refreshStrip() : brand === 'currents' ? currentsState.refreshCurrents() : sportsState.refreshSports()])
+      await Promise.all([feeds.refresh(), brand === 'ufc' ? ufcState.refreshUfc() : brand === 'golf' ? golfState.refreshGolf() : brand === 'giants' ? giantsState.refreshGiants() : brand === 'nyy' ? nyyState.refreshNyy() : brand === 'register' ? registerState.refreshRegister() : brand === 'strip' ? stripState.refreshStrip() : brand === 'currents' ? currentsState.refreshCurrents() : brand === 'snap' ? snapState.refreshSnap() : sportsState.refreshSports()])
     },
   }
 }
