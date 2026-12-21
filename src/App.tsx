@@ -19,6 +19,7 @@ import { Team } from './screens/Team'
 import { League } from './screens/League'
 import { Scores } from './screens/Scores'
 import { Rail, Today } from './screens/Today'
+import { LiveWire, WirePane } from './screens/LiveWire'
 import { Search } from './screens/Search'
 import { Guard } from './components/Guard'
 import { AppProvider, useApp } from './state'
@@ -88,7 +89,7 @@ import { SnapMoves } from './screens/snap/SnapMoves'
 type Route =
   | 'search' | 'ufc-search' | 'golf-search' | 'nyg-search' | 'nyy-search' | 'reg-search' | 'cur-search'
   | 'cur' | 'cur-map' | 'cur-grid' | 'cur-dockets' | 'cur-meetings' | 'cur-planning' | 'cur-brattle' | 'cur-news' | 'cur-beat' | 'cur-saved' | 'cur-sources'
-  | 'today' | 'scores' | 'watch' | 'beat' | 'schedule' | 'league' | 'game' | 'team' | 'rumors' | 'saved' | 'sources'
+  | 'today' | 'wire' | 'scores' | 'watch' | 'beat' | 'schedule' | 'league' | 'game' | 'team' | 'rumors' | 'saved' | 'sources'
   | 'ufc' | 'ufc-fight' | 'ufc-events' | 'ufc-beat' | 'ufc-watch' | 'ufc-rankings' | 'ufc-fighters' | 'ufc-picks' | 'ufc-rumors' | 'ufc-saved' | 'ufc-sources'
   | 'golf' | 'golf-board' | 'golf-schedule' | 'golf-standings' | 'golf-tgl' | 'golf-gear' | 'golf-watch' | 'golf-beat' | 'golf-mine' | 'golf-saved' | 'golf-sources'
   | 'nyg' | 'nyg-game' | 'nyg-scores' | 'nyg-standings' | 'nyg-schedule' | 'nyg-watch' | 'nyg-roster' | 'nyg-stats' | 'nyg-office' | 'nyg-fantasy' | 'nyg-rumors' | 'nyg-saved' | 'nyg-sources'
@@ -101,6 +102,7 @@ type NavItem = { id: Route; label: string; icon: string; title: string; short?: 
 const KNICKS_NAV: NavItem[] = [
   { id: 'today', label: 'Today', icon: 'today', title: 'Today' },
   { id: 'search', label: 'Search', icon: 'search', title: 'Search' },
+  { id: 'wire', label: 'Live wire', short: 'Wire', icon: 'wire', title: 'Live wire' },
   { id: 'scores', label: 'Scores', icon: 'game', title: 'NBA scores' },
   { id: 'watch', label: 'Watch', icon: 'media', title: 'Watch' },
   { id: 'beat', label: 'The beat', icon: 'chat', title: 'The beat' },
@@ -227,7 +229,7 @@ const STRIP_NAV: NavItem[] = [
   { id: 'strip-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
 ]
 const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; home: Route }> = {
-  knicks: { nav: KNICKS_NAV, tabs: ['today', 'search', 'scores', 'beat', 'watch', 'league'], reader: ['today', 'search', 'beat', 'saved', 'rumors'], home: 'today' },
+  knicks: { nav: KNICKS_NAV, tabs: ['today', 'search', 'wire', 'scores', 'beat', 'watch'], reader: ['today', 'search', 'wire', 'beat', 'saved', 'rumors'], home: 'today' },
   ufc: { nav: UFC_NAV, tabs: ['ufc', 'ufc-search', 'ufc-fight', 'ufc-events', 'ufc-beat', 'ufc-watch'], reader: ['ufc', 'ufc-search', 'ufc-beat', 'ufc-saved', 'ufc-rumors'], home: 'ufc' },
   nyy: { nav: NYY_NAV, tabs: ['nyy', 'nyy-search', 'nyy-game', 'nyy-schedule', 'nyy-stats', 'nyy-stove'], reader: ['nyy', 'nyy-search', 'nyy-beat', 'nyy-saved', 'nyy-stove'], home: 'nyy' },
   register: { nav: REGISTER_NAV, tabs: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals'], reader: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections', 'reg-beat', 'reg-saved'], home: 'reg' },
@@ -366,6 +368,8 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         return <Search open={open} activeId={story?.id} />
       case 'today':
         return <Today open={open} activeId={story?.id} wide={posture === 'wide'} />
+      case 'wire':
+        return <LiveWire open={open} activeId={story?.id} />
       case 'watch':
         return <Watch />
       case 'beat':
@@ -576,7 +580,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         <Guard reset={`${brand}:${route}`}>{screen}</Guard>
       </main>
 
-      {split && <aside className="pane"><Guard reset={`${brand}:${route}:${story?.id ?? ''}`}>{!story && route === L.home ? brand === 'register' ? <RegisterRail go={(r) => go(r as Route)} open={open} /> : brand === 'currents' ? <CurrentsRail go={(r) => go(r as Route)} open={open} /> : brand === 'strip' ? <StripRail /> : <Rail /> : <Reader story={story} onClose={() => setStory(null)} asSheet={false} />}</Guard></aside>}
+      {split && <aside className="pane"><Guard reset={`${brand}:${route}:${story?.id ?? ''}`}>{!story && route === L.home ? brand === 'register' ? <RegisterRail go={(r) => go(r as Route)} open={open} /> : brand === 'currents' ? <CurrentsRail go={(r) => go(r as Route)} open={open} /> : brand === 'strip' ? <StripRail /> : brand === 'knicks' ? <Rail top={<WirePane go={() => go('wire')} open={open} />} /> : <Rail /> : <Reader story={story} onClose={() => setStory(null)} asSheet={false} />}</Guard></aside>}
 
       {sheet && (
         <>
