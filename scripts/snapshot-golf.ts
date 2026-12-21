@@ -14,6 +14,8 @@ import {
   fetchLeaderboard,
   norm,
   parsePgatourLeaderboard,
+  parseOwgrEvents,
+  parseOwgrResults,
   fetchMatches,
   fetchOwgr,
   fetchWomensRanking,
@@ -88,7 +90,7 @@ const keepFrom = new Date(Date.UTC(y - 1, 6, 1)).toISOString()
 for (const [k, e] of events) if (e.end < keepFrom && !e.tour.includes('olympics')) events.delete(k)
 
 // 2. Finished events: results once, from the cache after that.
-const done = [...events.values()].filter((e) => e.tour !== 'more' && new Date(e.end).getTime() + 86400e3 < Date.now() && !cache[e.id])
+const done = [...events.values()].filter((e) => e.tour !== 'more' && e.tour !== 'world' && new Date(e.end).getTime() + 86400e3 < Date.now() && !cache[e.id])
 let fetched = 0
 await pool(done, 6, async (e) => {
   try {
@@ -142,6 +144,44 @@ for (const [k, e] of events)
     const top = boards[e.id]?.[0]
     events.set(k, { ...e, state: 'post', detail: undefined, winner: top ? { id: top.id, name: top.name, toPar: top.toPar } : e.winner })
   }
+// 3c. Every other world-ranking tour (Asian, Japan, Sunshine, PGA Tour of Australasia, Challenge…),
+// from the Official World Golf Ranking: this week's events and the last ~4 months with winners,
+// plus final results for the most recent ones. owgr.com has no CORS, so this refreshes with the build.
+for (const e of events.values()) if (e.tour === 'world' && prev.boards[e.id]) boards[e.id] = prev.boards[e.id]
+try {
+  const OW = 'https://apiweb.owgr.com/api/owgr/events'
+  const owGet = (path: string) => fetch(`${OW}/${path}`, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' }, signal: AbortSignal.timeout(20000) }).then((x) => (x.ok ? x.json() : Promise.reject(new Error(`HTTP ${x.status}`))))
+  const pick = (j: unknown): Parameters<typeof parseOwgrEvents>[0] => {
+    const o = j as Record<string, unknown>
+    return (Array.isArray(j) ? j : (o?.eventsList ?? o?.events ?? o?.data ?? [])) as Parameters<typeof parseOwgrEvents>[0]
+  }
+  const years = new Date().getUTCMonth() < 3 ? [y - 1, y] : [y]
+  const past = (await Promise.all(years.map((yr) => owGet(`getEventsToDate?pageSize=1000&pageNumber=1&year=${yr}`).then(pick)))).flat()
+  const week = await owGet('getThisWeeksEventsTableData').then(pick).catch(() => [])
+  const cutoff = new Date(Date.now() - 120 * 864e5).toISOString()
+  const espn = [...events.values()].filter((e) => e.tour !== 'world')
+  const dup = (e: GolfEvent) => espn.some((x) => norm(x.name) === norm(e.name) && Math.abs(new Date(x.start).getTime() - new Date(e.start).getTime()) < 5 * 864e5)
+  const fresh = parseOwgrEvents([...past, ...week.filter((w) => !past.some((p) => p.id === w.id))]).filter((e) => e.end >= cutoff && !dup(e))
+  if (!fresh.length) throw new Error('no events in the reply')
+  for (const [k, e] of events) if (e.tour === 'world') events.delete(k)
+  for (const e of fresh) events.set(`world:${e.id}`, e)
+  // Final results for the 16 most recent finished events (kept small on purpose).
+  const keep = new Set(fresh.filter((e) => e.state === 'post').sort((a, b) => b.end.localeCompare(a.end)).slice(0, 16).map((e) => e.id))
+  const need = fresh.filter((e) => keep.has(e.id) && !boards[e.id])
+  let got = 0
+  await pool(need, 4, async (e) => {
+    try {
+      const rows = parseOwgrResults(await owGet(`getEvent?eventId=${e.id.slice(3)}`))
+      if (rows.length) (boards[e.id] = rows), got++
+    } catch {
+      /* next run */
+    }
+  })
+  for (const id of Object.keys(boards)) if (id.startsWith('ow-') && !keep.has(id)) delete boards[id]
+  report.push(`ok   world tours  ${fresh.length} events (${fresh.filter((e) => e.state !== 'post').length} this week), ${got} new result boards`)
+} catch (e) {
+  report.push(`FAIL world tours  ${(e as Error).message} (kept last copy)`)
+}
 report.push(`ok   boards       ${Object.keys(boards).length} leaderboards (${Object.values(boards).reduce((n, b) => n + b.length, 0)} players)`)
 
 // 4. Season race per tour, from this season's finished events.

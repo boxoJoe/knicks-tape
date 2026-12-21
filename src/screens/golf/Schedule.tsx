@@ -42,7 +42,7 @@ export function GolfSchedule({ go }: { go: (r: string) => void }) {
     <div className="screen golf-sched">
       <TourChips
         value={tour}
-        tours={[...STROKE_TOURS, 'more', 'mens-olympics-golf', 'womens-olympics-golf']}
+        tours={[...STROKE_TOURS, 'more', 'world', 'mens-olympics-golf', 'womens-olympics-golf']}
         extra={[
           { id: 'big', label: 'Big events' },
           { id: 'all', label: 'All tours' },
@@ -73,14 +73,14 @@ export function GolfSchedule({ go }: { go: (r: string) => void }) {
                   </span>
                   <span className="sched-b">
                     <span className="sched-tags">
-                      <i className="tour-tag">{t.short}</i>
+                      <i className="tour-tag">{e.circuit ?? t.short}</i>
                       {big && <i className={`big-tag ${big}`}>{KIND[big]}</i>}
                       {e.state === 'in' && <i className="live-dot">Live</i>}
                     </span>
                     <strong>{e.name}</strong>
                     {e.winner ? (
                       <small className="winner">
-                        <Flag src={e.winner.flag} /> {e.winner.name} <span className={parClass(e.winner.toPar)}>{e.winner.toPar}</span>
+                        <Flag src={e.winner.flag} /> {e.winner.name} {e.winner.toPar && <span className={parClass(e.winner.toPar)}>{e.winner.toPar}</span>}
                       </small>
                     ) : e.teamResult ? (
                       <small className="winner">{e.teamResult}</small>

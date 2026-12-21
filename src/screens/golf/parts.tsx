@@ -52,7 +52,7 @@ export function useBoard(ev?: GolfEvent): { board: GolfPlayer[] | null; loading:
   const tour = ev?.tour
   const future = ev?.state === 'pre' && new Date(ev.start).getTime() - Date.now() > 10 * 864e5
   useEffect(() => {
-    if (!id || !tour || tour === 'more' || have?.length || fetched[id] || future || import.meta.env.MODE === 'preview') return
+    if (!id || !tour || tour === 'more' || tour === 'world' || have?.length || fetched[id] || future || import.meta.env.MODE === 'preview') return
     let alive = true
     setLoading(true)
     fetchLeaderboard(async (u) => {

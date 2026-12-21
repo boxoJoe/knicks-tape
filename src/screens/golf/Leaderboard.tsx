@@ -79,7 +79,7 @@ export function Leaderboard({ wide }: { wide: boolean }) {
         <>
           <EventHead ev={ev} />
           {!board ? (
-            <p className="empty">{loading ? 'Loading leaderboard…' : ev.state === 'pre' ? 'The field and tee times appear here the week of the event.' : ev.teamResult ? ev.teamResult : 'Leaderboard not available.'}</p>
+            <p className="empty">{loading ? 'Loading leaderboard…' : ev.tour === 'world' && ev.state !== 'post' ? 'Live scores for this tour aren\'t available. Final results appear here a day or two after it ends.' : ev.state === 'pre' ? 'The field and tee times appear here the week of the event.' : ev.teamResult ? ev.teamResult : 'Leaderboard not available.'}</p>
           ) : (
             <>
               {mine.length > 0 && (
@@ -89,7 +89,7 @@ export function Leaderboard({ wide }: { wide: boolean }) {
                   </h2>
                   <div className="lb">
                     {mine.map((p) => (
-                      <PlayerRow key={`m${p.id}`} p={p} ev={ev} rounds={wide} fav onOpen={() => ev.tour !== 'more' && openPlayer(p.id, p.name, ev.tour)} />
+                      <PlayerRow key={`m${p.id}`} p={p} ev={ev} rounds={wide} fav onOpen={() => ev.tour !== 'more' && ev.tour !== 'world' && openPlayer(p.id, p.name, ev.tour)} />
                     ))}
                   </div>
                 </section>
@@ -98,7 +98,7 @@ export function Leaderboard({ wide }: { wide: boolean }) {
                 <div className="lb-row lb-h" aria-hidden="true">
                   <span className="lb-pos">Pos</span>
                   <span className="lb-name">Player</span>
-                  <span className="par">To par</span>
+                  <span className="par">{ev.tour === 'world' ? 'Behind' : 'To par'}</span>
                   {ev.state === 'in' && <span className="lb-today">Today</span>}
                   <span className="lb-thru">{ev.state === 'post' ? (rows.some((p) => p.earnings) ? 'Money' : 'Total') : 'Thru'}</span>
                   {wide && (
@@ -112,7 +112,7 @@ export function Leaderboard({ wide }: { wide: boolean }) {
                 {rows.map((p, i) => (
                   <div key={p.id} style={{ display: 'contents' }}>
                     {i === firstOut && firstOut > 0 && <div className="cut-line">{ev.state === 'post' ? 'Cut' : 'Cut line'}{ev.cut ? ` · ${ev.cut}` : ''}</div>}
-                    <PlayerRow p={p} ev={ev} rounds={wide} fav={favIds.has(p.id)} onOpen={() => ev.tour !== 'more' && openPlayer(p.id, p.name, ev.tour)} />
+                    <PlayerRow p={p} ev={ev} rounds={wide} fav={favIds.has(p.id)} onOpen={() => ev.tour !== 'more' && ev.tour !== 'world' && openPlayer(p.id, p.name, ev.tour)} />
                   </div>
                 ))}
               </div>
