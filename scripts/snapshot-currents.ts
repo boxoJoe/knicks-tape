@@ -22,7 +22,7 @@ import {
   parseMisoRtPrices, parseNyisoConstraints, parseNyisoDaPrices, parseNyisoEvents, parseNyisoForecast, parseNyisoGenOutages, parseNyisoLoad, parseNyisoOutages, parseNyisoRtPrices, parseReactors, parseSppConstraints, parseSppMtlf, parseSppRtPrices,
   frParagraphs, keepTracks, parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries,
 } from '../src/data/currents.ts'
-import { csvShape, parseCaisoReservePrices, parseSppReservePrices, parseCaisoOutages, parseMisoOutages, parseSppOutages, type OutageRead, parseNyisoReservePrices, parseNyisoZonalForecast, parseNyisoZonalLoad, parseIsoneConstraints, parseIsoneReservePrices, parseIsoneZonalForecast, parseIsoneZonalLoad, PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmViewerFuel, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerMcp, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
+import { parseErcotMcpDayAhead, parseErcotMcpRealTime, parseMisoMcpDayAhead, parseMisoMcpRealTime, csvShape, parseCaisoReservePrices, parseSppReservePrices, parseCaisoOutages, parseMisoOutages, parseSppOutages, type OutageRead, parseNyisoReservePrices, parseNyisoZonalForecast, parseNyisoZonalLoad, parseIsoneConstraints, parseIsoneReservePrices, parseIsoneZonalForecast, parseIsoneZonalLoad, PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmViewerFuel, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerMcp, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
 
 const OUT = new URL('../src/data/currents.json', import.meta.url).pathname
 const CACHE = new URL('../.cache/', import.meta.url).pathname
@@ -80,6 +80,12 @@ const takeOutages = (s: IsoSnapshot, got: OutageRead | null) => {
   s.outageSeries = got.series
 }
 
+// When a newly wired file parses to nothing, put its first lines in the build log so the reader can be corrected.
+const orNote = <T,>(name: string, text: string, got: T | undefined): T | null => {
+  if (!got) report.push(`note ${name} gave no prices; file starts: ${text.slice(0, 500).replace(/\s+/g, ' ')}`)
+  return got ?? null
+}
+
 async function miso(): Promise<IsoSnapshot> {
   const p = before('MISO')
   const s: IsoSnapshot = { ...p, missing: [] }
@@ -94,6 +100,16 @@ async function miso(): Promise<IsoSnapshot> {
   s.prices = rt.length ? withDa(rt, da) : p.prices
   s.series = [...da, ...rtSeries(p.series, rt)]
   s.mix = await mixStep(p, 'MISO fuel mix', 'MISO', async () => [...(needsYesterday(p) ? await orNone(get(`${base}/FuelMix/Yesterday`).then(parseMisoFuelMix)) : []), ...(await orNone(get(`${base}/FuelMix/Today`).then(parseMisoFuelMix))), ...parseMisoFuelMix(await get(`${base}/FuelMix`))])
+  // Reserve prices: MISO's real-time display feed first; if it is not there, the day-ahead market's price for this hour.
+  let mcp = await step('MISO reserve prices (real-time)', async () => {
+    const text = await get('https://api.misoenergy.org/MISORTWDDataBroker/DataBrokerServices.asmx?messageType=getAncillaryServicesMCP&returnType=csv')
+    return orNote('MISO real-time reserve price feed', text, parseMisoMcpRealTime(text, iso(now)))
+  }, null as IsoSnapshot['reservePrices'] | null, true)
+  if (!mcp) mcp = await step('MISO reserve prices (day-ahead)', async () => {
+    const text = await get(`https://docs.misoenergy.org/marketreports/${ymd}_asm_exante_damcp.csv`)
+    return orNote('MISO day-ahead reserve price file', text, parseMisoMcpDayAhead(text, now.getTime()))
+  }, null as IsoSnapshot['reservePrices'] | null, true)
+  if (mcp) s.reservePrices = mcp
   if (outagesDue(p))
     takeOutages(s, await step('MISO generation outages', async () => {
       const yd = new Date(e.getTime() - 864e5)
@@ -119,6 +135,31 @@ async function ercot(): Promise<IsoSnapshot> {
   s.prices = rt.length ? withDa(rt, da) : p.prices
   s.series = [...da, ...rtSeries(p.series, rt.filter((r) => r.node.startsWith('HB_') && !/AVG/.test(r.node)))]
   s.mix = await mixStep(p, 'ERCOT fuel mix', 'ERCOT', async () => parseErcotFuelMix(await get(`${base}/fuel-mix.json`)))
+  // Reserve prices from ERCOT's public report list: the real-time indicative prices, else the day-ahead market's for this hour.
+  const ercotDocs = async (reportTypeId: number) => {
+    const j = JSON.parse(await get(`https://www.ercot.com/misapp/servlets/IceDocListJsonWS?reportTypeId=${reportTypeId}`)) as { ListDocsByRptTypeRes?: { DocumentList?: { Document: { DocID: string; ConstructedName: string; PublishDate: string } }[] } }
+    return (j.ListDocsByRptTypeRes?.DocumentList ?? []).map((d) => d.Document).filter((d) => /csv/i.test(d.ConstructedName)).sort((a, b) => b.PublishDate.localeCompare(a.PublishDate))
+  }
+  const ercotDoc = async (id: string) => {
+    const buf = new Uint8Array(await (await fetchOk(`https://www.ercot.com/misdownload/servlets/mirDownload?doclookupId=${id}`, {}, 40000)).arrayBuffer())
+    return buf[0] === 0x50 && buf[1] === 0x4b ? unzipFirst(buf) : new TextDecoder().decode(buf)
+  }
+  let mcp = await step('ERCOT reserve prices (real-time)', async () => {
+    const doc = (await ercotDocs(24889))[0]
+    if (!doc) throw new Error('no report listed')
+    const text = await ercotDoc(doc.DocID)
+    return orNote('ERCOT real-time reserve price file', text, parseErcotMcpRealTime(text))
+  }, null as IsoSnapshot['reservePrices'] | null, true)
+  if (!mcp)
+    mcp = await step('ERCOT reserve prices (day-ahead)', async () => {
+      // the newest file is tomorrow's once the day-ahead market clears, so look in the two newest
+      for (const doc of (await ercotDocs(12329)).slice(0, 2)) {
+        const got = parseErcotMcpDayAhead(await ercotDoc(doc.DocID), now.getTime())
+        if (got) return got
+      }
+      return null
+    }, null as IsoSnapshot['reservePrices'] | null, true)
+  if (mcp) s.reservePrices = mcp
   s.reserves = await step('ERCOT reserves', async () => parseErcotReserves(await get(`${base}/daily-prc.json`)), p.reserves)
   const ws = await step('ERCOT wind + solar forecast', async () => parseErcotWindSolar(await get(`${base}/combine-wind-solar.json`)), { wind: p.windForecast ?? [], solar: p.solarForecast ?? [] })
   s.windForecast = ws.wind

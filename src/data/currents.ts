@@ -194,7 +194,8 @@ export interface IsoSnapshot {
   /** Load by zone inside the footprint, hourly: the last day and the forecast ahead where one is published. */
   zones?: ZoneLoad[]
   /** Reserve (ancillary service) clearing prices in real time, $/MW per hour. */
-  reservePrices?: { at: string; rows: ReservePrice[] }
+  /** dayAhead: the prices are the day-ahead market's for this hour, where no real-time price is posted openly */
+  reservePrices?: { at: string; rows: ReservePrice[]; dayAhead?: boolean }
   missing?: string[]
 }
 

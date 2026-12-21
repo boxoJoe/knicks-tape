@@ -315,6 +315,77 @@ export function parseCaisoReservePrices(text: string): { at: string; rows: Reser
   return topReservePrices(rows)
 }
 
+// ---------- Reserve prices from MISO's and ERCOT's own postings ----------
+const MISO_MCP: [RegExp, string][] = [[/^Gen ?Reg ?MCP$/i, 'Regulation'], [/^Gen ?Spin ?MCP$/i, 'Spinning'], [/^Gen ?Supp ?MCP$/i, 'Supplemental'], [/^STR ?MCP$/i, 'Short-term reserve'], [/^Rcp ?Up ?MCP$/i, 'Ramp up'], [/^Rcp ?Down ?MCP$/i, 'Ramp down']]
+/** MISO's real-time display feed "AncillaryServicesMCP": one row per reserve zone, a column per product. The first table is used. */
+export function parseMisoMcpRealTime(text: string, at: string): { at: string; rows: ReservePrice[] } | undefined {
+  const lines = text.split(/\r?\n/)
+  const h = lines.findIndex((l) => /GenRegMCP/i.test(l))
+  if (h < 0) throw new Error('no price table')
+  const end = lines.findIndex((l, i) => i > h && !l.trim())
+  const rows: { t: string; zone: string; product: string; price: number }[] = []
+  for (const r of table(lines.slice(h, end < 0 ? undefined : end).join('\n'))) {
+    const zone = (pick(r, /^\s*number\s*$/i, /zone/i) ?? '').trim()
+    for (const [k, v] of Object.entries(r)) {
+      const product = MISO_MCP.find(([re]) => re.test(k.trim()))?.[1]
+      const price = num(v)
+      if (product && Number.isFinite(price)) rows.push({ t: at, zone: zone ? `zone ${zone}` : '', product, price })
+    }
+  }
+  return topReservePrices(rows)
+}
+/** MISO's day-ahead ancillary services prices (market report "asm_exante_damcp"): by zone and product, a column per hour ending (EST). */
+export function parseMisoMcpDayAhead(text: string, nowMs: number): { at: string; rows: ReservePrice[]; dayAhead: boolean } | undefined {
+  const start = text.search(/Pnode\s*,\s*Zone\s*,\s*MCP Type/i)
+  if (start < 0) throw new Error('no zone table')
+  const e = new Date(nowMs - 5 * 3600e3)
+  const he = e.getUTCHours() + 1
+  const at = new Date(Date.UTC(e.getUTCFullYear(), e.getUTCMonth(), e.getUTCDate(), e.getUTCHours() + 5)).toISOString()
+  const rows: { t: string; zone: string; product: string; price: number }[] = []
+  for (const r of table(text.slice(start))) {
+    const product = MISO_MCP.find(([re]) => re.test((pick(r, /MCP Type/i) ?? '').trim()))?.[1]
+    const price = num(pick(r, new RegExp(`^\\s*HE\\s*0?${he}\\s*$`, 'i')))
+    const zone = (pick(r, /^\s*Zone\s*$/i) ?? '').replace(/\D+/g, '')
+    if (product && Number.isFinite(price)) rows.push({ t: at, zone: zone ? `zone ${zone}` : '', product, price })
+  }
+  const got = topReservePrices(rows)
+  return got ? { ...got, dayAhead: true } : undefined
+}
+const ERCOT_AS: Record<string, string> = { REGUP: 'Regulation up', REGDN: 'Regulation down', RRS: 'Responsive reserve', ECRS: 'Contingency reserve', NSPIN: 'Non-spinning' }
+/** ERCOT's real-time indicative clearing prices for capacity (one file per dispatch run, eleven intervals ahead): the nearest interval of the newest run. */
+export function parseErcotMcpRealTime(text: string): { at: string; rows: ReservePrice[] } | undefined {
+  const rows = table(text)
+    .map((r) => ({ run: usStamp(pick(r, /^RTDTimestamp/i) ?? '', 'America/Chicago') ?? '', end: usStamp(pick(r, /^IntervalEnding$/i) ?? '', 'America/Chicago') ?? '', r }))
+    .filter((x) => x.end)
+    .sort((a, b) => b.run.localeCompare(a.run) || a.end.localeCompare(b.end))
+  const first = rows[0]
+  if (!first) return undefined
+  const out: ReservePrice[] = []
+  for (const [k, product] of Object.entries(ERCOT_AS)) {
+    const price = num(pick(first.r, new RegExp(`^${k}$`, 'i')))
+    if (Number.isFinite(price)) out.push({ product, price: round(price, 2) })
+  }
+  return out.length ? { at: new Date(new Date(first.end).getTime() - 300e3).toISOString(), rows: out } : undefined
+}
+/** ERCOT's day-ahead clearing prices for capacity: one row per hour ending and service; this hour's. */
+export function parseErcotMcpDayAhead(text: string, nowMs: number): { at: string; rows: ReservePrice[]; dayAhead: boolean } | undefined {
+  const out: ReservePrice[] = []
+  let at = ''
+  for (const r of table(text)) {
+    const d = (pick(r, /^DeliveryDate$/i, /Delivery ?Date/i) ?? '').trim()
+    const he = Number((pick(r, /^HourEnding$/i, /Hour ?Ending/i) ?? '').trim().split(':')[0])
+    const start = Number.isFinite(he) ? usStamp(`${d} ${he - 1}:00`, 'America/Chicago') : null
+    if (!start || nowMs < new Date(start).getTime() || nowMs >= new Date(start).getTime() + 3600e3) continue
+    const product = ERCOT_AS[(pick(r, /^AncillaryType$/i, /Ancillary/i) ?? '').trim().toUpperCase()]
+    const price = num(pick(r, /^MCPC$/i))
+    if (product && Number.isFinite(price)) {
+      out.push({ product, price: round(price, 2) })
+      at = start
+    }
+  }
+  return out.length ? { at, rows: out, dayAhead: true } : undefined
+}
+
 // ---------- Generation on outage, from each operator's own daily postings ----------
 export type OutageRead = { totals: OutageTotal[]; series: { label: string; points: Point[] }[] }
 const nowPoint = (pts: Point[], nowMs: number) => pts.filter((p) => new Date(p.t).getTime() <= nowMs).at(-1) ?? pts[0]
