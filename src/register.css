@@ -107,7 +107,7 @@
 .reg-market { display: grid; gap: 6px; padding: 10px 12px; background: var(--surface); border-radius: 12px; text-decoration: none; color: inherit; }
 .reg-market strong { font-size: 15px; line-height: 1.3; }
 .reg-market small { color: var(--muted); font-size: 12px; }
-.odds { display: grid; grid-template-columns: minmax(60px, 40%) 1fr 40px auto; align-items: center; gap: 8px; font-size: 13px; }
+span.odds { display: grid; grid-template-columns: minmax(60px, 40%) 1fr 40px auto; align-items: center; gap: 8px; font-size: 13px; }
 .odds-l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .odds-t { height: 8px; background: var(--surface2); border-radius: 4px; overflow: hidden; }
 .odds-t i { display: block; height: 100%; background: #0f1d33; }
@@ -279,7 +279,7 @@
 
 /* ---- bills: tap to unfold ---- */
 .reg-bills { list-style: none; margin: 0; padding: 0; }
-.reg-bills > li { border-bottom: 1px solid var(--line); }
+.reg-bills article { border-bottom: 1px solid var(--line); }
 .reg-bill { display: grid; gap: 3px; width: 100%; text-align: start; padding: 10px 0; }
 .reg-bill > small { display: flex; gap: 5px; align-items: baseline; color: var(--muted); font-size: 12.5px; }
 .reg-bill > small b { color: var(--ink); }
@@ -287,7 +287,7 @@
 .reg-bill strong { font: 700 16.5px/1.25 var(--serif); }
 .reg-bill-facts { font-size: 13px; font-weight: 600; color: var(--ink); }
 .reg-bill-latest { font-size: 13px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.reg-bills > li.on { border-inline-start: 3px solid #7c3aed; padding-inline-start: 10px; }
+.reg-bills article.on { border-inline-start: 3px solid #7c3aed; padding-inline-start: 10px; }
 .reg-bill-open { display: grid; gap: 6px; padding: 0 0 12px; }
 .reg-bill-open h4 { margin: 8px 0 0; font: 700 12px/1.2 var(--text); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .reg-bill-open h4 small { text-transform: none; letter-spacing: 0; font-weight: 500; }

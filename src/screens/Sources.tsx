@@ -62,7 +62,7 @@ export function Sources({ sections, tabCount, onOrder, onReset }: { sections: Se
     return acc
   }, {})
   return (
-    <div className="screen">
+    <div className="screen prefs">
       <SectionOrder sections={sections} tabCount={tabCount} onOrder={onOrder} onReset={onReset} />
       {app.vaultState !== 'off' && (
         <Section title="Private reader">

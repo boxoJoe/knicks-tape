@@ -1,7 +1,7 @@
 // Game Day. Before tip: countdown, matchup and tale of the tape. During a real
 // Knicks game: live score, quarters, box score and plays (refreshed every 20s).
 // After: the final box score until the next game's window opens.
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Icon } from '../components/Icon'
 import { Crest, Ext, f1, Rank, WL } from '../components/sport'
 import { Chips, Section } from '../components/ui'
@@ -11,6 +11,7 @@ import { thump } from '../lib/haptics'
 import { countdown, gameDay, gameTime } from '../lib/time'
 import { useApp } from '../state'
 import { Crowd } from '../components/Crowd'
+import { Block, Cols } from '../components/Cols'
 
 const periodLabel = (p: number) => (p <= 4 ? `Q${p}` : `OT${p - 4}`)
 
@@ -26,20 +27,39 @@ export function GameDay({ tabletop, setTabletop }: { tabletop: boolean; setTable
   const next = nextGame(sports)
   const last = lastGame(sports)
   const showLive = now && live && live.state !== 'pre'
+  // Under the board, everything sits in one column on the outer display and two on the inner one.
+  const crowd = (
+    <Block key="crowd" w={10}>
+      <Crowd brand="knicks" live={false} start={last?.tipoff} words={[...new Set([next?.opp.name, last?.opp.name].filter(Boolean) as string[])]} />
+    </Block>
+  )
+  const box = last && sports.games[last.id] && (
+    <Block key="last" w={7}>
+      <Section title={`Last game · ${gameDay(last.tipoff)}`}>
+        <BoxScore d={sports.games[last.id]} compact />
+      </Section>
+    </Block>
+  )
   return (
     <div className={tabletop ? 'screen gameday tabletop' : 'screen gameday'}>
-      {showLive ? <LiveGame g={now} d={live} tabletop={tabletop} setTabletop={setTabletop} /> : next ? <PreGame g={next} s={sports} /> : <p className="empty">No games scheduled.</p>}
-      {!showLive && <Crowd brand="knicks" live={false} start={last?.tipoff} words={[...new Set([next?.opp.name, last?.opp.name].filter(Boolean) as string[])]} />}
-      {!showLive && last && sports.games[last.id] && (
-        <Section title={`Last game · ${gameDay(last.tipoff)}`}>
-          <BoxScore d={sports.games[last.id]} compact />
-        </Section>
+      {showLive ? (
+        <LiveGame g={now} d={live} tabletop={tabletop} setTabletop={setTabletop} />
+      ) : next ? (
+        <PreGame g={next} s={sports} crowd={crowd} box={box} />
+      ) : (
+        <>
+          <p className="empty">No games scheduled.</p>
+          <Cols min={400} max={2}>
+            {crowd}
+            {box}
+          </Cols>
+        </>
       )}
     </div>
   )
 }
 
-function PreGame({ g, s }: { g: SchedGame; s: Sports }) {
+function PreGame({ g, s, crowd, box }: { g: SchedGame; s: Sports; crowd: ReactNode; box: ReactNode }) {
   const cd = countdown(g.tipoff)
   const us = teamRow(s, '18')
   const them = teamRow(s, g.opp.id)
@@ -101,7 +121,9 @@ function PreGame({ g, s }: { g: SchedGame; s: Sports }) {
         </Ext>
       </div>
 
+      <Cols min={400} max={2}>
       {lu && lt && (
+        <Block w={9}>
         <Section title="Tale of the tape">
           <table className="tot">
             <thead>
@@ -151,8 +173,10 @@ function PreGame({ g, s }: { g: SchedGame; s: Sports }) {
             </tbody>
           </table>
         </Section>
+        </Block>
       )}
-
+      {crowd}
+      <Block w={3}>
       <div className="gd-grid">
         <Section title="Season series">
           <ul className="series">
@@ -195,7 +219,9 @@ function PreGame({ g, s }: { g: SchedGame; s: Sports }) {
           </ul>
         </Section>
       </div>
-
+      </Block>
+      {box}
+      <Block w={3}>
       <div className="gd-grid">
         <Section title="Knicks injuries">
           <InjuryList list={ourInj.map((p) => ({ name: p.name, status: p.injury!.status, note: p.injury!.note, ret: p.injury!.ret }))} />
@@ -204,6 +230,8 @@ function PreGame({ g, s }: { g: SchedGame; s: Sports }) {
           <InjuryList list={oppInj} />
         </Section>
       </div>
+      </Block>
+      </Cols>
     </>
   )
 }
@@ -276,9 +304,15 @@ function LiveGame({ g, d, tabletop, setTabletop }: { g: SchedGame; d: GameDetail
       </div>
 
       <div className="gd-bottom">
-        <Crowd brand="knicks" live={!final} start={g.tipoff} words={[d.them.name]} />
-        <BoxScore d={d} />
+      <Cols min={400} max={2}>
+        <Block w={8}>
+          <Crowd brand="knicks" live={!final} start={g.tipoff} words={[d.them.name]} />
+        </Block>
+        <Block w={7}>
+          <BoxScore d={d} />
+        </Block>
         {d.plays.length > 0 && (
+          <Block w={8}>
           <Section title="Play by play">
             <ul className="plays">
               {d.plays.map((p, i) => (
@@ -290,8 +324,10 @@ function LiveGame({ g, d, tabletop, setTabletop }: { g: SchedGame; d: GameDetail
               ))}
             </ul>
           </Section>
+          </Block>
         )}
         {candidates.length > 0 && (
+          <Block w={2}>
           <Section title="Player of the game">
             <div className="vote">
               {candidates.map((p) => (
@@ -310,7 +346,9 @@ function LiveGame({ g, d, tabletop, setTabletop }: { g: SchedGame; d: GameDetail
               ))}
             </div>
           </Section>
+          </Block>
         )}
+      </Cols>
       </div>
     </>
   )

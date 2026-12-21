@@ -90,8 +90,9 @@ export function SnapScores({ go }: { go: (r: string) => void }) {
       {!week && !other.failed && <p className="empty">Loading the scoreboard…</p>}
       {other.failed && !isCur && <Empty>Couldn't reach ESPN for that week. Try again in a moment.</Empty>}
       {week && !games.length && <Empty>{snapTeams.length ? 'Your teams are off this week.' : 'No games this week.'}</Empty>}
+      <div className="daypack">
       {days.map(([day, list]) => (
-        <section key={day}>
+        <section key={day} className={`sec g${Math.min(3, list.length)}`}>
           <h2 className="h2">{day}</h2>
           <div className="nfl-cards">
             {list.map((g) => (
@@ -100,6 +101,7 @@ export function SnapScores({ go }: { go: (r: string) => void }) {
           </div>
         </section>
       ))}
+      </div>
     </div>
   )
 }

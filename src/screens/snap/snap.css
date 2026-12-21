@@ -71,7 +71,7 @@
 .sn-railcards { grid-template-columns: 1fr; }
 
 /* Schedule rows */
-.sn-games li { border-bottom: 1px solid var(--line); }
+.sn-games .sn-game { border-bottom: 1px solid var(--line); }
 .sn-game-row { width: 100%; display: grid; grid-template-columns: 54px 1fr auto; gap: 10px; align-items: center; padding: 9px 2px; text-align: start; font-size: 15px; }
 .sn-game-row .wk { font: 800 13px/1 var(--display); color: var(--muted); }
 .sn-game-row .opp { display: inline-flex; gap: 6px; align-items: center; font-weight: 700; }
@@ -88,7 +88,7 @@
 .sn-mine { background: color-mix(in srgb, #f5b301 14%, transparent); border-radius: 6px; }
 .sn-ranks li > span:first-child { display: inline-flex; gap: 6px; align-items: center; }
 .sn-tm { display: inline-block; min-width: 30px; padding: 1px 4px; margin-inline-end: 4px; border-radius: 4px; color: #fff; font: 800 10px/1.4 var(--display); text-align: center; vertical-align: 1px; }
-.sn-movelist li { grid-template-columns: auto 1fr; align-items: start; }
+.sn-movelist .mv-row { grid-template-columns: auto 1fr; align-items: start; }
 .sn-movelist small { color: var(--muted); }
 
 /* Fans */

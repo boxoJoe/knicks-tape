@@ -1,5 +1,6 @@
 // The crowd: what fans are saying about the game right now. Pull down to
 // refresh (and it checks on its own every 45 seconds while the game is live).
+import { Cols } from './Cols'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Brand } from '../brand'
 import { CROWD, fetchCrowd, loudness, onCrowdRefresh, type CrowdConfig } from '../data/crowd'
@@ -86,14 +87,14 @@ export function Crowd({ brand, live, start, words = [], title, config, id = '' }
       </p>
       {failed && !posts && <p className="empty">Couldn't reach Bluesky. Pull down to try again.</p>}
       {posts && !list.length && <p className="empty">{live ? 'Quiet so far. Pull down to check again.' : 'No fan posts in the last few hours.'}</p>}
-      <div className="crowd">
+      <Cols className="crowd" min={300}>
         {list.slice(0, shown).map((p) => (
           <div key={p.id} className={`crowd-i via-${p.via ?? 'bluesky'}${fresh.has(p.id) ? ' new' : ''}`}>
             <PostRow p={p} />
-            <span className="crowd-via">{p.via === 'reddit' ? 'Reddit' : p.via === 'youtube' ? 'YouTube live chat' : 'Bluesky'}</span>
+            {(p.via === 'reddit' || p.via === 'youtube') && <span className="crowd-via">{p.via === 'reddit' ? 'Reddit' : 'YouTube live chat'}</span>}
           </div>
         ))}
-      </div>
+      </Cols>
       {list.length > shown && (
         <button className="crowd-more" onClick={() => setShown((n) => n + 25)}>
           Show {Math.min(25, list.length - shown)} more

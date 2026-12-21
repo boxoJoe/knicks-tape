@@ -1,4 +1,6 @@
-import { Fragment, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { SeasonStrip } from '../components/Charts'
+import { Block, Cols } from '../components/Cols'
 import { Crest, Ext, WL } from '../components/sport'
 import { Chips } from '../components/ui'
 import { myRow, nextGame, type SchedGame } from '../data/sports'
@@ -7,20 +9,25 @@ import { useApp } from '../state'
 
 type F = 'all' | 'upcoming' | 'results' | 'home' | 'away'
 const FILTERS: { id: F; label: string }[] = [
-  { id: 'all', label: 'Full season' },
   { id: 'upcoming', label: 'Upcoming' },
+  { id: 'all', label: 'Full season' },
   { id: 'results', label: 'Results' },
   { id: 'home', label: 'Home' },
   { id: 'away', label: 'Road' },
 ]
 
 const month = (iso: string) => new Date(iso).toLocaleDateString([], { month: 'long', year: 'numeric' })
+function byMonth(list: SchedGame[]) {
+  const m = new Map<string, SchedGame[]>()
+  for (const g of list) m.set(month(g.tipoff), [...(m.get(month(g.tipoff)) ?? []), g])
+  return [...m]
+}
 const last = (n: string) => n.replace(/^\w\. /, '')
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString([], { weekday: 'short', month: 'numeric', day: 'numeric' })
 
 export function Schedule() {
   const { sports } = useApp()
-  const [f, setF] = useState<F>('all')
+  const [f, setF] = useState<F>('upcoming')
   const [, tick] = useState(0)
   useEffect(() => {
     const id = setInterval(() => tick((n) => n + 1), 1000)
@@ -39,15 +46,9 @@ export function Schedule() {
   })
   const list = f === 'results' ? [...games].reverse() : games
 
-  // On the full season, start scrolled to the next game.
-  useEffect(() => {
-    if (f !== 'all' || !next) return
-    document.getElementById(`g-${next.id}`)?.scrollIntoView({ block: 'center' })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [f])
-
   return (
     <div className="screen sched">
+      <div className="sched-top">
       {next && (
         <div className="next">
           <span className="next-label">{next.state === 'in' ? 'On now' : 'Next up'}</span>
@@ -78,21 +79,28 @@ export function Schedule() {
           ))}
         </div>
       )}
-      <div className="form">
-        <span>Last 10</span>
-        {played.slice(-10).map((g) => (
-          <WL key={g.id} us={g.us} them={g.them} />
-        ))}
       </div>
+      <SeasonStrip
+        games={all.filter((g) => g.state !== 'post' || g.us !== undefined).map((g) => ({ id: g.id, when: g.tipoff, opp: `${g.home ? 'vs' : '@'} ${g.opp.abbr}`, margin: g.state === 'post' ? g.us! - g.them! : undefined }))}
+        nextId={next?.id}
+        jump={(id) => {
+          setF('all')
+          requestAnimationFrame(() => document.getElementById(`g-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+        }}
+      />
       <Chips value={f} options={FILTERS} onChange={setF} />
-      <ul className="games dense">
-        {list.map((g, i) => (
-          <Fragment key={g.id}>
-            {(i === 0 || month(list[i - 1].tipoff) !== month(g.tipoff)) && <li className="g-month">{month(g.tipoff)}</li>}
-            <GameRow g={g} isNext={g.id === next?.id} />
-          </Fragment>
+      <Cols min={380} max={2}>
+        {byMonth(list).map(([m, gs]) => (
+          <Block key={m} w={gs.length + 1}>
+            <ul className="games dense">
+              <li className="g-month">{m}</li>
+              {gs.map((g) => (
+                <GameRow key={g.id} g={g} isNext={g.id === next?.id} />
+              ))}
+            </ul>
+          </Block>
         ))}
-      </ul>
+      </Cols>
       <p className="sample">
         {all.length} games · {played.length} played · {all.length - played.length} to go. Scores and leaders from ESPN. Tap a game for the full box score.
       </p>

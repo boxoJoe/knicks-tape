@@ -194,7 +194,7 @@
 .cur-linkbtn:hover { text-decoration: underline; }
 .empty-li { color: var(--muted); }
 .cur-agenda-items { list-style: none; margin: 0; padding: 0; display: grid; }
-.cur-agenda-items li { display: grid; grid-template-columns: 44px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.cur-agenda-items .ag { display: grid; grid-template-columns: 44px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
 .cur-agenda-items b { color: var(--muted); }
 .cur-agenda-items span { display: grid; gap: 2px; }
 .cur-agenda-items small { color: var(--ink); line-height: 1.35; }
@@ -211,7 +211,7 @@
 .tl-key { display: inline-block; width: 10px; height: 10px; background: #0891b2; }
 .tl-key.c { border-radius: 50%; }
 .tl-key.nm { background: none; border: 1px dashed var(--muted); }
-.cur-regions { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.cols.cur-regions { column-gap: 10px; }
 .cur-region.nm { background: light-dark(#f3f1ea, #12161d); }
 .cur-region.nm .cur-tag { background: #78716c; }
 .cur-region.mkt .cur-tag { background: #0891b2; }
@@ -541,7 +541,7 @@
 .cur-rp small { font-size: 11.5px; color: var(--muted); }
 
 /* Grid tab: a bar of section names that stays in reach while the page scrolls */
-.cur-jump { position: sticky; top: 44px; z-index: 4; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding: 8px 64px 8px 16px; background: var(--bg); box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 10%, transparent); }
+.cur-jump { position: sticky; top: 44px; z-index: 4; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-inline: -12px; padding: 8px 64px 8px 12px; background: var(--bg); box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 10%, transparent); }
 .cur-jump::-webkit-scrollbar { display: none; }
 .cur-jump button { flex: none; font: 600 13px/1 var(--text); color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); border: 0; border-radius: 999px; padding: 9px 13px; min-height: 34px; }
 .cur-jump button:active { background: var(--iso); color: #0b1220; }

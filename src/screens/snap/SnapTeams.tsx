@@ -6,9 +6,10 @@ import { Chips, Empty, Section } from '../../components/ui'
 import { injuryRank, leagueRank, recordText, TAPE, divisionTable, type RosterPlayer } from '../../data/nfl'
 import { useTeamPage } from '../../data/snap-state'
 import { standingOf } from '../../data/snap'
-import { teamByAbbr } from '../../data/snap-teams'
+import { DIVISIONS, teamByAbbr, TEAMS } from '../../data/snap-teams'
 import { ordinalShort } from '../../components/sport'
 import { ago } from '../../lib/time'
+import { Cols } from '../../components/Cols'
 import { useApp } from '../../state'
 import { InjuryList, NflRank } from '../giants/parts'
 import { SnapCrest, TeamBar, TeamSelect } from './parts'
@@ -49,7 +50,7 @@ export function SnapTeams() {
         <TeamSelect value={abbr} onChange={setTeam} />
       </div>
       {!t ? (
-        <Empty>Pick a team to see its stats, depth chart, injuries and roster.</Empty>
+        <TeamGrid pick={setTeam} />
       ) : (
         <>
           <header className="sn-teamhead" style={{ background: `linear-gradient(110deg, ${t.color}, #0b0f17 80%)` }}>
@@ -80,6 +81,39 @@ export function SnapTeams() {
         </>
       )}
     </div>
+  )
+}
+
+/** All 32 teams by division, best record first: tap one for its page. */
+function TeamGrid({ pick }: { pick: (abbr: string) => void }) {
+  const { snap } = useApp()
+  const seat = (abbr: string) => {
+    const st = standingOf(snap, abbr)
+    return st ? divisionTable(snap.standings, st.div).findIndex((r) => r.team.abbr === abbr) : 9
+  }
+  return (
+    <>
+      <p className="legend-note">Pick a team for its league ranks, leaders, depth chart, injuries and roster.</p>
+      <div className="sn-teamgrid">
+        {DIVISIONS.map((d) => (
+          <section key={d}>
+            <h3>{d}</h3>
+            {TEAMS.filter((t) => t.div === d)
+              .sort((a, b) => seat(a.abbr) - seat(b.abbr))
+              .map((t) => {
+                const st = standingOf(snap, t.abbr)
+                return (
+                  <button key={t.abbr} style={{ background: `linear-gradient(100deg, ${t.color} 30%, color-mix(in srgb, ${t.color} 55%, #0b0f17))` }} onClick={() => pick(t.abbr)}>
+                    <SnapCrest abbr={t.abbr} size="xs" />
+                    <b>{t.short}</b>
+                    {st && <small>{recordText(st)}</small>}
+                  </button>
+                )
+              })}
+          </section>
+        ))}
+      </div>
+    </>
   )
 }
 
@@ -127,10 +161,16 @@ function Injuries({ abbr }: { abbr: string }) {
   const longTerm = list.filter((i) => injuryRank(i.status) >= injuryRank('Injured Reserve'))
   return (
     <Section title="Injury report">
-      <h3 className="h3">This week ({week.length})</h3>
-      <InjuryList list={week} notes />
-      <h3 className="h3">Injured reserve and long term ({longTerm.length})</h3>
-      <InjuryList list={longTerm} notes />
+      <div className="pair">
+        <div>
+          <h3 className="h3">This week ({week.length})</h3>
+          <InjuryList list={week} notes />
+        </div>
+        <div>
+          <h3 className="h3">Injured reserve and long term ({longTerm.length})</h3>
+          <InjuryList list={longTerm} notes />
+        </div>
+      </div>
       <p className="legend-note">ESPN's league injury report. Scratch means a healthy player left off the game-day roster. Return dates are ESPN's estimates.</p>
     </Section>
   )
@@ -195,9 +235,9 @@ function FromTeamPage({ abbr, view }: { abbr: string; view: 'leaders' | 'depth' 
         />
         {unit ? (
           <Section title={`${unit.unit} · ${unit.formation}`}>
-            <ul className="depth">
+            <Cols className="depth" min={280} down>
               {unit.slots.map((s) => (
-                <li key={s.pos}>
+                <div className="slot" key={s.pos}>
                   <span className="depth-pos" title={s.label}>
                     {s.pos.replace(/(\D)(\d)$/, '$1 $2')}
                   </span>
@@ -209,9 +249,9 @@ function FromTeamPage({ abbr, view }: { abbr: string; view: 'leaders' | 'depth' 
                       </span>
                     ))}
                   </span>
-                </li>
+                </div>
               ))}
-            </ul>
+            </Cols>
           </Section>
         ) : (
           <Empty>ESPN has no depth chart for this team right now.</Empty>

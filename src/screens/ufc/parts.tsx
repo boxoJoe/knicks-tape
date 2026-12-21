@@ -1,6 +1,7 @@
 // Shared UFCTape pieces: a bout row (with picks and the tale of the tape),
 // fighter flags and rank badges.
 import { useEffect, useState } from 'react'
+import { Block, Cols } from '../../components/Cols'
 import { Icon } from '../../components/Icon'
 import { rankOf, resultLine, type Bout, type Corner, type Fighter, type Ufc } from '../../data/ufc'
 import { tap } from '../../lib/haptics'
@@ -161,11 +162,13 @@ export function Card({ bouts, openMain }: { bouts: Bout[]; openMain?: boolean })
               {g}
               <small> · {new Date(list.at(-1)!.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</small>
             </h2>
-            <div className="bouts">
+            <Cols className="bouts" min={300} max={2}>
               {list.map((b) => (
-                <BoutRow key={b.id} b={b} open={openMain && b.main} />
+                <Block key={b.id} w={openMain && b.main ? 4 : 1}>
+                  <BoutRow b={b} open={openMain && b.main} />
+                </Block>
               ))}
-            </div>
+            </Cols>
           </section>
         )
       })}

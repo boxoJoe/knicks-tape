@@ -3,7 +3,8 @@
 // say they will attend), FERC's open meeting, grouped by day; and what the
 // operators themselves are putting out.
 import { useMemo, useState } from 'react'
-import { ISOS, isoById } from '../../data/currents'
+import { Block, Cols } from '../../components/Cols'
+import { ISOS, isoById, type Meeting } from '../../data/currents'
 import type { Story } from '../../data/types'
 import { useApp } from '../../state'
 import { ExtLink, Mod, StoryList } from '../register/parts'
@@ -12,10 +13,39 @@ import { fmtClock, fmtDay, isoColor, untilLabel, useCurrentsStories } from './pa
 const ORGS = [...ISOS.map((i) => ({ id: i.id, label: i.short })), { id: 'FERC', label: 'FERC' }, { id: 'NERC', label: 'NERC' }]
 const BIG = /board|members committee|markets? committee|markets and reliability|\bmrc\b|\bmc\b|participants committee|planning advisory|\bpac\b|teac|tac\b|\bmopc\b|regional state committee|\brsc\b|operating committee|transmission (expansion|committee)|reliability committee|open meeting|technical conference|stakeholder symposium|ipsac/i
 
+/** The next eight weeks, one stacked bar a week, in each operator's color. */
+function Weeks({ meetings }: { meetings: Meeting[] }) {
+  const now = new Date()
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)).getTime()
+  const weeks = Array.from({ length: 8 }, (_, i) => {
+    const from = new Date(monday + i * 7 * 864e5)
+    const list = meetings.filter((m) => new Date(m.start).getTime() >= monday + i * 7 * 864e5 && new Date(m.start).getTime() < monday + (i + 1) * 7 * 864e5)
+    return { from, n: list.length, orgs: ORGS.map((o) => ({ ...o, n: list.filter((m) => m.org === o.id).length })).filter((o) => o.n) }
+  })
+  const max = Math.max(...weeks.map((w) => w.n))
+  if (max < 4) return null
+  return (
+    <figure className="cur-wk" aria-label="Meetings per week">
+      {weeks.map((w, i) => (
+        <div key={i} title={w.orgs.map((o) => `${o.label} ${o.n}`).join(', ')}>
+          <b>{w.n || ''}</b>
+          <span style={{ height: `${(w.n / max) * 60}px` }}>
+            {w.orgs.map((o) => (
+              <i key={o.id} style={{ flexGrow: o.n, background: isoColor(o.id) }} />
+            ))}
+          </span>
+          <small>{i === 0 ? 'This week' : w.from.toLocaleDateString([], { month: 'short', day: 'numeric' })}</small>
+        </div>
+      ))}
+    </figure>
+  )
+}
+
 export function Meetings({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
   const { cur } = useApp()
   const [org, setOrg] = useState('all')
   const [major, setMajor] = useState(false)
+  const [all, setAll] = useState(false)
   const list = useMemo(() => cur.meetings.filter((m) => (org === 'all' || m.org === org) && (!major || BIG.test(m.title)) && new Date(m.start).getTime() > Date.now() - 12 * 3600e3), [cur.meetings, org, major])
   const byDay = useMemo(() => {
     const m = new Map<string, typeof list>()
@@ -51,12 +81,14 @@ export function Meetings({ open, activeId }: { open: (s: Story) => void; activeI
             Boards & senior committees only
           </button>
         </div>
+        <Weeks meetings={cur.meetings} />
         {!byDay.length ? (
           <p className="empty sm">{cur.meetings.length ? 'Nothing matches.' : 'Waiting for the operators’ calendars.'}</p>
         ) : (
-          <div className="cur-days">
-            {byDay.map(([day, ms]) => (
-              <section key={day}>
+          <Cols min={280} max={2} className="gap" down={byDay.length > 40}>
+            {byDay.slice(0, all ? undefined : 24).map(([day, ms]) => (
+              <Block key={day} w={ms.length + 0.5}>
+              <section>
                 <h3 className="cur-day">
                   {fmtDay(ms[0].start, { weekday: 'long', month: 'short', day: 'numeric' })} <small>{new Date(ms[0].start).toDateString() === new Date().toDateString() ? 'today' : untilLabel(ms[0].start)}</small>
                 </h3>
@@ -78,8 +110,14 @@ export function Meetings({ open, activeId }: { open: (s: Story) => void; activeI
                   ))}
                 </ul>
               </section>
+              </Block>
             ))}
-          </div>
+          </Cols>
+        )}
+        {!all && byDay.length > 24 && (
+          <button className="crowd-more" onClick={() => setAll(true)}>
+            Show {byDay.length - 24} later days
+          </button>
         )}
         <p className="cur-note">Sources: PJM’s published meetings calendar, ISO-NE committee calendars, ERCOT, CAISO and SPP calendar pages, FERC staff-attendance notices (MISO, SPP, PJM and others) and FERC’s Sunshine Act notices. Times are shown in your time zone.</p>
       </Mod>

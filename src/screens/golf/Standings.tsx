@@ -1,6 +1,7 @@
 // World rankings (men's OWGR and the women's Rolex Rankings) and each tour's
 // season race, built from every finished leaderboard of the season.
 import { useMemo, useState } from 'react'
+import { Cols } from '../../components/Cols'
 import { Icon } from '../../components/Icon'
 import { money, STROKE_TOURS, tourById, type OwgrRow, type SeasonRow, type TourId } from '../../data/golf'
 import { useApp } from '../../state'
@@ -8,37 +9,28 @@ import { Flag, TourChips, usePlayerCard } from './parts'
 
 function WorldTable({ rows, source, at }: { rows: OwgrRow[]; source: { name: string; url: string }; at?: string }) {
   const [q, setQ] = useState('')
+  const best = Math.max(...rows.map((r) => r.avg || 0), 0.01)
   const list = rows.filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()))
   return (
     <>
       <input className="lb-search wide" type="search" placeholder="Find a player" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a player" />
-      <table className="st-table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th className="l">Player</th>
-            <th>Avg pts</th>
-            <th>Events</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((r) => (
-            <tr key={r.rank + r.name}>
-              <td>
-                {r.rank}
+      <Cols min={270} max={3} down className="wr">
+        {list.map((r) => (
+          <div key={r.rank + r.name} className={r.rank <= 10 ? 'wr-row top' : 'wr-row'}>
+            <b className="wr-n">{r.rank}</b>
+            <span className="wr-b">
+              <span>
+                <b>{r.name.replace(/\s*\(.*\)/, '')}</b> {r.country && <small>{r.country}</small>}
                 {r.last && r.last !== r.rank ? <small className={r.last > r.rank ? 'up' : 'down'}>{r.last > r.rank ? `▲${r.last - r.rank}` : `▼${r.rank - r.last}`}</small> : null}
-              </td>
-              <td className="l">
-                <b>{r.name}</b> {r.country && <small>{r.country}</small>}
-              </td>
-              <td>{r.avg ? r.avg.toFixed(2) : '–'}</td>
-              <td>{r.events ?? '–'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </span>
+              <i style={{ width: `${(r.avg / best) * 100}%` }} />
+            </span>
+            <span className="wr-v">{r.avg ? r.avg.toFixed(2) : '–'}</span>
+          </div>
+        ))}
+      </Cols>
       <p className="fine">
-        {at ? `Updated ${new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' })}. ` : ''}
+        Bars show average points per event. {at ? `Updated ${new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' })}. ` : ''}
         <a href={source.url} target="_blank" rel="noreferrer">
           {source.name} <Icon name="out" size={12} />
         </a>

@@ -1,6 +1,7 @@
 // My players: the golfers you follow, where they are on this week's
 // leaderboards, and a quick way to add more.
 import { useMemo, useState } from 'react'
+import { Block, Cols } from '../../components/Cols'
 import { Icon } from '../../components/Icon'
 import { STROKE_TOURS, tourById, type GolfEvent, type GolfPlayer, type TourId } from '../../data/golf'
 import { tap } from '../../lib/haptics'
@@ -26,6 +27,32 @@ export function MyPlayers() {
     return [...m.values()]
   }, [golf])
   const found = q.length > 1 ? pool.filter((p) => p.name.toLowerCase().includes(q.toLowerCase())).slice(0, 12) : []
+  // Before any search: the top of the world rankings, then each tour's winners this season.
+  const groups = useMemo(() => {
+    const plain = (n: string) => n.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '')
+    const byName = new Map(pool.map((p) => [plain(p.name), p]))
+    const ranked = (rows: { name: string }[] = []) => rows.map((r) => byName.get(plain(r.name))).filter((p) => p !== undefined).slice(0, 10)
+    return [
+      { title: 'Top of the men’s world ranking', list: ranked(golf.owgr) },
+      { title: 'Top of the women’s world ranking', list: ranked(golf.wwgr) },
+      ...STROKE_TOURS.map((t) => ({ title: `${tourById(t).name}: most wins this season`, list: pool.filter((p) => p.tour === t && p.wins > 0).sort((a, b) => b.wins - a.wins).slice(0, 8) })),
+    ].filter((g) => g.list.length > 0)
+  }, [golf, pool])
+  const chip = (p: (typeof pool)[number]) => {
+    const on = favs.some((f) => f.id === p.id)
+    return (
+      <button
+        key={p.id}
+        className={on ? 'chip on' : 'chip'}
+        onClick={() => {
+          tap()
+          app.toggleFav({ id: p.id, name: p.name })
+        }}
+      >
+        <Flag src={p.flag} /> {p.name} {on ? '✓' : '+'}
+      </button>
+    )
+  }
   return (
     <div className="screen mine">
       {favs.length === 0 && <p className="intro">Follow golfers to pin them to the top of every leaderboard. Search below, or tap any player and choose Follow.</p>}
@@ -59,23 +86,20 @@ export function MyPlayers() {
       </div>
       <h2 className="h2">Add players</h2>
       <input className="lb-search wide" type="search" placeholder="Search any tour's players" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search players" />
-      <div className="mine-add">
-        {(found.length ? found : pool.filter((p) => p.wins > 0).sort((a, b) => b.wins - a.wins).slice(0, 16)).map((p) => {
-          const on = favs.some((f) => f.id === p.id)
-          return (
-            <button
-              key={p.id}
-              className={on ? 'chip on' : 'chip'}
-              onClick={() => {
-                tap()
-                app.toggleFav({ id: p.id, name: p.name })
-              }}
-            >
-              <Flag src={p.flag} /> {p.name} {on ? '✓' : '+'}
-            </button>
-          )
-        })}
-      </div>
+      {found.length > 0 ? (
+        <div className="mine-add">{found.map(chip)}</div>
+      ) : (
+        <Cols min={290} max={3} className="gap">
+          {groups.map((g) => (
+            <Block key={g.title} w={g.list.length / 2 + 1}>
+              <section className="sec">
+                <h3 className="mine-g">{g.title}</h3>
+                <div className="mine-add">{g.list.map(chip)}</div>
+              </section>
+            </Block>
+          ))}
+        </Cols>
+      )}
       {card}
     </div>
   )

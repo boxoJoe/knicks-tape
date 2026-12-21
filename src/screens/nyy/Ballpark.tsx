@@ -3,7 +3,8 @@
 // probability, play-by-play and box score (refreshed every 10 seconds).
 // Before first pitch: countdown, probable starters, TV, tale of the tape.
 // Offseason: the countdown to the next game, key dates and last game's box.
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Block, Cols } from '../../components/Cols'
 import { Icon } from '../../components/Icon'
 import { Chips, Section } from '../../components/ui'
 import { currentGame, isUs, lastGame, nextGame, ordinal, teamRowOf, type GameDetail, type MGame, type Yanks } from '../../data/nyy'
@@ -33,6 +34,7 @@ export function Ballpark({ tabletop, setTabletop }: { tabletop: boolean; setTabl
   const d = g ? nyyDetails[g.id] : undefined
   const lastD = last ? nyyDetails[last.id] ?? (nyy.last?.id === last.id ? nyy.last : undefined) : undefined
 
+  const crowd = (start?: string) => <Crowd brand="nyy" live={false} start={start} />
   return (
     <div className={tabletop ? 'screen gameday nyy-gd tabletop' : 'screen gameday nyy-gd'}>
       {focused && (
@@ -43,39 +45,47 @@ export function Ballpark({ tabletop, setTabletop }: { tabletop: boolean; setTabl
       {g && d && d.state === 'in' ? (
         <Live d={d} start={g.date} tabletop={tabletop} setTabletop={setTabletop} />
       ) : g && g.state === 'post' && (d || (nyy.last?.id === g.id && nyy.last)) ? (
-        <Final g={g} d={(d ?? nyy.last)!} />
+        <Final g={g} d={(d ?? nyy.last)!} crowd={crowd(g.date)} />
       ) : g ? (
-        <Pre g={g} d={d} y={nyy} />
+        <Pre g={g} d={d} y={nyy}>
+          {!focused && g.state === 'pre' && nyy.keyDates.length > 0 && (
+            <Block key="dates" w={4}>
+              <Section title="On the calendar">
+                <ul className="keydates">
+                  {nyy.keyDates.map((k) => (
+                    <li key={k.label}>
+                      <b>{new Date(k.date).toLocaleDateString([], { month: 'short', day: 'numeric' })}</b>
+                      <span>{k.label}</span>
+                      <small>{Math.max(0, Math.ceil((new Date(k.date).getTime() - Date.now()) / 864e5))} days</small>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            </Block>
+          )}
+          <Block key="crowd" w={6}>
+            {crowd(last?.date)}
+          </Block>
+          {!focused && g.state === 'pre' && last && lastD && (
+            <Block key="last" w={6}>
+              <Section title={`Last game · ${last.note ?? gameDay(last.date)}`}>
+                <LineScore d={lastD} />
+                <Decisions d={lastD} />
+                <h3 className="h3">Scoring plays</h3>
+                <PlayByPlay d={lastD} onlyScoring />
+              </Section>
+            </Block>
+          )}
+          {!focused && g.state === 'pre' && last && lastD && (
+            <Block key="box" w={8}>
+              <Section title="Last game box score">
+                <BoxScore d={lastD} />
+              </Section>
+            </Block>
+          )}
+        </Pre>
       ) : (
         <p className="empty">No games on the calendar yet.</p>
-      )}
-      {!(g && d && d.state === 'in') && <Crowd brand="nyy" live={false} start={g?.state === 'post' ? g.date : last?.date} />}
-      {!focused && g?.state === 'pre' && (
-        <>
-          {nyy.keyDates.length > 0 && (
-            <Section title="On the calendar">
-              <ul className="keydates">
-                {nyy.keyDates.map((k) => (
-                  <li key={k.label}>
-                    <b>{new Date(k.date).toLocaleDateString([], { month: 'short', day: 'numeric' })}</b>
-                    <span>{k.label}</span>
-                    <small>{Math.max(0, Math.ceil((new Date(k.date).getTime() - Date.now()) / 864e5))} days</small>
-                  </li>
-                ))}
-              </ul>
-            </Section>
-          )}
-          {last && lastD && (
-            <Section title={`Last game · ${last.note ?? gameDay(last.date)}`}>
-              <LineScore d={lastD} />
-              <Decisions d={lastD} />
-              <h3 className="h3">Scoring plays</h3>
-              <PlayByPlay d={lastD} onlyScoring />
-              <h3 className="h3">Box score</h3>
-              <BoxScore d={lastD} />
-            </Section>
-          )}
-        </>
       )}
     </div>
   )
@@ -192,7 +202,7 @@ function Live({ d, start, tabletop, setTabletop }: { d: GameDetail; start: strin
   )
 }
 
-function Final({ g, d }: { g: MGame; d: GameDetail }) {
+function Final({ g, d, crowd }: { g: MGame; d: GameDetail; crowd: ReactNode }) {
   const [tab, setTab] = useState<'box' | 'plays' | 'scoring'>('box')
   const won = (g.us ?? 0) > (g.them ?? 0)
   return (
@@ -221,9 +231,16 @@ function Final({ g, d }: { g: MGame; d: GameDetail }) {
         </div>
         <p className="pre-meta">{[d.venue, d.attendance ? `${d.attendance.toLocaleString()} fans` : '', d.series].filter(Boolean).join(' · ')}</p>
       </div>
+      <Cols min={330} max={2} className="gap">
+        <Block w={5}>
+          <div className="gd-stack">
       <LineScore d={d} />
       <Decisions d={d} />
       <WinTrend d={d} />
+          </div>
+        </Block>
+        <Block w={10}>
+          <div className="gd-stack">
       <Chips
         value={tab}
         options={[
@@ -234,12 +251,16 @@ function Final({ g, d }: { g: MGame; d: GameDetail }) {
         onChange={setTab}
       />
       {tab === 'box' ? <BoxScore d={d} /> : <PlayByPlay d={d} onlyScoring={tab === 'scoring'} />}
+          </div>
+        </Block>
+        <Block w={6}>{crowd}</Block>
+      </Cols>
       <Watch tv={[]} href={gamecast(d.id)} />
     </>
   )
 }
 
-function Pre({ g, d, y }: { g: MGame; d?: GameDetail; y: Yanks }) {
+function Pre({ g, d, y, children }: { g: MGame; d?: GameDetail; y: Yanks; children: ReactNode }) {
   const cd = countdown(g.date)
   const days = Math.ceil(cd.s / 86400)
   const us = teamRowOf(y, '10')
@@ -305,7 +326,9 @@ function Pre({ g, d, y }: { g: MGame; d?: GameDetail; y: Yanks }) {
       </div>
       <p className="gd-note">The live board, count, pitches, box score and play-by-play switch on here 30 minutes before first pitch.</p>
       <Watch tv={g.tv} href={gamecast(g.id)} />
+      <Cols min={330} max={2} className="gap">
       {rows.length > 0 && g.kind !== 'spring' && (
+        <Block w={6}>
         <Section title={`Tale of the tape · ${y.statsSeason}`}>
           <table className="tot">
             <thead>
@@ -338,7 +361,10 @@ function Pre({ g, d, y }: { g: MGame; d?: GameDetail; y: Yanks }) {
             </p>
           )}
         </Section>
+        </Block>
       )}
+      {children}
+      </Cols>
     </>
   )
 }

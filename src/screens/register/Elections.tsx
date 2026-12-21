@@ -1,9 +1,12 @@
 // Elections: the worldwide calendar with countdowns, live market odds on
 // races, and the election desk's news.
 import { useMemo, useState } from 'react'
+import { Block, Cols } from '../../components/Cols'
 import { Chips } from '../../components/ui'
+import { mapName } from '../../data/register'
 import type { Story } from '../../data/types'
 import { useApp } from '../../state'
+import { WorldMap } from './WorldMap'
 import { Mod, pct, StoryList, useRegisterStories } from './parts'
 
 const ELECTION_RE = /election|primary|governor|senate race|house race|mayor|parliament|president(ial)?|vote|referendum|nominee|party control|win the/i
@@ -12,6 +15,7 @@ export function Elections({ open, activeId }: { open: (s: Story) => void; active
   const { reg } = useApp()
   const [range, setRange] = useState<'90' | '365' | 'past'>('90')
   const [scope, setScope] = useState<'world' | 'us'>('world')
+  const [picked, setPicked] = useState<string | null>(null)
   const stories = useRegisterStories()
   const news = useMemo(() => stories.filter((s) => s.tags.includes('election')), [stories])
   const today = new Date().toISOString().slice(0, 10)
@@ -29,14 +33,29 @@ export function Elections({ open, activeId }: { open: (s: Story) => void; active
     const k = e.date.slice(0, 7)
     months.set(k, [...(months.get(k) ?? []), e])
   }
+  const when = (d: string) => (d.length === 10 ? new Date(`${d}T12:00:00`).toLocaleDateString([], { month: 'long', day: 'numeric' }) : new Date(`${d}-15`).toLocaleDateString([], { month: 'long', year: 'numeric' }))
+  const fills: Record<string, string> = {}
+  cal.forEach((e, i) => {
+    fills[mapName(e.country ?? '')] ??= `color-mix(in srgb, #c8102e ${Math.round(90 - (i / Math.max(1, cal.length)) * 62)}%, var(--map-land))`
+  })
+  const pickedMap = picked && fills[picked] ? picked : null
   return (
     <div className="screen reg-elections">
       <Mod title="Election calendar" note={us ? 'Election Day, primaries, specials and runoffs' : 'National elections worldwide, from Wikipedia'}>
         <Chips value={scope} onChange={setScope} options={[{ id: 'world', label: 'World' }, { id: 'us', label: 'United States' }]} />
         {!us && <Chips value={range} onChange={setRange} options={[{ id: '90', label: 'Next 90 days' }, { id: '365', label: 'Next year' }, { id: 'past', label: 'Just held' }]} />}
+        <div className={us ? undefined : 'elec-two'}>
+        {!us && cal.length > 0 && (
+          <div className="elec-map">
+            <WorldMap label="Countries with national elections in this period" fills={fills} picked={pickedMap} onPick={(c) => setPicked(c === picked || !fills[c] ? null : c)} />
+            <p className="reg-sub">{picked ? `${picked}: ${cal.filter((e) => mapName(e.country ?? '') === picked).map((e) => `${e.text.replace(/^[^,]*,\s*/, '')}, ${when(e.date)}`).join('; ')}` : 'The stronger the red, the sooner they vote. Tap a country.'}</p>
+          </div>
+        )}
         {cal.length ? (
-          [...months.entries()].map(([m, list]) => (
-            <div key={m} className="cal-month">
+          <Cols min={280} max={3} className="gap" down>
+          {[...months.entries()].map(([m, list]) => (
+            <Block key={m} w={list.length + 1}>
+            <div className="cal-month">
               <h3 className="reg-h3">{new Date(`${m}-15`).toLocaleDateString([], { month: 'long', year: 'numeric' })}</h3>
               <ul className="cal">
                 {list.map((e, i) => {
@@ -54,17 +73,20 @@ export function Elections({ open, activeId }: { open: (s: Story) => void; active
                 })}
               </ul>
             </div>
-          ))
+            </Block>
+          ))}
+          </Cols>
         ) : (
           <p className="empty sm">The calendar fills in after the next build.</p>
         )}
+        </div>
         {us && cal.length > 0 && (
           <p className="reg-sub">Election Day follows federal law. Primary, special and runoff dates are read from Wikipedia's election pages and fill in as states set them.</p>
         )}
       </Mod>
       {markets.length > 0 && (
         <Mod title="Race odds" note="Prediction markets (Polymarket), not polls">
-          <div className="reg-markets">
+          <div className="reg-markets grid">
             {markets.map((m) => (
               <a key={m.id} className="reg-market" href={m.url} target="_blank" rel="noopener noreferrer">
                 <strong>{m.title}</strong>

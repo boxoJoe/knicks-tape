@@ -1,9 +1,11 @@
 // The Handle: the season schedule. One team picked: its whole season with
 // results and record. Several or none: the league calendar, a day at a time,
 // with a month strip to jump around. Every game opens its gamecast.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { SlimGame } from '../../data/nba'
 import { nbaTeam } from '../../data/nba-teams'
+import { Block, Cols } from '../../components/Cols'
+import { SeasonStrip } from '../../components/Charts'
 import { useApp } from '../../state'
 import { Logo, openGame, TeamBar, tipTime, usePick } from './parts'
 
@@ -28,7 +30,7 @@ export function NbaSchedule() {
 function TeamSeason({ id, games }: { id: string; games: SlimGame[] }) {
   const { setNbaGameId } = useApp()
   const t = nbaTeam(id)
-  const [only, setOnly] = useState<'all' | 'left' | 'done'>('all')
+  const [only, setOnly] = useState<'all' | 'left' | 'done'>('left')
   let w = 0
   let l = 0
   const rows = games.map((g) => {
@@ -41,11 +43,14 @@ function TeamSeason({ id, games }: { id: string; games: SlimGame[] }) {
     return { g, home, us, them, res, rec: res ? `${w}-${l}` : '' }
   })
   const list = rows.filter((r) => only === 'all' || (only === 'done' ? r.g.st === 'post' : r.g.st !== 'post'))
-  const nextRef = useRef<HTMLLIElement>(null)
-  useEffect(() => {
-    nextRef.current?.scrollIntoView({ block: 'center' })
-  }, [id])
-  const firstLeft = list.find((r) => r.g.st !== 'post')?.g.id
+  const month = (iso: string) => new Date(iso).toLocaleDateString([], { month: 'long', year: 'numeric' })
+  const months = new Map<string, typeof list>()
+  for (const r of only === 'done' ? [...list].reverse() : list) months.set(month(r.g.t), [...(months.get(month(r.g.t)) ?? []), r])
+  const nextId = rows.find((r) => r.g.st !== 'post')?.g.id
+  const jump = (gid: string) => {
+    setOnly('all')
+    requestAnimationFrame(() => document.getElementById(`ns-${gid}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+  }
   return (
     <section className="sec">
       <header className="sec-h">
@@ -53,18 +58,27 @@ function TeamSeason({ id, games }: { id: string; games: SlimGame[] }) {
           <Logo id={id} size={22} /> {t?.name} · {w}-{l}
         </h2>
         <div className="chips">
-          {(['all', 'left', 'done'] as const).map((k) => (
+          {(['left', 'all', 'done'] as const).map((k) => (
             <button key={k} className={only === k ? 'chip on' : 'chip'} onClick={() => setOnly(k)}>
               {k === 'all' ? 'Season' : k === 'left' ? 'Ahead' : 'Results'}
             </button>
           ))}
         </div>
       </header>
+      <SeasonStrip
+        games={rows.filter((r) => r.g.ty !== 'pre').map((r) => ({ id: r.g.id, when: r.g.t, opp: `${r.home ? 'vs' : '@'} ${nbaTeam(r.home ? r.g.a : r.g.h)?.abbr ?? ''}`, margin: r.res ? r.us! - r.them! : undefined }))}
+        nextId={nextId}
+        jump={jump}
+      />
+      <Cols min={380} max={2}>
+      {[...months].map(([m, gs]) => (
+      <Block key={m} w={gs.length + 1}>
       <ul className="nba-season">
-        {list.map(({ g, home, us, them, res, rec }) => {
+        <li className="g-month">{m}</li>
+        {gs.map(({ g, home, us, them, res, rec }) => {
           const opp = home ? g.a : g.h
           return (
-            <li key={g.id} ref={g.id === firstLeft ? nextRef : undefined} className={g.st === 'in' ? 'in' : ''}>
+            <li key={g.id} id={`ns-${g.id}`} className={g.st === 'in' ? 'in' : ''}>
               <button onClick={() => openGame(g.id, setNbaGameId)}>
                 <span className="ns-d">{new Date(g.t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</span>
                 <span className="ns-o">
@@ -92,6 +106,9 @@ function TeamSeason({ id, games }: { id: string; games: SlimGame[] }) {
           )
         })}
       </ul>
+      </Block>
+      ))}
+      </Cols>
     </section>
   )
 }
@@ -136,8 +153,10 @@ function Calendar({ games }: { games: SlimGame[] }) {
           ← Earlier days
         </button>
       )}
+      <Cols min={400} max={2} className="gap">
       {shown.map(([d, list]) => (
-        <section key={d} className="sc-day">
+        <Block key={d} w={list.length + 1}>
+        <section className="sc-day">
           <h3>
             {new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10), 12).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}
             {d === today && ' · Today'} <small>{list.length} {list.length === 1 ? "game" : "games"}</small>
@@ -159,7 +178,9 @@ function Calendar({ games }: { games: SlimGame[] }) {
             ))}
           </ul>
         </section>
+        </Block>
       ))}
+      </Cols>
       {at + 7 < byDay.length && (
         <button className="crowd-more" onClick={() => setFrom(at + 7)}>
           Later days →

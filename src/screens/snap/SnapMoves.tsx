@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Chips, Empty, Section, StoryRow } from '../../components/ui'
 import type { Story } from '../../data/types'
 import { ago } from '../../lib/time'
+import { Cols } from '../../components/Cols'
 import { useApp } from '../../state'
 import { useFeed } from '../Today'
 import { SnapCrest, TeamBar } from './parts'
@@ -36,17 +37,17 @@ export function SnapMoves({ open, activeId }: { open: (s: Story) => void; active
       {view === 'moves' && (
         <Section title="Transactions">
           {moves.length ? (
-            <ul className="moves sn-movelist">
+            <Cols className="moves sn-movelist" min={300}>
               {moves.map((m, i) => (
-                <li key={i}>
+                <div className="mv-row" key={i}>
                   <SnapCrest abbr={m.team} size="xs" />
                   <span>
                     {m.text}
                     <small> · {ago(m.date)} ago</small>
                   </span>
-                </li>
+                </div>
               ))}
-            </ul>
+            </Cols>
           ) : (
             <Empty>No moves on file for your teams lately.</Empty>
           )}

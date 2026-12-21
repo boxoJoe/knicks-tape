@@ -1,6 +1,7 @@
 // Hot stove: every official Yankees transaction, the injured list, and the
 // trade, free agent and contract chatter from the news feeds and the beat.
 import { useState } from 'react'
+import { Cols } from '../../components/Cols'
 import { PostRow } from '../../components/Social'
 import { Chips, Empty, Section, StoryRow } from '../../components/ui'
 import type { Story } from '../../data/types'
@@ -34,36 +35,36 @@ export function NyyMoves({ open, activeId }: { open: (s: Story) => void; activeI
         <>
           {posts.length > 0 && (
             <Section title="From the beat">
-              <div className="posts">
+              <Cols className="posts" min={300}>
                 {posts.map((p) => (
                   <PostRow key={p.id} p={p} />
                 ))}
-              </div>
+              </Cols>
             </Section>
           )}
           <Section title="Reports and rumors">
             {stories.length === 0 ? (
               <Empty>No trade or signing chatter in the feeds right now.</Empty>
             ) : (
-              <div className="feed">
+              <Cols className="feed" min={320} max={2}>
                 {stories.map((s) => (
                   <StoryRow key={s.id} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />
                 ))}
-              </div>
+              </Cols>
             )}
           </Section>
         </>
       )}
       {view === 'moves' &&
         (app.nyy.moves.length ? (
-          <ol className="moves">
+          <Cols className="moves" min={330} max={2} down>
             {app.nyy.moves.map((m, i) => (
-              <li key={i}>
+              <div className="mv-row" key={i}>
                 <time>{new Date(m.date).toLocaleDateString([], { month: 'short', day: 'numeric' })}</time>
                 <p>{m.text}</p>
-              </li>
+              </div>
             ))}
-          </ol>
+          </Cols>
         ) : (
           <Empty>Transactions load with the next refresh.</Empty>
         ))}

@@ -1,6 +1,6 @@
 // The Handle: the front page, video and the beat, all narrowed to the reader's
 // teams (none picked = the whole league).
-import { Fragment, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { PostRow, VideoRow } from '../../components/Social'
 import { SourceBar } from '../../components/SourceBar'
@@ -13,6 +13,7 @@ import { useTeamVideos } from '../../data/nba-state'
 import { sourceById } from '../../data/sources'
 import { frontPage } from '../../data/storytools'
 import type { Post, Story, Video } from '../../data/types'
+import { Block, Cols } from '../../components/Cols'
 import { useApp } from '../../state'
 import { Following, useFeed, useHighlights, useRanked, type Filter } from '../Today'
 import { searchFor } from '../Search'
@@ -166,6 +167,7 @@ export function NbaToday({ open, activeId, wide }: { open: (s: Story) => void; a
       <div className="videos">{reel.map((v) => <VideoRow key={v.id} v={v} compact />)}</div>
     </section>
   )
+  const row = (s: Story, big = false) => <StoryRow key={s.id} noDek big={big} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />
   return (
     <div className="screen today nba-today">
       <Hero />
@@ -180,14 +182,24 @@ export function NbaToday({ open, activeId, wide }: { open: (s: Story) => void; a
       {filter === 'highlight' && ((highlights.length ? highlights : videos).length ? <div className="videos">{(highlights.length ? highlights : videos).slice(0, 40).map((v) => <VideoRow key={v.id} v={v} />)}</div> : <Empty>No highlight videos right now.</Empty>)}
       <div className="feed">
         {filter !== 'highlight' && feed.length === 0 && <Empty>{pick.all ? 'Nothing here yet.' : 'Nothing on your teams here yet. Try Top, or add a team.'}</Empty>}
-        {filter !== 'highlight' &&
-          feed.slice(0, 160).map((s, i) => (
-            <Fragment key={s.id}>
-              <StoryRow noDek big={i === 0 && plain} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />
-              {!wide && plain && i === 4 && beat}
-              {!wide && plain && i === 9 && watch}
-            </Fragment>
-          ))}
+        {plain && feed[0] && row(feed[0], true)}
+        {filter !== 'highlight' && (
+          <Cols max={2}>
+            {feed.slice(plain ? 1 : 0, 160).flatMap((s, i) => [
+              row(s),
+              !wide && plain && i === 3 && beat && (
+                <Block key="beat" w={7}>
+                  {beat}
+                </Block>
+              ),
+              !wide && plain && i === 8 && watch && (
+                <Block key="watch" w={6}>
+                  {watch}
+                </Block>
+              ),
+            ])}
+          </Cols>
+        )}
       </div>
     </div>
   )
@@ -283,11 +295,11 @@ export function NbaBeat() {
       <SourceBar value={who} total={posts.length} options={accounts.map((a) => ({ id: a.handle, label: a.name, initials: initials(a.name), count: posts.filter((p) => p.handle === a.handle).length }))} onChange={setWho} />
       <section className="sec">
         {list.length ? (
-          <div className="posts">
+          <Cols className="posts" min={300}>
             {list.slice(0, 80).map((p) => (
               <PostRow key={p.id} p={p} />
             ))}
-          </div>
+          </Cols>
         ) : (
           <p className="empty sm">{pick.all ? 'Writers’ posts load here in the app.' : 'No posts about your teams from the writers right now.'}</p>
         )}

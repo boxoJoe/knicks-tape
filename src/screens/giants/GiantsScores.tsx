@@ -1,7 +1,6 @@
 // This week around the NFL: every game with the live situation, the Giants and
 // NFC East games first among the ones on at the same time.
 import { Ext } from '../../components/sport'
-import { Section } from '../../components/ui'
 import type { ScoreGame } from '../../data/nfl'
 import { gameDay, gameTime } from '../../lib/time'
 import { useApp } from '../../state'
@@ -23,15 +22,20 @@ export function GiantsScores() {
       <p className="legend-note">
         {w.label} · {w.games.filter((g) => g.state === 'in').length ? 'live, updates every 30 seconds' : 'from ESPN'}
       </p>
+      <div className="daypack">
       {[...groups.entries()].map(([label, games]) => (
-        <Section key={label} title={label}>
+        <section key={label} className={`sec g${Math.min(3, games.length)}`}>
+          <header className="sec-h">
+            <h2>{label}</h2>
+          </header>
           <div className="nfl-cards">
             {games.map((g) => (
               <Card key={g.id} g={g} />
             ))}
           </div>
-        </Section>
+        </section>
       ))}
+      </div>
     </div>
   )
 }

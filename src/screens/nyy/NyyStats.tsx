@@ -165,7 +165,7 @@ function Roster({ roster, onOpen }: { roster: Player[]; onOpen: (p: Player) => v
         if (!list.length) return null
         return (
           <Section key={g} title={`${label} · ${list.length}`}>
-            <div className="roster">
+            <div className="yg-roster">
               {list.map((p) => (
                 <button key={p.id} className="roster-row" onClick={() => onOpen(p)}>
                   <span className="num">{p.jersey}</span>

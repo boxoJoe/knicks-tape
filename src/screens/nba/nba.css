@@ -134,7 +134,7 @@ span.tlogo > b { font: 800 1em/1 var(--display); letter-spacing: 0.02em; }
 .ns-ty { font-weight: 600; font-size: 11px; color: var(--accent-ink); }
 .ns-r { text-align: end; font-variant-numeric: tabular-nums; }
 .ns-r .live { color: var(--loss); }
-.nba-cal { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px; }
+.nba-cal { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
 .nba-cal li button { width: 100%; display: grid; grid-template-columns: 1fr auto 1fr; gap: 4px 8px; align-items: center; padding: 8px 10px; border-radius: 12px; background: var(--surface); font-size: 14px; }
 .nba-cal li button.in { box-shadow: inset 3px 0 0 var(--loss); }
 .nba-cal small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
@@ -150,9 +150,8 @@ span.tlogo > b { font: 800 1em/1 var(--display); letter-spacing: 0.02em; }
 .roster-h { width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; text-align: start; }
 .roster-h h2 { display: flex; align-items: center; gap: 8px; }
 .roster-h small { color: var(--muted); font-size: 12px; }
-.roster { list-style: none; margin: 0; padding: 0; display: grid; }
-.roster li { display: grid; grid-template-columns: 48px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
-.roster img, .roster .hs { width: 48px; height: 35px; object-fit: cover; border-radius: 6px; background: var(--surface2); }
+.cols.roster .li { display: grid; grid-template-columns: 48px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.cols.roster img, .cols.roster .hs { width: 48px; height: 35px; object-fit: cover; border-radius: 6px; background: var(--surface2); }
 .rp { display: grid; line-height: 1.25; }
 .rp small { color: var(--muted); font-size: 12px; }
 .rp .jn { color: var(--muted); font-weight: 600; }

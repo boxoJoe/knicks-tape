@@ -1,6 +1,8 @@
 // Schedule & results: the season ahead (spring and regular season), last
 // season's results month by month, and October. Tap a game for its box score.
 import { useMemo, useState } from 'react'
+import { SeasonStrip } from '../../components/Charts'
+import { Block, Cols } from '../../components/Cols'
 import { Chips, Empty } from '../../components/ui'
 import type { MGame } from '../../data/nyy'
 import { useApp } from '../../state'
@@ -36,6 +38,16 @@ export function NyySchedule({ go }: { go: (r: string) => void }) {
     setGameFocus(g.id)
     go('nyy-game')
   }
+  // The season as bars: always with the results, and beside the games ahead once the season is on.
+  const strip = nyy.games.filter((g) => g.kind !== 'spring' && !g.postponed && (g.state === 'post' || new Date(g.date).getFullYear() === nyy.statsSeason))
+  const recent = strip.some((g) => g.state === 'post' && Date.now() - new Date(g.date).getTime() < 10 * 864e5)
+  const jump = (id: string) => {
+    const g = nyy.games.find((x) => x.id === id)
+    if (!g) return
+    setWhere('all')
+    setView(g.state !== 'post' ? 'ahead' : g.kind === 'post' ? 'post' : 'results')
+    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`yg-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })))
+  }
   const hasPost = nyy.games.some((g) => g.kind === 'post')
   const hasSpring = nyy.games.some((g) => g.kind === 'spring' && g.state !== 'post')
   return (
@@ -61,12 +73,22 @@ export function NyySchedule({ go }: { go: (r: string) => void }) {
           onChange={setWhere}
         />
       </div>
+      {(view === 'results' || view === 'post' || (view === 'ahead' && recent)) && (
+        <SeasonStrip
+          unit="by"
+          games={strip.map((g) => ({ id: g.id, when: g.date, opp: `${g.home ? 'vs' : '@'} ${g.opp.abbr}`, margin: g.state === 'post' && g.us !== undefined && g.them !== undefined ? g.us - g.them : undefined }))}
+          nextId={strip.find((g) => g.state !== 'post')?.id}
+          jump={jump}
+        />
+      )}
       {!list.length && <Empty>Nothing here yet.</Empty>}
+      <Cols min={280} max={3} className="gap" down={months.length > 1}>
       {months.map((m) => {
         const done = m.games.filter((g) => g.state === 'post' && g.us !== undefined && !g.postponed)
         const w = done.filter((g) => g.us! > g.them!).length
         return (
-          <section key={m.key} className="sec">
+          <Block key={m.key} w={m.games.length + 1}>
+          <section className="sec">
             <header className="sec-h">
               <h2>{m.label}</h2>
               {done.length > 0 && (
@@ -77,12 +99,16 @@ export function NyySchedule({ go }: { go: (r: string) => void }) {
             </header>
             <div className="yg-list">
               {m.games.map((g) => (
-                <GameRow key={g.id} g={g} onOpen={g.state !== 'pre' && !g.postponed ? () => open(g) : undefined} />
+                <div key={g.id} id={`yg-${g.id}`}>
+                  <GameRow g={g} onOpen={g.state !== 'pre' && !g.postponed ? () => open(g) : undefined} />
+                </div>
               ))}
             </div>
           </section>
+          </Block>
         )
       })}
+      </Cols>
     </div>
   )
 }

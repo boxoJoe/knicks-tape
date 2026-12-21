@@ -4,8 +4,11 @@ import { Crest } from '../components/sport'
 import { Chips, Section } from '../components/ui'
 import { ageText, isUs, type StandRow } from '../data/sports'
 import { useApp } from '../state'
+import { usePosture } from '../lib/posture'
+import { RaceStrip } from '../components/Charts'
+import { CompactStand } from '../components/CompactStand'
 
-type View = 'east' | 'west' | 'league'
+type View = 'both' | 'east' | 'west' | 'league'
 const LEADERS: [string, string][] = [
   ['pts', 'Points'],
   ['reb', 'Rebounds'],
@@ -17,9 +20,12 @@ const LEADERS: [string, string][] = [
 
 export function League() {
   const { sports } = useApp()
-  const [view, setView] = useState<View>('east')
+  // The inner display has room for both conferences at once.
+  const roomy = usePosture().posture !== 'folded'
+  const [picked, setView] = useState<View>()
+  const view = picked ?? (roomy ? 'both' : 'east')
   const rows: StandRow[] =
-    view === 'league'
+    view === 'league' || view === 'both'
       ? [...sports.standings.east, ...sports.standings.west].sort((a, b) => parseFloat(b.pct) - parseFloat(a.pct) || b.w - a.w)
       : sports.standings[view]
   const top = rows[0]
@@ -29,12 +35,22 @@ export function League() {
       <Chips
         value={view}
         options={[
+          { id: 'both', label: 'Both' },
           { id: 'east', label: 'East' },
           { id: 'west', label: 'West' },
           { id: 'league', label: 'Whole NBA' },
         ]}
         onChange={setView}
       />
+      <RaceStrip title="Winning percentage. Colored teams are in the top six." rows={rows.map((r) => ({ id: r.team.id, label: r.team.abbr, pct: parseFloat(r.pct) || 0, me: isUs(r.team.id), in: [...sports.standings.east.slice(0, 6), ...sports.standings.west.slice(0, 6)].includes(r) }))} />
+      {view === 'both' && (
+        <div className="pair">
+          {(['east', 'west'] as const).map((c) => (
+            <CompactStand key={c} title={c === 'east' ? 'East' : 'West'} rows={sports.standings[c]} cuts={[6, 10]} me={(id) => isUs(id)} mark={(r) => <Crest abbr={r.team.abbr} id={r.team.id} size="xs" />} />
+          ))}
+        </div>
+      )}
+      {view !== 'both' && (
       <div className="scroll">
         <table className="stand wide-t">
           <thead>
@@ -80,7 +96,8 @@ export function League() {
           </tbody>
         </table>
       </div>
-      {view !== 'league' && <p className="legend-note">1–6 are in the playoffs. 7–10 go to the play-in. Swipe the table for more columns.</p>}
+      )}
+      {view !== 'league' && <p className="legend-note">1–6 are in the playoffs. 7–10 go to the play-in. {view === 'both' ? 'Pick a conference for home, road and scoring columns.' : 'Swipe the table for more columns.'}</p>}
 
       <Section title="League leaders">
         <div className="ll-grid">
@@ -88,7 +105,7 @@ export function League() {
             <div key={k} className="ll">
               <h4>{label}</h4>
               <ol>
-                {sports.leaders[k].slice(0, 5).map((p) => (
+                {sports.leaders[k].slice(0, roomy ? 8 : 5).map((p) => (
                   <li key={p.name} className={p.team === 'NY' ? 'me' : ''}>
                     <span>
                       {p.name} <small>{p.team}</small>

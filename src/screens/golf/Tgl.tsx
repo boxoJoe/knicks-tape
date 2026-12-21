@@ -64,14 +64,15 @@ export function Tgl() {
         onChange={setLg}
       />
       <p className="fine">Team golf in a simulator arena: each match is triples (alternate shot) then singles, and every hole won is a point.</p>
+      <div className={upcoming.length || results.length ? 'tgl-two' : undefined}>
       {upcoming.length > 0 && (
-        <section className="sec">
+        <section className="sec tg-up">
           <h2 className="h2">Next up</h2>
           <div className="tms">{upcoming.slice(0, 8).map((m) => <Match key={m.id} m={m} />)}</div>
         </section>
       )}
       {table.length > 0 && (
-        <section className="sec">
+        <section className="sec tg-st">
           <h2 className="h2">Standings</h2>
           <table className="st-table">
             <thead>
@@ -104,11 +105,12 @@ export function Tgl() {
         </section>
       )}
       {results.length > 0 && (
-        <section className="sec">
+        <section className="sec tg-re">
           <h2 className="h2">Results</h2>
           <div className="tms">{results.map((m) => <Match key={m.id} m={m} />)}</div>
         </section>
       )}
+      </div>
       {!list.length && <p className="empty">No {lg.toUpperCase()} matches in the schedule right now.</p>}
       <a className="link out-link" href={lg === 'tgl' ? 'https://tglgolf.com' : 'https://www.wtgl.com'} target="_blank" rel="noreferrer">
         {lg.toUpperCase()} official site <Icon name="out" size={14} />

@@ -20,7 +20,8 @@ import { League } from './screens/League'
 import { Scores } from './screens/Scores'
 import { Rail, Today } from './screens/Today'
 import { LiveWire, WirePane } from './screens/LiveWire'
-import { Search } from './screens/Search'
+import { Search, searchFor } from './screens/Search'
+import { SidePane, type SideKind } from './components/SidePane'
 import { Guard } from './components/Guard'
 import { AppProvider, useApp } from './state'
 import { usePersistent } from './lib/storage'
@@ -68,7 +69,7 @@ import { Signals } from './screens/register/Signals'
 import { StripMark } from './components/StripArt'
 import { StripAll, StripClassics, StripNews, StripRail, StripToday } from './screens/strip/Strip'
 import { CurrentsMark } from './screens/currents/parts'
-import { CurrentsRail, CurrentsToday } from './screens/currents/Today'
+import { CurrentsToday } from './screens/currents/Today'
 const GridMapScreen = lazy(() => import('./screens/currents/GridMap'))
 import { Grid } from './screens/currents/Grid'
 import { Dockets } from './screens/currents/Dockets'
@@ -189,7 +190,7 @@ const SNAP_NAV: NavItem[] = [
   { id: 'snap-game', label: 'Gamecast', short: 'Game', icon: 'football', title: 'Gamecast' },
   { id: 'snap-schedule', label: 'Schedule', icon: 'schedule', title: 'Schedule' },
   { id: 'snap-standings', label: 'Standings', icon: 'trophy', title: 'Standings & playoff picture' },
-  { id: 'snap-teams', label: 'Teams', icon: 'team', title: 'Teams: stats, depth chart, injuries & roster' },
+  { id: 'snap-teams', label: 'Teams', icon: 'team', title: 'Teams' },
   { id: 'snap-stats', label: 'Stats', icon: 'spark', title: 'League stats' },
   { id: 'snap-watch', label: 'Watch', icon: 'media', title: 'Watch' },
   { id: 'snap-fans', label: 'Fans', icon: 'chat', title: 'Fans' },
@@ -254,17 +255,23 @@ const STRIP_NAV: NavItem[] = [
   { id: 'strip-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
 ]
 const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; home: Route }> = {
-  knicks: { nav: KNICKS_NAV, tabs: ['today', 'search', 'wire', 'scores', 'beat', 'watch'], reader: ['today', 'search', 'wire', 'beat', 'saved', 'rumors'], home: 'today' },
-  ufc: { nav: UFC_NAV, tabs: ['ufc', 'ufc-search', 'ufc-fight', 'ufc-events', 'ufc-beat', 'ufc-watch'], reader: ['ufc', 'ufc-search', 'ufc-beat', 'ufc-saved', 'ufc-rumors'], home: 'ufc' },
+  knicks: { nav: KNICKS_NAV, tabs: ['today', 'search', 'wire', 'scores', 'beat', 'watch'], reader: ['today', 'search', 'wire', 'saved', 'rumors'], home: 'today' },
+  ufc: { nav: UFC_NAV, tabs: ['ufc', 'ufc-search', 'ufc-fight', 'ufc-events', 'ufc-beat', 'ufc-watch'], reader: ['ufc', 'ufc-search', 'ufc-saved', 'ufc-rumors'], home: 'ufc' },
   nba: { nav: NBA_NAV, tabs: ['nba', 'nba-scores', 'nba-game', 'nba-search', 'nba-watch', 'nba-standings'], reader: ['nba', 'nba-search', 'nba-saved', 'nba-rumors'], home: 'nba' },
-  nyy: { nav: NYY_NAV, tabs: ['nyy', 'nyy-search', 'nyy-game', 'nyy-schedule', 'nyy-stats', 'nyy-stove'], reader: ['nyy', 'nyy-search', 'nyy-beat', 'nyy-saved', 'nyy-stove'], home: 'nyy' },
-  register: { nav: REGISTER_NAV, tabs: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals'], reader: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections', 'reg-beat', 'reg-saved'], home: 'reg' },
-  currents: { nav: CURRENTS_NAV, tabs: ['cur', 'cur-search', 'cur-map', 'cur-grid', 'cur-dockets', 'cur-brattle'], reader: ['cur', 'cur-search', 'cur-dockets', 'cur-meetings', 'cur-planning', 'cur-brattle', 'cur-news', 'cur-beat', 'cur-saved'], home: 'cur' },
-  strip: { nav: STRIP_NAV, tabs: ['strip', 'strip-classics', 'strip-all', 'strip-news'], reader: ['strip', 'strip-news', 'strip-saved', 'strip-beat'], home: 'strip' },
-  golf: { nav: GOLF_NAV, tabs: ['golf', 'golf-search', 'golf-board', 'golf-gear', 'golf-watch', 'golf-standings'], reader: ['golf', 'golf-search', 'golf-beat', 'golf-saved', 'golf-gear'], home: 'golf' },
+  nyy: { nav: NYY_NAV, tabs: ['nyy', 'nyy-search', 'nyy-game', 'nyy-schedule', 'nyy-stats', 'nyy-stove'], reader: ['nyy', 'nyy-search', 'nyy-saved', 'nyy-stove'], home: 'nyy' },
+  register: { nav: REGISTER_NAV, tabs: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals'], reader: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections', 'reg-saved'], home: 'reg' },
+  currents: { nav: CURRENTS_NAV, tabs: ['cur', 'cur-search', 'cur-map', 'cur-grid', 'cur-dockets', 'cur-brattle'], reader: ['cur', 'cur-search', 'cur-dockets', 'cur-meetings', 'cur-planning', 'cur-brattle', 'cur-news', 'cur-saved'], home: 'cur' },
+  strip: { nav: STRIP_NAV, tabs: ['strip', 'strip-classics', 'strip-all', 'strip-news'], reader: ['strip', 'strip-news', 'strip-saved'], home: 'strip' },
+  golf: { nav: GOLF_NAV, tabs: ['golf', 'golf-search', 'golf-board', 'golf-gear', 'golf-watch', 'golf-standings'], reader: ['golf', 'golf-search', 'golf-saved', 'golf-gear'], home: 'golf' },
   snap: { nav: SNAP_NAV, tabs: ['snap', 'snap-search', 'snap-scores', 'snap-game', 'snap-schedule', 'snap-standings'], reader: ['snap', 'snap-search', 'snap-saved', 'snap-moves'], home: 'snap' },
   giants: { nav: GIANTS_NAV, tabs: ['nyg', 'nyg-search', 'nyg-game', 'nyg-scores', 'nyg-standings', 'nyg-schedule'], reader: ['nyg', 'nyg-search', 'nyg-saved', 'nyg-rumors'], home: 'nyg' },
 }
+
+
+// Inner display, landscape. Data-heavy sections use the whole screen until a story is opened beside them.
+const FULL_UNTIL_READ: Route[] = ['cur', 'cur-dockets', 'cur-meetings', 'cur-planning', 'cur-brattle', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections']
+// Lists keep the reading pane; this is what it shows until a story is picked.
+const sideKind = (r: Route): SideKind => (/search$/.test(r) ? 'search' : /wire$/.test(r) ? 'wire' : /saved$/.test(r) ? 'saved' : /(rumors|moves|stove)$/.test(r) ? 'rumors' : 'news')
 
 // Order of the apps in the logo switcher (Joe, 2026-12-20).
 const SWITCH_ORDER: Brand[] = ['knicks', 'nba', 'register', 'currents', 'golf', 'giants', 'snap', 'nyy', 'ufc', 'strip']
@@ -331,7 +338,8 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
     dockRef.current?.querySelector<HTMLElement>('.tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [route, posture])
   const [bb, setBb] = useState(0)
-  const { refresh, feed } = useApp()
+  const app = useApp()
+  const { refresh, feed } = app
   // Pull to refresh also reloads the crowd (fan reactions) on Game Day.
   const pullRefresh = useCallback(() => Promise.all([refresh(), refreshCrowd()]), [refresh])
   useBackToClose(story !== null, () => setStory(null))
@@ -373,13 +381,30 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
     document.querySelector('.content')?.scrollTo({ top: 0 })
   }
 
-  // Currents' front page takes the whole inner screen until a story is opened beside it
-  const split = posture === 'wide' && READER_ROUTES.includes(route) && !(brand === 'currents' && route === L.home && !story)
+  const split = posture === 'wide' && READER_ROUTES.includes(route) && !(FULL_UNTIL_READ.includes(route) && !story)
   const sheet = !split && story !== null
+  // Opening the reader beside a full-width section narrows it: keep what was tapped under the finger.
+  const tapped = useRef<{ el: Element; y: number } | null>(null)
   const open = (s: Story) => {
     tap()
     setStory(s)
   }
+  useEffect(() => {
+    const box = document.querySelector<HTMLElement>('.content')
+    if (!box || !FULL_UNTIL_READ.includes(route)) return
+    const t = tapped.current
+    // Two frames: columns re-flow to the new width first.
+    let f = requestAnimationFrame(() => {
+      f = requestAnimationFrame(() => {
+        const el = t && box.contains(t.el) ? t.el : split ? box.querySelector('.story.active, .wire-story.on') : null
+        if (!el) return
+        const shift = el.getBoundingClientRect().top - (t?.y ?? 160)
+        if (Math.abs(shift) > 4) box.scrollTo({ top: box.scrollTop + shift, behavior: 'instant' })
+      })
+    })
+    return () => cancelAnimationFrame(f)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [split])
   const nav = NAV.find((n) => n.id === route)!
 
   const screen = (() => {
@@ -614,9 +639,33 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
     }
   })()
 
+  const goAny = (r: string) => go(r as Route)
+  const pick = (q: string) => searchFor(brand, q, app.setSearchQ)
+  // The pane beside a list, until a story is opened.
+  const aside =
+    brand === 'strip' ? (
+      <StripRail />
+    ) : route !== L.home ? (
+      <SidePane kind={sideKind(route)} open={open} pick={pick} />
+    ) : brand === 'register' ? (
+      <RegisterRail go={goAny} open={open} />
+    ) : brand === 'nba' ? (
+      <NbaRail />
+    ) : brand === 'knicks' ? (
+      <Rail top={<WirePane go={() => go('wire')} open={open} />} />
+    ) : (
+      <Rail />
+    )
+
   return (
     <div className={`app ${brand === 'strip' ? 'funnies' : brand} ${posture}${split ? ' split' : ''}${tabletop && (route === 'game' || route === 'ufc-fight' || route === 'nyy-game' || route === 'nyg-game' || route === 'snap-game' || route === 'nba-game') ? ' tt' : ''}`}>
-      <main className="content">
+      <main
+        className="content"
+        onClickCapture={(e) => {
+          const el = (e.target as Element).closest('button, a')
+          tapped.current = el && { el, y: el.getBoundingClientRect().top }
+        }}
+      >
         <div className={ptr.busy ? 'ptr busy' : 'ptr'} style={{ height: ptr.pull, opacity: Math.min(1, ptr.pull / 50) }} aria-live="polite">
           <span className="ptr-mark" style={{ transform: `rotate(${ptr.pull * 4}deg)` }}>
             <BrandMark brand={brand} size={26} />
@@ -633,7 +682,11 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         <Guard reset={`${brand}:${route}`}>{screen}</Guard>
       </main>
 
-      {split && <aside className="pane"><Guard reset={`${brand}:${route}:${story?.id ?? ''}`}>{!story && route === L.home ? brand === 'register' ? <RegisterRail go={(r) => go(r as Route)} open={open} /> : brand === 'currents' ? <CurrentsRail go={(r) => go(r as Route)} open={open} /> : brand === 'strip' ? <StripRail /> : brand === 'nba' ? <NbaRail /> : brand === 'knicks' ? <Rail top={<WirePane go={() => go('wire')} open={open} />} /> : <Rail /> : <Reader story={story} onClose={() => setStory(null)} asSheet={false} />}</Guard></aside>}
+      {split && (
+        <aside className="pane">
+          <Guard reset={`${brand}:${route}:${story?.id ?? ''}`}>{story ? <Reader story={story} onClose={() => setStory(null)} asSheet={false} /> : aside}</Guard>
+        </aside>
+      )}
 
       {sheet && (
         <>
@@ -667,7 +720,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
           {NAV.map((n) => (
             <button key={n.id} className={route === n.id ? 'tab on' : 'tab'} aria-current={route === n.id ? 'page' : undefined} onClick={() => go(n.id)}>
               <Icon name={n.icon} />
-              <span>{n.label}</span>
+              <span>{posture === 'open' ? (n.short ?? n.label) : n.label}</span>
             </button>
           ))}
         </nav>

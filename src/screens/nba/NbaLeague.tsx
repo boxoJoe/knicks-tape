@@ -6,16 +6,23 @@ import { Chips, Section } from '../../components/ui'
 import type { StandRow } from '../../data/nba'
 import { DIVISIONS, nbaTeam, nbaTeamByAbbr } from '../../data/nba-teams'
 import { ago } from '../../lib/time'
+import { usePosture } from '../../lib/posture'
+import { CompactStand } from '../../components/CompactStand'
+import { RaceStrip } from '../../components/Charts'
+import { Block, Cols } from '../../components/Cols'
 import { useApp } from '../../state'
 import { Logo, TeamBar, usePick } from './parts'
 import { InjuryList } from './NbaGame'
 
-type View = 'east' | 'west' | 'div' | 'league'
+type View = 'both' | 'east' | 'west' | 'div' | 'league'
 
 export function NbaStandings() {
   const { nba } = useApp()
   const pick = usePick()
-  const [view, setView] = useState<View>('east')
+  // The inner display has room for both conferences at once.
+  const roomy = usePosture().posture !== 'folded'
+  const [picked, setView] = useState<View>()
+  const view = picked ?? (roomy ? 'both' : 'east')
   const all = [...nba.standings.east, ...nba.standings.west]
   const table = (rows: StandRow[], cuts: boolean, gbFromTop = false) => {
     const top = rows[0]
@@ -73,6 +80,7 @@ export function NbaStandings() {
       <Chips
         value={view}
         options={[
+          { id: 'both', label: 'Both' },
           { id: 'east', label: 'East' },
           { id: 'west', label: 'West' },
           { id: 'div', label: 'Divisions' },
@@ -81,6 +89,22 @@ export function NbaStandings() {
         onChange={setView}
       />
       {!all.length && <p className="empty">Standings load from ESPN.</p>}
+      {all.length > 0 && view !== 'div' && (
+        <RaceStrip
+          title="Winning percentage, in team colors. Faded teams are outside the top ten."
+          rows={(view === 'east' || view === 'west' ? nba.standings[view] : all).map((r) => ({ id: r.team.id, label: r.team.abbr, pct: parseFloat(r.pct) || 0, color: nbaTeam(r.team.id)?.color, me: !pick.all && pick.has(r.team.id), in: nba.standings.east.indexOf(r) >= 0 ? nba.standings.east.indexOf(r) < 10 : nba.standings.west.indexOf(r) < 10 }))}
+        />
+      )}
+      {view === 'both' && all.length > 0 && (
+        <>
+          <div className="pair">
+            {(['east', 'west'] as const).map((c) => (
+              <CompactStand key={c} title={c === 'east' ? 'East' : 'West'} rows={nba.standings[c]} cuts={[6, 10]} me={(id) => !pick.all && pick.has(id)} mark={(r) => <Logo id={r.team.id} size={18} />} />
+            ))}
+          </div>
+          <p className="legend-note">1–6 are in the playoffs, 7–10 go to the play-in. Pick a conference for home, road and scoring columns.</p>
+        </>
+      )}
       {(view === 'east' || view === 'west') && (
         <>
           {table(nba.standings[view], true)}
@@ -88,18 +112,19 @@ export function NbaStandings() {
         </>
       )}
       {view === 'league' && table([...all].sort((a, b) => parseFloat(b.pct) - parseFloat(a.pct) || b.w - a.w), false, true)}
-      {view === 'div' &&
-        (['East', 'West'] as const).flatMap((conf) =>
-          DIVISIONS[conf].map((d) => (
-            <Section key={d} title={`${d} · ${conf}`}>
-              {table(
-                all.filter((r) => nbaTeam(r.team.id)?.div === d).sort((a, b) => parseFloat(b.pct) - parseFloat(a.pct) || b.w - a.w),
-                false,
-                true,
-              )}
-            </Section>
-          )),
-        )}
+      {view === 'div' && (
+        <div className="pair">
+          {(['East', 'West'] as const).map((conf) => (
+            <div key={conf}>
+              {DIVISIONS[conf].map((d) => {
+                const rows = all.filter((r) => nbaTeam(r.team.id)?.div === d).sort((a, b) => parseFloat(b.pct) - parseFloat(a.pct) || b.w - a.w)
+                const gb = (r: StandRow) => (rows[0].w - r.w + (r.l - rows[0].l)) / 2 || '–'
+                return <CompactStand key={d} title={`${d} · ${conf}`} rows={rows.map((r) => ({ ...r, gb: gb(r) }))} me={(id) => !pick.all && pick.has(id)} mark={(r) => <Logo id={r.team.id} size={18} />} />
+              })}
+            </div>
+          ))}
+        </div>
+      )}
       <p className="sample">From ESPN{nba.updatedAt ? ` · updated ${ago(nba.updatedAt)} ago` : ''}.</p>
     </div>
   )
@@ -240,15 +265,19 @@ export function NbaInjuries() {
       <TeamBar />
       <input className="nba-search" type="search" placeholder="Find a player" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a player" />
       {teams.length === 0 && <p className="empty">No injuries listed for your teams.</p>}
+      <Cols min={290} className="gap">
       {teams.map((id) => {
         const list = nba.injuries.filter((i) => i.team === id && match(i.name))
         if (!list.length) return null
         return (
-          <Section key={id} title={nbaTeam(id)?.name ?? id}>
+          <Block key={id} w={list.length + 1}>
+          <Section title={nbaTeam(id)?.name ?? id}>
             <InjuryList list={list.map((i) => ({ name: i.name, status: i.status, note: i.note }))} />
           </Section>
+          </Block>
         )
       })}
+      </Cols>
       <p className="sample">ESPN's league injury report.</p>
     </div>
   )

@@ -8,6 +8,8 @@ import { matcher as sportsMatcher, outletName } from '../data/storytools'
 import type { Story } from '../data/types'
 import { ago } from '../lib/time'
 import { useApp } from '../state'
+import { Cols } from '../components/Cols'
+import { Trending } from '../components/SidePane'
 import { useRanked } from './Today'
 import { matcher as registerMatcher, outletOf as registerOutlet, useRegisterStories } from './register/parts'
 
@@ -118,12 +120,15 @@ export function Search({ open, activeId }: { open: (s: Story) => void; activeId?
           )}
         </section>
       )}
+      {!searching && <Trending pick={setQ} limit={10} />}
       {searching && (
         <div className="feed">
           {list.length === 0 && <Empty>Nothing on file mentions “{query}”. Follow it and its row fills in when a story does.</Empty>}
+          <Cols>
           {list.slice(0, 200).map((s) => (
             <StoryRow key={s.id} noDek story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />
           ))}
+          </Cols>
         </div>
       )}
     </div>
