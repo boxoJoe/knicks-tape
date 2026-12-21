@@ -694,35 +694,147 @@ export function parseElectionCalendar(wikitext: string, year: number): Election[
 // ---------- Story clustering: what every outlet is covering right now ----------
 const STOP = new Set('the a an and or of to in on for with at by from as is are was were be been after over into about amid says said will would could new more than that this its his her their they he she it not but who what when where why how vs us u.s. live updates news latest video watch report reports first last week day year years after before during under against between'.split(' '))
 const words = (t: string) => new Set(t.toLowerCase().replace(/['’]s\b/g, '').split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w)))
+const stemmed = new Map<string, string[]>()
+/** Headline words with their endings trimmed, so "passes", "passed" and "exports" match "pass" and "export". */
+export function stems(title: string): string[] {
+  let w = stemmed.get(title)
+  if (!w) {
+    w = [...new Set([...words(title)].map((x) => (x.length > 3 ? x.replace(/(?:ing|ed|es|e|(?<!s)s)$/, '') : x)))]
+    if (stemmed.size > 8000) stemmed.clear()
+    stemmed.set(title, w)
+  }
+  return w
+}
+// Words that turn up in any day's news. Sharing them says little about two headlines being one story, so they count for less.
+const EVERYDAY = new Set(stems('congress congressional house senate senator bill pass vote law trump president white administration democrat democratic republican court judge government state sends heads headed desk set take make get key time today night monday tuesday wednesday thursday friday saturday sunday game games season team win return returns practice start play'))
 export interface Cluster {
   lead: Story
   stories: Story[]
   outlets: string[]
 }
+const length = (m: Map<string, number>) => Math.sqrt([...m.values()].reduce((a, x) => a + x * x, 0))
+/** Turns text into weighted words of total length 1. A word weighs more the fewer headlines in the list use it. */
+function vectors(list: Story[]) {
+  const titles = new Set(list.map((s) => s.title))
+  const df = new Map<string, number>()
+  for (const t of titles) for (const w of stems(t)) df.set(w, (df.get(w) ?? 0) + 1)
+  return (text: string): [string, number][] => {
+    const v = stems(text).flatMap((w): [string, number][] => (df.has(w) ? [[w, (EVERYDAY.has(w) ? 0.4 : 1) * Math.log(1 + titles.size / df.get(w)!)]] : []))
+    const len = Math.hypot(...v.map(([, x]) => x)) || 1
+    return v.map(([w, x]) => [w, x / len])
+  }
+}
+/**
+ * Finds the story a stray headline belongs to when its wording alone is not enough: its summary has to match the
+ * group closely, and its headline has to be on the subject. Or its headline closely matches one already in the group.
+ */
+export function strayFinder(list: Story[], groups: Cluster[]) {
+  const vector = vectors(list)
+  const sums = groups.map((g) => {
+    const sum = new Map<string, number>()
+    for (const t of new Set(g.stories.map((s) => s.title))) for (const [w, x] of vector(t)) sum.set(w, (sum.get(w) ?? 0) + x)
+    return { g, sum, len: length(sum) }
+  })
+  // The headlines each group had to begin with: a joined stray must not pull in others after it.
+  const byWord = new Map<string, { g: Cluster; title: string; x: number }[]>()
+  for (const g of groups)
+    for (const title of new Set(g.stories.map((s) => s.title)))
+      for (const [w, x] of vector(title)) byWord.set(w, [...(byWord.get(w) ?? []), { g, title, x }])
+  const twin = (head: [string, number][]) => {
+    const near = new Map<string, number>()
+    for (const [w, x] of head)
+      for (const o of byWord.get(w) ?? []) {
+        const n = (near.get(o.title) ?? 0) + x * o.x
+        if (n >= 0.42) return o.g
+        near.set(o.title, n)
+      }
+    return undefined
+  }
+  return (s: Story): Cluster | undefined => {
+    const [head, full] = [vector(s.title), vector(`${s.title} ${(s.dek ?? '').slice(0, 240)}`)]
+    let best: Cluster | undefined
+    let score = 0.26
+    for (const { g, sum, len } of sums) {
+      const near = (v: [string, number][]) => v.reduce((a, [w, x]) => a + x * (sum.get(w) ?? 0), 0) / len
+      const n = near(full)
+      if (n >= score && near(head) >= 0.15) [best, score] = [g, n]
+    }
+    return best ?? twin(head)
+  }
+}
+
+interface Group {
+  stories: Story[]
+  /** Summed headline vectors (one per different headline) and their length. */
+  sum: Map<string, number>
+  len: number
+  titles: Set<string>
+}
+/** How close a headline must be to a group, and two groups to each other, to be the same story (0 to 1). */
+const JOIN = 0.24
+const MERGE = 0.3
+/**
+ * Groups headlines that tell the same story. Words count by how rare they are across the list, so "chip" and "export"
+ * tie headlines together where "House", "bill" and "Trump" do not. The result does not depend on the list's order.
+ */
 export function clusterStories(list: Story[], hours = 12, outletOf: (s: Story) => string, minOutlets = 3): Cluster[] {
   const cutoff = Date.now() - hours * 3600e3
-  const recent = list.filter((s) => new Date(s.publishedAt).getTime() > cutoff)
-  const groups: { w: Set<string>; stories: Story[] }[] = []
-  for (const s of recent) {
-    const w = words(s.title)
-    if (w.size < 3) continue
-    let best: (typeof groups)[number] | null = null
-    let bestScore = 0
-    for (const g of groups) {
-      let shared = 0
-      for (const x of w) if (g.w.has(x)) shared++
-      const score = shared / Math.min(w.size, g.w.size)
-      if (shared >= 3 && score >= 0.34 && score > bestScore) {
-        best = g
-        bestScore = score
-      }
-    }
-    if (best) {
-      best.stories.push(s)
-      for (const x of w) best.w.add(x)
-    } else groups.push({ w, stories: [s] })
+  const vector = vectors(list)
+  const groups = new Set<Group>()
+  const byWord = new Map<string, Set<Group>>()
+  /** The closest group to a set of weighted words, and how close. */
+  const nearest = (v: Iterable<[string, number]>, len: number, not?: Group) => {
+    const dot = new Map<Group, number>()
+    for (const [w, x] of v) for (const g of byWord.get(w) ?? []) if (g !== not) dot.set(g, (dot.get(g) ?? 0) + x * g.sum.get(w)!)
+    let best: Group | null = null
+    let score = 0
+    for (const [g, d] of dot) if (d / (g.len * len) > score) [best, score] = [g, d / (g.len * len)]
+    return { best, score }
   }
-  return groups
+  const add = (g: Group, v: Iterable<[string, number]>) => {
+    for (const [w, x] of v) {
+      g.sum.set(w, (g.sum.get(w) ?? 0) + x)
+      if (!byWord.has(w)) byWord.set(w, new Set())
+      byWord.get(w)!.add(g)
+    }
+    g.len = length(g.sum)
+  }
+
+  const recent = list.filter((s) => new Date(s.publishedAt).getTime() > cutoff && stems(s.title).length >= 3).sort((a, b) => a.publishedAt.localeCompare(b.publishedAt) || a.id.localeCompare(b.id))
+  const home = new Map<string, Group>()
+  for (const s of recent) {
+    const same = home.get(s.title)
+    if (same) {
+      same.stories.push(s)
+      continue
+    }
+    const v = vector(s.title)
+    const { best, score } = nearest(v, 1)
+    const g: Group = best && score >= JOIN ? best : { stories: [], sum: new Map(), len: 0, titles: new Set<string>() }
+    groups.add(g)
+    g.stories.push(s)
+    g.titles.add(s.title)
+    home.set(s.title, g)
+    add(g, v)
+  }
+  // Early headlines can start two groups for one story; bring those together, smallest first.
+  for (let check = groups; check.size; ) {
+    const changed = new Set<Group>()
+    for (const g of [...check].sort((a, b) => a.titles.size - b.titles.size)) {
+      if (!groups.has(g)) continue
+      const { best, score } = nearest(g.sum, g.len, g)
+      if (!best || score < (Math.min(g.titles.size, best.titles.size) === 1 ? JOIN : MERGE)) continue
+      for (const w of g.sum.keys()) byWord.get(w)!.delete(g)
+      groups.delete(g)
+      best.stories.push(...g.stories)
+      for (const t of g.titles) best.titles.add(t)
+      add(best, g.sum)
+      changed.delete(g)
+      changed.add(best)
+    }
+    check = changed
+  }
+  return [...groups]
     .map((g) => {
       const outlets = [...new Set(g.stories.map(outletOf))]
       const lead = [...g.stories].sort((a, b) => (b.hot ?? 50) - (a.hot ?? 50) || b.publishedAt.localeCompare(a.publishedAt))[0]

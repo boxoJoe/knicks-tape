@@ -4,15 +4,17 @@ import { Fragment, useMemo, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { PostRow, VideoRow } from '../../components/Social'
 import { SourceBar } from '../../components/SourceBar'
+import { BreakingBar } from '../../components/Topics'
 import { Crowd } from '../../components/Crowd'
 import { Chips, Empty, Monogram, StoryRow } from '../../components/ui'
 import { etDate } from '../../data/nba'
 import { NBA_TEAMS, nbaTeam, storyTeams, teamsIn } from '../../data/nba-teams'
 import { useTeamVideos } from '../../data/nba-state'
 import { sourceById } from '../../data/sources'
+import { frontPage } from '../../data/storytools'
 import type { Post, Story, Video } from '../../data/types'
 import { useApp } from '../../state'
-import { BreakingBar, Following, useFeed, useHighlights, useRanked, type Filter } from '../Today'
+import { Following, useFeed, useHighlights, useRanked, type Filter } from '../Today'
 import { searchFor } from '../Search'
 import { GameCard } from './NbaScores'
 import { HandleArt, Logo, TeamBar, usePick } from './parts'
@@ -130,10 +132,13 @@ export function NbaToday({ open, activeId, wide }: { open: (s: Story) => void; a
   const pick = usePick()
   const [filter, setFilter] = useState<Filter>('all')
   const [src, setSrc] = useState('all')
-  const { list: everything, breaking } = useRanked()
+  const { list: everything } = useRanked()
+  const page = useMemo(() => frontPage(everything, { hours: 3, want: (l) => pick.all || l.some((s) => pick.has(...storyTeams(s))) }), [everything, pick])
   const typed = useFeed(filter)
   const byType = useMemo(() => byTeam(typed, pick.has, pick.all), [typed, pick])
-  const feed = src === 'all' ? byType : byType.filter((s) => (s.outlet ? `g:${s.outlet}` : s.sourceId) === src)
+  const plain = filter === 'all' && src === 'all'
+  // The front page leaves out what the breaking bar already carries; a chosen filter or source shows all it has.
+  const feed = plain ? byType.filter((s) => !page.shown.has(s.id)) : src === 'all' ? byType : byType.filter((s) => (s.outlet ? `g:${s.outlet}` : s.sourceId) === src)
   const sourceOpts = useMemo(() => {
     const m = new Map<string, { id: string; label: string; count: number; sourceId: string }>()
     for (const s of byType) {
@@ -148,8 +153,6 @@ export function NbaToday({ open, activeId, wide }: { open: (s: Story) => void; a
   const hl = useHighlights()
   const highlights = pick.all ? hl : hl.filter((v) => pick.has(...videoTeams(v)))
   const posts = usePosts()
-  const plain = filter === 'all' && src === 'all'
-  const brk = breaking.filter((b) => pick.all || b.stories.some((s) => pick.has(...storyTeams(s))))
   const beat = posts.length > 0 && (
     <section className="module">
       <h2 className="h2">The beat</h2>
@@ -168,7 +171,7 @@ export function NbaToday({ open, activeId, wide }: { open: (s: Story) => void; a
       <Hero />
       <TeamBar />
       <Tonight />
-      <BreakingBar items={brk} open={open} />
+      <BreakingBar topics={page.breaking} open={open} />
       <Following stories={everything} pick={(f) => searchFor(app.brand, f, app.setSearchQ)} />
       <div className="filters">
         <Chips value={filter} options={FILTERS} onChange={(f) => { setFilter(f); setSrc('all') }} />
