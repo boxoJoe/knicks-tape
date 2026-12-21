@@ -59,7 +59,7 @@ interface BskyFeedItem {
   post: {
     uri: string
     author: { handle: string; displayName?: string; avatar?: string }
-    record: { text: string; createdAt: string; reply?: unknown }
+    record: { text: string; createdAt: string; reply?: unknown; facets?: { features?: { $type?: string; uri?: string }[] }[] }
     embed?: { images?: { thumb: string }[]; external?: { thumb?: string; title?: string; description?: string; uri?: string } }
     likeCount?: number
     repostCount?: number
@@ -82,6 +82,7 @@ const toPost = ({ post: p }: BskyFeedItem): Post => ({
   image: p.embed?.images?.[0]?.thumb ?? p.embed?.external?.thumb,
   linkTitle: p.record.text ? p.embed?.external?.title?.trim() || undefined : undefined,
   linkText: p.embed?.external?.description?.trim().slice(0, 400) || undefined,
+  link: p.embed?.external?.uri || p.record.facets?.flatMap((f) => f.features ?? []).find((f) => f.$type === 'app.bsky.richtext.facet#link' && f.uri)?.uri || undefined,
   long: /\n/.test(p.record.text) ? p.record.text.replace(/\n{3,}/g, '\n\n').trim() : undefined,
 })
 

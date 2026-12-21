@@ -1,6 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Browser } from '@capacitor/browser'
-import { Capacitor } from '@capacitor/core'
 import { Icon } from '../components/Icon'
 import { browserParse, canExtract, extractText, webGet } from '../data/extract'
 import { fetcher } from '../data/feeds'
@@ -10,7 +8,7 @@ import { sourceById } from '../data/sources'
 import type { Story } from '../data/types'
 import { agoText } from '../lib/time'
 import { useApp } from '../state'
-import { routedUrl, type ReadOnRoute } from '../lib/readOn'
+import { openRouted, routedUrl, type ReadOnRoute } from '../lib/readOn'
 
 const CTA: Record<string, string> = { video: 'Watch on', podcast: 'Listen on', social: 'Open on' }
 
@@ -62,21 +60,6 @@ function UnlockHere() {
       </div>
     </form>
   )
-}
-
-function openOriginal(e: React.MouseEvent, url: string, route: ReadOnRoute) {
-  // Shortcuts: a shortcuts:// link. Leaving the page for it hands it to iOS, which opens the Shortcuts app
-  // (in the iOS app, Capacitor passes non-web links to the system the same way).
-  if (route === 'shortcut') {
-    e.preventDefault()
-    window.location.href = url
-    return
-  }
-  // In the iOS app, open in SFSafariViewController (has Safari Reader + your logins).
-  if (Capacitor.isNativePlatform()) {
-    e.preventDefault()
-    Browser.open({ url, presentationStyle: 'popover' })
-  }
 }
 
 export function Reader({ story, onClose, asSheet }: { story: Story | null; onClose: () => void; asSheet: boolean }) {
@@ -158,7 +141,7 @@ export function Reader({ story, onClose, asSheet }: { story: Story | null; onClo
             ))}
           </div>
         )}
-        <a className={full ? 'primary ghost' : 'primary'} href={outUrl} target={route === 'shortcut' ? undefined : '_blank'} rel="noreferrer" onClick={(e) => openOriginal(e, outUrl, route)}>
+        <a className={full ? 'primary ghost' : 'primary'} href={outUrl} target={route === 'shortcut' ? undefined : '_blank'} rel="noreferrer" onClick={(e) => openRouted(e, outUrl, route)}>
           {full ? 'Open original on' : CTA[s.kind] ?? 'Read on'} {story.outlet ?? s.name} <Icon name="out" size={16} />
         </a>
       </div>

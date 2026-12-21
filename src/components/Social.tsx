@@ -3,15 +3,21 @@ import { sourceById } from '../data/sources'
 import { ago } from '../lib/time'
 import { Icon } from './Icon'
 import { Monogram } from './ui'
+import { useApp } from '../state'
+import { isArticleLink, openRouted, routedUrl } from '../lib/readOn'
 
 const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n))
 const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 
 /** Super tight post row: one meta line, the text, one counts line. */
 /** `full` (The Register's beat): the whole post with its line breaks, plus the headline and summary of the article it links to. */
+/** With the Unwall switch on in Settings, a post that links to an article opens that article through Unwall instead of the post. */
 export function PostRow({ p, full }: { p: Post; full?: boolean }) {
+  const route = useApp().readOnRoute
+  const unwall = route !== 'off' && !!p.link && isArticleLink(p.link)
+  const href = unwall ? routedUrl(p.link!, route) : p.url
   return (
-    <a className={full ? 'post full' : 'post'} href={p.url} target="_blank" rel="noreferrer">
+    <a className={full ? 'post full' : 'post'} href={href} target={unwall && route === 'shortcut' ? undefined : '_blank'} rel="noreferrer" onClick={unwall ? (e) => openRouted(e, href, route) : undefined}>
       <span className="av">
         {initials(p.name)}
         {p.avatar && <img src={p.avatar} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.display = 'none')} />}
