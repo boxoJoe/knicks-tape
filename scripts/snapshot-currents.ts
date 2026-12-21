@@ -22,7 +22,7 @@ import {
   parseMisoRtPrices, parseNyisoConstraints, parseNyisoDaPrices, parseNyisoEvents, parseNyisoForecast, parseNyisoGenOutages, parseNyisoLoad, parseNyisoOutages, parseNyisoRtPrices, parseReactors, parseSppConstraints, parseSppMtlf, parseSppRtPrices,
   frParagraphs, keepTracks, parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries,
 } from '../src/data/currents.ts'
-import { PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmViewerFuel, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerMcp, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
+import { parseNyisoReservePrices, parseNyisoZonalForecast, parseNyisoZonalLoad, parseIsoneConstraints, parseIsoneReservePrices, parseIsoneZonalForecast, parseIsoneZonalLoad, PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmViewerFuel, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerMcp, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
 
 const OUT = new URL('../src/data/currents.json', import.meta.url).pathname
 const CACHE = new URL('../.cache/', import.meta.url).pathname
@@ -243,13 +243,24 @@ async function nyiso(): Promise<IsoSnapshot> {
   const da = await step('NYISO day-ahead zone prices', async () => parseNyisoDaPrices(await get(`${op}/DAM_LBMP_ZONE/CSV/${day}/damlbmp_zone-${c.ymd}.csv`)), p.series.filter((x) => x.market === 'DA'))
   s.prices = rt.length ? withDa(rt, da) : p.prices
   s.series = [...da, ...rtSeries(p.series, rt.filter((r) => ['N.Y.C.', 'LONGIL', 'CAPITL', 'WEST', 'HUD VL'].includes(r.node.toUpperCase())))]
-  const actual = await step('NYISO load', async () => parseNyisoLoad(await get(`${op}/RT_ACTUAL_LOAD/CSV/${day}/pal-${c.ymd}.csv`)), p.load?.actual ?? [])
-  const latest = await step('NYISO load forecast', async () => parseNyisoForecast(await get(`${op}/ISO_LF/CSV/${day}/isolf-${c.ymd}.csv`)), p.load?.latest ?? [])
+  let palCsv = ''
+  let lfCsv = ''
+  const actual = await step('NYISO load', async () => parseNyisoLoad((palCsv = await get(`${op}/RT_ACTUAL_LOAD/CSV/${day}/pal-${c.ymd}.csv`))), p.load?.actual ?? [])
+  const latest = await step('NYISO load forecast', async () => parseNyisoForecast((lfCsv = await get(`${op}/ISO_LF/CSV/${day}/isolf-${c.ymd}.csv`))), p.load?.latest ?? [])
   // the forecast as published yesterday is today's day-ahead forecast
   const y = localDay('America/New_York', new Date(now.getTime() - 864e5))
   const yday = `${y.y}/${String(y.m).padStart(2, '0')}/${String(y.d).padStart(2, '0')}`
   const dayAhead = await step('NYISO day-ahead forecast', async () => parseNyisoForecast(await get(`${op}/ISO_LF/CSV/${yday}/isolf-${y.ymd}.csv`)), p.load?.dayAhead ?? [])
   s.load = mergeLoad(p.load, { actual, latest, dayAhead })
+  // The same two files carry every zone; reserve prices come from NYISO's real-time ancillary price file. No key, no cap.
+  const zl = palCsv ? await step('NYISO load by zone', async () => Object.fromEntries(parseNyisoZonalLoad(palCsv)), null as Record<string, { t: string; v: number }[]> | null, true) : null
+  const zf = lfCsv ? await step('NYISO load forecast by zone', async () => Object.fromEntries(parseNyisoZonalForecast(lfCsv)), null as Record<string, { t: string; v: number }[]> | null, true) : null
+  if (zl || zf) {
+    const zones = keepZones(p.zones, zl ? new Map(Object.entries(zl)) : undefined, zf ? new Map(Object.entries(zf)) : undefined, now.getTime())
+    if (zones.length) s.zones = zones
+  }
+  const rp = await step('NYISO reserve prices', async () => parseNyisoReservePrices(await get(`https://mis.nyiso.com/public/csv/rtasp/${c.ymd}rtasp.csv`)) ?? null, null as IsoSnapshot['reservePrices'] | null, true)
+  if (rp) s.reservePrices = rp
   s.mix = await mixStep(p, 'NYISO fuel mix', 'NYISO', async () => [...(needsYesterday(p) ? await orNone(get(`${op}/RT_FUEL_MIX/CSV/${yday}/rtfuelmix-${y.ymd}.csv`).then(parseNyisoFuelMix)) : []), ...parseNyisoFuelMix(await get(`${op}/RT_FUEL_MIX/CSV/${day}/rtfuelmix-${c.ymd}.csv`))])
   const rtc = await step('NYISO real-time constraints', async () => parseNyisoConstraints(await get(`${op}/LIMITING_CONSTRAINTS/CSV/current.csv`), 'RT'), p.constraints.filter((x) => x.market === 'RT'), true)
   const dac = await step('NYISO day-ahead constraints', async () => parseNyisoConstraints(await get(`${op}/DAM_LIMITING_CONSTRAINTS/CSV/${day}/DAMLimitingConstraints-${c.ymd}.csv`), 'DA'), p.constraints.filter((x) => x.market === 'DA'), true)
@@ -291,6 +302,35 @@ async function isone(): Promise<IsoSnapshot> {
     const old = needsYesterday(p) ? await orNone(get(`https://www.iso-ne.com/transform/csv/genfuelmix?start=${yd.ymd}`, { headers: H }).then(parseIsoneFuelMix)) : []
     return [...old, ...parseIsoneFuelMix(await get(`https://www.iso-ne.com/transform/csv/genfuelmix?start=${c.ymd}`, { headers: H }))]
   })
+  // Load by zone, reserve prices and binding constraints from ISO Express's own open files (no key, no monthly cap).
+  const NE = 'https://www.iso-ne.com/transform/csv'
+  const zl = await step('ISO-NE load by zone', async () => {
+    const yd = localDay('America/New_York', new Date(now.getTime() - 864e5))
+    const thin = !(p.zones ?? []).some((z) => z.actual.length > 12)
+    const day = (d: string) => get(`${NE}/fiveminuteestimatedzonalload?start=${d}&end=${d}`, { headers: H }).then(parseIsoneZonalLoad)
+    const m = new Map<string, { t: string; v: number }[]>()
+    for (const part of [thin ? await day(yd.ymd).then((x) => [...x]).catch(() => []) : [], [...(await day(c.ymd))]]) for (const [k, v] of part) m.set(k, [...(m.get(k) ?? []), ...v])
+    return Object.fromEntries(m)
+  }, null as Record<string, { t: string; v: number }[]> | null, true)
+  const zf = await step('ISO-NE load forecast by zone', async () => {
+    // one file a day; tomorrow's carries the hours past midnight
+    const tm = localDay('America/New_York', new Date(now.getTime() + 864e5))
+    const day = (d: string) => get(`${NE}/reliabilityregionloadforecast?start=${d}`, { headers: H }).then(parseIsoneZonalForecast)
+    const m = new Map<string, { t: string; v: number }[]>()
+    for (const part of [[...(await day(c.ymd))], await day(tm.ymd).then((x) => [...x]).catch(() => [])]) for (const [k, v] of part) m.set(k, [...(m.get(k) ?? []), ...v.filter((x) => !(m.get(k) ?? []).some((y) => y.t === x.t))])
+    return Object.fromEntries(m)
+  }, null as Record<string, { t: string; v: number }[]> | null, true)
+  if (zl || zf) {
+    const zones = keepZones(p.zones, zl ? new Map(Object.entries(zl)) : undefined, zf ? new Map(Object.entries(zf)) : undefined, now.getTime())
+    if (zones.length) s.zones = zones
+  }
+  const rp = await step('ISO-NE reserve prices', async () => parseIsoneReservePrices(await get(`${NE}/fiveminreserveprice?type=prelim&start=${c.ymd}&end=${c.ymd}`, { headers: H })) ?? null, null as IsoSnapshot['reservePrices'] | null, true)
+  if (rp) s.reservePrices = rp
+  const bc = await step('ISO-NE binding constraints', async () => parseIsoneConstraints(await get(`${NE}/fiveminconstraints?type=prelim&start=${c.ymd}&end=${c.ymd}`, { headers: H }), now.getTime()), null as IsoSnapshot['constraints'] | null, true)
+  if (bc) {
+    s.constraints = bc
+    s.constraintSource = 'ISO New England'
+  }
   s.updatedAt = iso(now)
   return s
 }
@@ -653,7 +693,7 @@ if (GS_KEY && GS_RICH) {
   for (const id of ['PJM', 'ERCOT', 'ISONE'] as IsoId[]) {
     const s = isos[id]
     const pickSet = pickGsConstraints(cat.sets, id)
-    if (!s || !pickSet || (id === 'PJM' && pjmViewerOk)) continue
+    if (!s || !pickSet || (id === 'PJM' && pjmViewerOk) || s.constraintSource === 'ISO New England') continue
     // read once an hour: a binding limit rarely comes and goes faster, and every row counts against the plan
     if (seen[id] && seen[id] > iso(new Date(now.getTime() - 55 * 60e3)) && s.constraintSource) continue
     const rows = await step(`${id} binding constraints (Grid Status ${pickSet.id})`, async () => parseGsConstraints(await gs(`datasets/${pickSet.id}/query?${new URLSearchParams({ time: 'latest', return_format: 'json', limit: '30' })}`), pickSet.market), null as Constraint[] | null, true)

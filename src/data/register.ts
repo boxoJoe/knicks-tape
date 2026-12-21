@@ -699,7 +699,7 @@ export interface Cluster {
   stories: Story[]
   outlets: string[]
 }
-export function clusterStories(list: Story[], hours = 12, outletOf: (s: Story) => string): Cluster[] {
+export function clusterStories(list: Story[], hours = 12, outletOf: (s: Story) => string, minOutlets = 3): Cluster[] {
   const cutoff = Date.now() - hours * 3600e3
   const recent = list.filter((s) => new Date(s.publishedAt).getTime() > cutoff)
   const groups: { w: Set<string>; stories: Story[] }[] = []
@@ -728,7 +728,7 @@ export function clusterStories(list: Story[], hours = 12, outletOf: (s: Story) =
       const lead = [...g.stories].sort((a, b) => (b.hot ?? 50) - (a.hot ?? 50) || b.publishedAt.localeCompare(a.publishedAt))[0]
       return { lead, stories: g.stories, outlets }
     })
-    .filter((c) => c.outlets.length >= 3)
+    .filter((c) => c.outlets.length >= minOutlets)
     .sort((a, b) => b.outlets.length - a.outlets.length)
 }
 
