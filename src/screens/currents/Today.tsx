@@ -2,10 +2,12 @@
 // deadlines and meetings, anything breaking, and the handful of stories that matter.
 import { useEffect, useMemo, useState } from 'react'
 import { PostRow } from '../../components/Social'
+import { BreakingRows } from '../../components/Topics'
 import { ISOS, type IsoSnapshot, type Point } from '../../data/currents'
 import { FUELS, priceColor, STRESS_COLOR, STRESS_WORD } from '../../data/currents-grid'
+import type { Cluster } from '../../data/register'
+import { frontPage } from '../../data/storytools'
 import type { Story, StoryTag } from '../../data/types'
-import { ago } from '../../lib/time'
 import { useApp } from '../../state'
 import { burstIds, ExtLink, Mod, outletOf, StoryList } from '../register/parts'
 import { MostCovered } from '../register/Briefing'
@@ -225,11 +227,10 @@ function Masthead() {
   )
 }
 
-function Breaking({ stories, open }: { stories: Story[]; open: (s: Story) => void }) {
+function Breaking({ topics, open }: { topics: Cluster[]; open: (s: Story) => void }) {
   const { cur } = useApp()
-  const hot = stories.filter((s) => s.tags.includes('breaking') && Date.now() - new Date(s.publishedAt).getTime() < 3 * 3600e3).slice(0, 2)
   const emergencies = ISOS.map((i) => ({ i, s: cur.isos[i.id]?.status })).filter((x) => x.s && (x.s.level === 'emergency' || x.s.level === 'alert'))
-  if (!hot.length && !emergencies.length) return null
+  if (!topics.length && !emergencies.length) return null
   return (
     <div className="reg-breaking cur-breaking" role="status">
       <b>{emergencies.length ? 'Grid alert' : 'Breaking'}</b>
@@ -239,11 +240,7 @@ function Breaking({ stories, open }: { stories: Story[]; open: (s: Story) => voi
             <strong>{i.short}: {s!.title}</strong> {s!.note && <small>{s!.note}</small>}
           </span>
         ))}
-        {hot.map((s) => (
-          <button key={s.id} onClick={() => open(s)}>
-            {s.title} <small>{outletOf(s)} · {ago(s.publishedAt)}</small>
-          </button>
-        ))}
+        <BreakingRows topics={topics} open={open} outlet={oneOutlet} />
       </div>
     </div>
   )
@@ -364,19 +361,20 @@ export function CurrentsToday({ open, activeId, go }: { open: (s: Story) => void
   const raw = useCurrentsStories()
   // Brattle has its own tab; the front page is the industry's news.
   const all = useMemo(() => raw.filter((s) => !(s.tags.includes('brattle') && s.tags.length === 1)), [raw])
+  // Trade news moves slower than the national wire and rests at weekends: four days, and two outlets make a story.
+  const page = useMemo(() => frontPage(all, { outlet: oneOutlet, hours: 96, minOutlets: 2, breakingLimit: 2, coveredLimit: 4 }), [all])
   const [more, setMore] = useState(false)
   return (
     <div className="screen today cur-front">
       <Masthead />
-      <Breaking stories={all} open={open} />
+      <Breaking topics={page.breaking} open={open} />
       <GridBoard go={go} />
       <Agenda go={go} />
-      {/* trade news moves slower than the national wire and rests at weekends: four days, and two outlets make a story */}
-      <MostCovered stories={all} open={open} limit={4} hours={96} minOutlets={2} outlet={oneOutlet} />
+      <MostCovered clusters={page.covered} open={open} hours={96} outlet={oneOutlet} />
       <Mod title="Top stories" className="cur-top-mod" action={<button className="reg-more" onClick={() => go('cur-news')}>All news</button>}>
         <Following stories={all} pick={(f) => searchFor('currents', f, app.setSearchQ)} />
-        <StoryList stories={all} open={open} activeId={activeId} limit={more ? 30 : 6} empty="No stories yet. Feeds refresh every 5 minutes." />
-        {!more && all.length > 6 && <button className="reg-more cur-more-wide" onClick={() => setMore(true)}>Show more stories</button>}
+        <StoryList stories={page.rest} open={open} activeId={activeId} limit={more ? 30 : 6} empty="No stories yet. Feeds refresh every 5 minutes." />
+        {!more && page.rest.length > 6 && <button className="reg-more cur-more-wide" onClick={() => setMore(true)}>Show more stories</button>}
         {more && <button className="reg-more cur-more-wide" onClick={() => go('cur-news')}>Open the news desk</button>}
       </Mod>
     </div>

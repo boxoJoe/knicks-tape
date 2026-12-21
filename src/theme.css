@@ -951,12 +951,17 @@ button.lb-row:hover { background: var(--surface2); }
 .story-search button { font: 700 13px/1 var(--text); padding: 9px 12px; border-radius: 999px; background: var(--surface2); color: var(--ink); min-height: 34px; }
 .story-search button.on { background: var(--orange); color: #050505; }
 .breaking-bar { display: grid; gap: 4px; }
-.breaking-bar button { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: baseline; text-align: start; padding: 9px 12px; border-radius: 10px; background: color-mix(in srgb, var(--loss) 12%, var(--surface)); border-inline-start: 4px solid var(--loss); color: var(--ink); }
-.breaking-bar b { grid-row: span 2; align-self: center; background: var(--loss); color: #fff; font-size: 11px; font-weight: 900; text-transform: uppercase; letter-spacing: .04em; padding: 4px 7px; border-radius: 5px; animation: breakpulse 2s ease-in-out infinite; }
-.breaking-bar span { font-weight: 800; font-size: 15.5px; line-height: 1.25; }
-.breaking-bar small { color: var(--muted); font-size: 12.5px; }
+.brk-topic { min-width: 0; }
+.breaking-bar .brk-topic { border-radius: 10px; background: color-mix(in srgb, var(--loss) 12%, var(--surface)); border-inline-start: 4px solid var(--loss); color: var(--ink); }
+.breaking-bar .brk-topic > button { display: grid; grid-template-columns: auto 1fr 18px; gap: 2px 10px; align-items: baseline; text-align: start; width: 100%; padding: 9px 12px; }
+.breaking-bar .brk-topic > button > .chev { grid-column: 3; grid-row: 1 / span 2; align-self: center; font-style: normal; font-size: 14px; color: var(--muted); }
+.breaking-bar .brk-topic > button > :is(span, small) { grid-column: 2; }
+.breaking-bar .reg-outlets { margin: 0 12px 6px; }
+.breaking-bar .brk-topic > button > b { grid-row: span 2; align-self: center; background: var(--loss); color: #fff; font-size: 11px; font-weight: 900; text-transform: uppercase; letter-spacing: .04em; padding: 4px 7px; border-radius: 5px; animation: breakpulse 2s ease-in-out infinite; }
+.breaking-bar .brk-topic > button > span { font-weight: 800; font-size: 15.5px; line-height: 1.25; }
+.breaking-bar .brk-topic > button > small { color: var(--muted); font-size: 12.5px; }
 @keyframes breakpulse { 50% { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { .breaking-bar b { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .breaking-bar .brk-topic > button > b { animation: none; } }
 .following ul { list-style: none; margin: 0; padding: 0; }
 .following li { display: grid; grid-template-columns: 1fr auto; align-items: center; border-bottom: 1px solid var(--line); }
 .following li:last-child { border-bottom: 0; }

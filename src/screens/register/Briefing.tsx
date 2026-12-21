@@ -4,12 +4,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { Chips } from '../../components/ui'
 import { PostRow } from '../../components/Social'
 import { SourceBar } from '../../components/SourceBar'
-import { clusterStories, CONFLICTS, REGIONS } from '../../data/register'
+import { BreakingRows, VersionList } from '../../components/Topics'
+import { clusterStories, CONFLICTS, REGIONS, type Cluster } from '../../data/register'
 import { sourceById } from '../../data/sources'
+import { frontPage } from '../../data/storytools'
 import type { Story, StoryTag } from '../../data/types'
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
-import { Monogram } from '../../components/ui'
 import { searchFor } from '../Search'
 import { arrivedAt, Bars, DESK_COLOR, DESKS, fmtDate, fmtTime, hourly, MastArt, matcher, Mod, outletOf, pct, QuoteTile, Spark, StoryList, useRegisterPosts, useRegisterStories, type Desk, askConflict } from './parts'
 import { useWire, WireList } from './Wire'
@@ -64,18 +65,13 @@ function Masthead({ stories }: { stories: Story[] }) {
   )
 }
 
-function Breaking({ stories, open }: { stories: Story[]; open: (s: Story) => void }) {
-  const hot = stories.filter((s) => s.tags.includes('breaking') && Date.now() - new Date(s.publishedAt).getTime() < 3 * 3600e3).slice(0, 3)
-  if (!hot.length) return null
+function Breaking({ topics, open }: { topics: Cluster[]; open: (s: Story) => void }) {
+  if (!topics.length) return null
   return (
     <div className="reg-breaking" role="status">
       <b>Breaking</b>
       <div>
-        {hot.map((s) => (
-          <button key={s.id} onClick={() => open(s)}>
-            {s.title} <small>{outletOf(s)} · {ago(s.publishedAt)}</small>
-          </button>
-        ))}
+        <BreakingRows topics={topics} open={open} outlet={outletOf} />
       </div>
     </div>
   )
@@ -83,8 +79,7 @@ function Breaking({ stories, open }: { stories: Story[]; open: (s: Story) => voi
 
 /** The stories every newsroom is on right now: one row per story, outlets counted.
  *  Tap a row to drop down every outlet covering it; tap an outlet to read its version. */
-export function MostCovered({ stories, open, limit = 5, hours = 12, minOutlets = 3, outlet = outletOf }: { stories: Story[]; open: (s: Story) => void; limit?: number; hours?: number; minOutlets?: number; outlet?: (s: Story) => string }) {
-  const clusters = useMemo(() => clusterStories(stories, hours, outlet, minOutlets).slice(0, limit), [stories, limit, hours, minOutlets, outlet])
+export function MostCovered({ clusters, open, hours = 12, outlet = outletOf }: { clusters: Cluster[]; open: (s: Story) => void; hours?: number; outlet?: (s: Story) => string }) {
   const [expanded, setExpanded] = useState<string | null>(null)
   if (!clusters.length) return null
   const max = clusters[0].outlets.length
@@ -93,9 +88,6 @@ export function MostCovered({ stories, open, limit = 5, hours = 12, minOutlets =
       <ol className="reg-clusters">
         {clusters.map((c, i) => {
           const on = expanded === c.lead.id
-          // One row per outlet: its newest take on the story.
-          const byOutlet = new Map<string, Story>()
-          for (const s of [...c.stories].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))) if (!byOutlet.has(outlet(s))) byOutlet.set(outlet(s), s)
           return (
             <li key={c.lead.id} className={on ? 'on' : undefined}>
               <button aria-expanded={on} onClick={() => setExpanded(on ? null : c.lead.id)}>
@@ -111,23 +103,7 @@ export function MostCovered({ stories, open, limit = 5, hours = 12, minOutlets =
                 </span>
                 <span className="chev" aria-hidden="true">{on ? '▴' : '▾'}</span>
               </button>
-              {on && (
-                <ul className="reg-outlets">
-                  {[...byOutlet.entries()].map(([outlet, s]) => (
-                    <li key={s.id}>
-                      <button onClick={() => open(s)}>
-                        <Monogram sourceId={s.sourceId} size={22} />
-                        <span>
-                          <small>
-                            <b>{outlet}</b> · {ago(s.publishedAt)}
-                          </small>
-                          {s.title}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              {on && <VersionList stories={c.stories} open={open} outlet={outlet} />}
             </li>
           )
         })}
@@ -224,11 +200,11 @@ export function EconomyStrip({ go }: { go?: (r: string) => void }) {
   )
 }
 
-/** What landed while the reader was away: the stories most outlets picked up, and official actions. */
-function Away({ fresh, since, open, onShow, showing, onDone }: { fresh: Story[]; since: string; open: (s: Story) => void; onShow: () => void; showing: boolean; onDone: () => void }) {
+/** What landed while the reader was away: the stories most outlets picked up (minus those already up top), and official actions. */
+function Away({ fresh, shown, since, open, onShow, showing, onDone }: { fresh: Story[]; shown: Set<string>; since: string; open: (s: Story) => void; onShow: () => void; showing: boolean; onDone: () => void }) {
   const { reg } = useApp()
   const awayH = (Date.now() - new Date(since).getTime()) / 3600e3
-  const clusters = useMemo(() => (awayH >= 3 ? clusterStories(fresh, Math.min(36, awayH + 1), outletOf).slice(0, 5) : []), [fresh, awayH])
+  const clusters = useMemo(() => (awayH >= 3 ? clusterStories(fresh.filter((s) => !shown.has(s.id)), Math.min(36, awayH + 1), outletOf).slice(0, 5) : []), [fresh, shown, awayH])
   if (!fresh.length) return null
   const votes = reg.votes.filter((v) => v.date > since).length
   const docs = reg.docs.filter((d) => d.date > since && !/rule/i.test(d.kind)).length
@@ -298,6 +274,7 @@ function Following({ stories, pick, active }: { stories: Story[]; pick: (q: stri
 export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => void; activeId?: string; wide: boolean; go: (r: string) => void }) {
   const app = useApp()
   const all = useRegisterStories()
+  const page = useMemo(() => frontPage(all, { outlet: outletOf, coveredLimit: 5 }), [all])
   const [desk, setDesk] = useState<Desk>('all')
   const [src, setSrc] = useState('all')
   // Search has its own tab now (Joe, 2026-12-20); a Following row opens it.
@@ -317,7 +294,9 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
     }
     return all.filter((s) => s.tags.includes(desk as StoryTag))
   }, [all, desk, query, onlyNew, since, fresh])
-  const list = src === 'all' ? byDesk : byDesk.filter((s) => (s.outlet ? `g:${s.outlet}` : s.sourceId) === src)
+  const top = desk === 'all' && src === 'all' && query.length < 2 && !onlyNew
+  // The front page leaves out what Breaking and Most covered already carry; a chosen desk or source shows all it has.
+  const list = top ? byDesk.filter((s) => !page.shown.has(s.id)) : src === 'all' ? byDesk : byDesk.filter((s) => (s.outlet ? `g:${s.outlet}` : s.sourceId) === src)
   const sourceOpts = useMemo(() => {
     const m = new Map<string, { id: string; label: string; count: number; sourceId: string }>()
     for (const s of byDesk) {
@@ -334,14 +313,13 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
       <div className="posts">{posts.map((p) => <PostRow key={p.id} p={p} />)}</div>
     </Mod>
   )
-  const top = desk === 'all' && src === 'all' && query.length < 2 && !onlyNew
   return (
     <div className="screen today reg-front">
       <Masthead stories={all} />
-      <Breaking stories={all} open={open} />
-      {since && query.length < 2 && fresh.length > 0 && <Away fresh={fresh} since={since} open={open} showing={onlyNew} onShow={() => setOnlyNew(!onlyNew)} onDone={() => { setOnlyNew(false); app.markSeen() }} />}
+      <Breaking topics={page.breaking} open={open} />
+      {since && query.length < 2 && fresh.length > 0 && <Away fresh={fresh} shown={page.shown} since={since} open={open} showing={onlyNew} onShow={() => setOnlyNew(!onlyNew)} onDone={() => { setOnlyNew(false); app.markSeen() }} />}
       <Following stories={all} pick={(f) => searchFor('register', f, app.setSearchQ)} active={query} />
-      {top && <MostCovered stories={all} open={open} />}
+      {top && <MostCovered clusters={page.covered} open={open} />}
       <div className="filters">
         {query.length < 2 && <Chips value={desk} options={[...DESKS, ...REGIONS.map((r) => ({ id: `region:${r.id}` as Desk, label: r.label }))]} onChange={(d) => { setDesk(d); setSrc('all'); setOnlyNew(false) }} />}
         <SourceBar value={src} options={sourceOpts} total={byDesk.length} onChange={setSrc} />

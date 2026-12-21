@@ -3,12 +3,13 @@ import { PostRow, VideoRow } from '../components/Social'
 import { Skyline } from '../components/Skyline'
 import { Chips, Empty, StoryRow } from '../components/ui'
 import { SourceBar } from '../components/SourceBar'
+import { BreakingBar } from '../components/Topics'
 import { rankStories } from '../data/repository'
 import { lastGame, nextGame, ordinal, record } from '../data/sports'
 import { sourceById } from '../data/sources'
 import type { Story, StoryTag } from '../data/types'
 import { junk } from '../data/adapters'
-import { bursts, matcher, outletName, type Burst } from '../data/storytools'
+import { bursts, frontPage, matcher, outletName } from '../data/storytools'
 import { searchFor } from './Search'
 import { ago } from '../lib/time'
 import { gameDay, gameTime } from '../lib/time'
@@ -66,17 +67,16 @@ const NYY_FILTERS: { id: Filter; label: string }[] = [
 ]
 
 /** Every story on file, ranked, with bursts of coverage (4+ outlets inside 45 minutes) tagged Breaking. */
-export function useRanked(): { list: Story[]; breaking: Burst[] } {
+export function useRanked(): { list: Story[] } {
   const app = useApp()
   return useMemo(() => {
     // Reddit threads are no longer shown anywhere in the apps.
     const all = rankStories(app.feed.stories, app.enabled).filter((s) => sourceById(s.sourceId).feed?.type !== 'reddit' && !junk(s, sourceById(s.sourceId).topic))
     // The Snap: only the teams the fan picked (none picked = the whole league).
     const ranked = app.brand === 'snap' && app.snapTeams.length ? all.filter((s) => hits(storyTeams(s), app.snapTeams)) : all
-    const breaking = bursts(ranked)
-    const ids = new Set(breaking.flatMap((b) => b.stories.map((s) => s.id)))
+    const ids = new Set(bursts(ranked).flatMap((b) => b.stories.map((s) => s.id)))
     const list = ids.size ? ranked.map((s) => (ids.has(s.id) && !s.tags.includes('breaking') ? { ...s, tags: [...s.tags, 'breaking' as StoryTag] } : s)) : ranked
-    return { list, breaking }
+    return { list }
   }, [app.feed.stories, app.enabled, app.brand, app.snapTeams])
 }
 
@@ -180,25 +180,6 @@ function KnicksHero() {
   )
 }
 
-/** Four or more outlets on the same story inside 45 minutes. */
-export function BreakingBar({ items, open }: { items: Burst[]; open: (s: Story) => void }) {
-  if (!items.length) return null
-  return (
-    <section className="breaking-bar" aria-label="Breaking">
-      {items.slice(0, 3).map((b) => (
-        <button key={b.lead.id} onClick={() => open(b.lead)}>
-          <b>Breaking</b>
-          <span>{b.lead.title}</span>
-          <small>
-            {b.outlets.length} outlets · {ago(b.stories[0].publishedAt)} ago: {b.outlets.slice(0, 4).join(', ')}
-            {b.outlets.length > 4 ? '…' : ''}
-          </small>
-        </button>
-      ))}
-    </section>
-  )
-}
-
 /** Followed players, fighters, golfers or topics, each with its own row: stories in the last 24 hours and the newest headline. */
 export function Following({ stories, pick }: { stories: Story[]; pick: (q: string) => void }) {
   const { teamFollows, toggleTeamFollow } = useApp()
@@ -271,10 +252,12 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
   const app = useApp()
   const [filter, setFilter] = useState<Filter>('all')
   const [src, setSrc] = useState('all')
-  const { list: everything, breaking } = useRanked()
+  const { list: everything } = useRanked()
+  const page = useMemo(() => frontPage(everything, { hours: 3 }), [everything])
   const byType = useFeed(filter)
-  const feed = src === 'all' ? byType : byType.filter((s) => (s.outlet ? `g:${s.outlet}` : s.sourceId) === src)
   const plain = filter === 'all' && src === 'all'
+  // The front page leaves out what the breaking bar already carries; a chosen filter or source shows all it has.
+  const feed = plain ? byType.filter((s) => !page.shown.has(s.id)) : src === 'all' ? byType : byType.filter((s) => (s.outlet ? `g:${s.outlet}` : s.sourceId) === src)
   const sourceOpts = useMemo(() => {
     const m = new Map<string, { id: string; label: string; count: number; sourceId: string }>()
     for (const s of byType) {
@@ -317,7 +300,7 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
   return (
     <div className="screen today">
       <Hero />
-      <BreakingBar items={breaking} open={open} />
+      <BreakingBar topics={page.breaking} open={open} />
       <Following stories={everything} pick={(f) => searchFor(app.brand, f, app.setSearchQ)} />
       <div className="filters">
         <Chips value={filter} options={app.brand === 'ufc' ? UFC_FILTERS : app.brand === 'golf' ? GOLF_FILTERS : app.brand === 'nyy' ? NYY_FILTERS : FILTERS} onChange={(f) => { setFilter(f); setSrc('all') }} />
