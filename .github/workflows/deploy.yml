@@ -52,6 +52,7 @@ jobs:
           # Optional, free: Currents' PJM data (Data Miner 2) and EIA's hourly demand for utilities outside the markets
           PJM_API_KEY: ${{ secrets.PJM_API_KEY }}
           GRIDSTATUS_API_KEY: ${{ secrets.GRIDSTATUS_API_KEY }}
+          GRIDSTATUS_RICH: ${{ vars.GRIDSTATUS_RICH }}
           EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
           VITE_SHA: ${{ github.sha }}
           # Optional: live fan reactions on Game Day. A Reddit "installed app" client ID (not secret) and a

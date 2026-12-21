@@ -296,6 +296,11 @@ export function parsePjmViewerConstraints(xml: string, nowMs: number): Constrain
   return [...by.values()].sort((a, b) => Math.abs(b.shadow) - Math.abs(a.shadow))
 }
 const decodeXml = (s: string) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ')
+/** Generation by fuel, as the public pie shows it, stamped with the hour it was read. */
+export function parsePjmViewerFuel(json: string, hour: string): MixRow[] {
+  const d = JSON.parse(json) as { series?: { data?: { name?: string; y?: number }[] }[] }
+  return parsePjmFuelMix((d.series?.[0]?.data ?? []).filter((x) => x.name && Number.isFinite(x.y)).map((x) => ({ datetime_beginning_utc: hour, fuel_type: x.name!, mw: x.y! })))
+}
 /** One area's load reading folded to the hourly shape the zone picker uses. */
 export function pjmViewerZone(area: string, load: LoadSeries): ZoneLoad {
   const hourly = (pts: Point[]) => [...new Map(pts.map((p) => [`${p.t.slice(0, 13)}:00:00.000Z`, p.v])).entries()].map(([t, v]) => ({ t, v }))
