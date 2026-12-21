@@ -353,17 +353,34 @@ export function parseMisoOutages(text: string, nowMs: number): OutageRead {
 }
 /** SPP's "Capacity of Generation on Outage": hourly MW for the next seven days, posted each morning. Hours ending, GMT. */
 export function parseSppOutages(text: string, nowMs: number): OutageRead {
-  const pts = table(text)
-    .map((r) => {
-      const raw = (pick(r, /^Market ?Hour/i) ?? '').trim()
-      const end = !raw ? NaN : /[zZ]$|[+-]\d{2}:?\d{2}$/.test(raw) ? new Date(raw).getTime() : new Date(gmt(raw)).getTime()
-      return { t: Number.isFinite(end) ? new Date(end - 3600e3).toISOString() : '', v: round(num(pick(r, /Outaged? ?MW/i)), 0) }
-    })
-    .filter((p) => p.t && Number.isFinite(p.v))
-    .sort((a, b) => a.t.localeCompare(b.t))
+  // The file carries several rows an hour (parts and their total), told apart by any other text column.
+  const hours = new Map<string, { kind: string; v: number }[]>()
+  for (const r of table(text)) {
+    const raw = (pick(r, /^\s*Market ?Hour/i) ?? '').trim()
+    const end = !raw ? NaN : /[zZ]$|[+-]\d{2}:?\d{2}$/.test(raw) ? new Date(raw).getTime() : new Date(gmt(raw)).getTime()
+    const v = round(num(pick(r, /Outaged? ?MW/i)), 0)
+    if (!Number.isFinite(end) || !Number.isFinite(v)) continue
+    const kind = Object.entries(r).find(([k, val]) => !/Market ?Hour|MW/i.test(k) && /[a-z]/i.test(val ?? ''))?.[1]?.trim() ?? ''
+    const t = new Date(end - 3600e3).toISOString()
+    hours.set(t, [...(hours.get(t) ?? []), { kind, v }])
+  }
+  const total = (rows: { kind: string; v: number }[]) => rows.find((x) => /total|all/i.test(x.kind))?.v ?? Math.max(...rows.map((x) => x.v))
+  const pts = [...hours].map(([t, rows]) => ({ t, v: total(rows) })).sort((a, b) => a.t.localeCompare(b.t))
   if (!pts.length) throw new Error('empty')
   const at = nowPoint(pts, nowMs)
-  return { totals: [{ label: 'Generation on outage now', total: at.v, at: at.t }], series: [{ label: 'Generation on outage (MW, next 7 days)', points: pts }] }
+  const totals: OutageTotal[] = [{ label: 'Generation on outage now', total: at.v, at: at.t }]
+  for (const x of hours.get(at.t) ?? []) if (x.kind && !/total|all/i.test(x.kind) && x.v !== at.v) totals.push({ label: x.kind, total: x.v, at: at.t })
+  return { totals, series: [{ label: 'Generation on outage (MW, next 7 days)', points: pts }] }
+}
+/** First line and the distinct values of the short text columns of a CSV, for the build log when a new file is first read. */
+export function csvShape(text: string): string {
+  const rows = table(text)
+  const cols = Object.keys(rows[0] ?? {})
+  const kinds = cols
+    .map((c) => [c, [...new Set(rows.map((r) => (r[c] ?? '').trim()))]] as const)
+    .filter(([, vals]) => vals.length <= 12 && vals.some((v) => /[a-z]/i.test(v)) && !vals.some((v) => /\d{2}:\d{2}/.test(v)))
+    .map(([c, vals]) => `${c.trim()}=${vals.join('|')}`)
+  return `${rows.length} rows; columns ${cols.map((c) => c.trim()).join(',')}; ${kinds.join('; ')}`.slice(0, 600)
 }
 /** CAISO OASIS "Aggregated Generation Outages": hourly MW out by trading hub and fuel category. */
 export function parseCaisoOutages(text: string, nowMs: number): OutageRead {
@@ -389,17 +406,29 @@ export function parseCaisoOutages(text: string, nowMs: number): OutageRead {
     if (/^aggregat/i.test(x.cat)) cell.get(k)!.agg = x.v
     else cell.get(k)!.parts.set(x.cat, x.v)
   }
+  // per hour: each hub's MW. A hub that equals the sum of the others is the system total, not one more hub.
+  const hubs = new Map<string, Map<string, { v: number; parts: Map<string, number> }>>()
+  for (const [k, c] of cell) {
+    const [t, hub] = k.split('|')
+    if (!hubs.has(t)) hubs.set(t, new Map())
+    hubs.get(t)!.set(hub, { v: c.agg ?? [...c.parts.values()].reduce((a, b) => a + b, 0), parts: c.parts })
+  }
   const total = new Map<string, number>()
   const cats = new Map<string, Map<string, number>>()
-  for (const [k, c] of cell) {
-    const t = k.split('|')[0]
-    total.set(t, (total.get(t) ?? 0) + (c.agg ?? [...c.parts.values()].reduce((a, b) => a + b, 0)))
-    for (const [cat, v] of c.parts) {
-      if (!cats.has(cat)) cats.set(cat, new Map())
-      cats.get(cat)!.set(t, (cats.get(cat)!.get(t) ?? 0) + v)
-    }
+  for (const [t, m] of hubs) {
+    const list = [...m.entries()]
+    const sum = list.reduce((a, [, x]) => a + x.v, 0)
+    const whole = list.find(([hub, x]) => /^(caiso|all|total|system)/i.test(hub) || (list.length > 2 && Math.abs(x.v - (sum - x.v)) <= 0.02 * x.v))
+    const counted = whole ? list.filter((e) => e !== whole) : list
+    total.set(t, whole ? whole[1].v : sum)
+    for (const [, x] of whole && whole[1].parts.size ? [whole] : counted)
+      for (const [cat, v] of x.parts) {
+        if (!cats.has(cat)) cats.set(cat, new Map())
+        cats.get(cat)!.set(t, (cats.get(cat)!.get(t) ?? 0) + v)
+      }
   }
-  const pts = [...total].map(([t, v]) => ({ t, v: round(v, 0) })).sort((a, b) => a.t.localeCompare(b.t))
+  // the report runs a month out; the week ahead is what is firm enough to chart
+  const pts = [...total].map(([t, v]) => ({ t, v: round(v, 0) })).sort((a, b) => a.t.localeCompare(b.t)).filter((p) => new Date(p.t).getTime() < nowMs + 8 * 864e5)
   const at = nowPoint(pts, nowMs)
   const totals: OutageTotal[] = [{ label: 'All generation', total: at.v, at: at.t }]
   for (const [cat, m] of cats) {
