@@ -22,7 +22,7 @@ import {
   parseMisoRtPrices, parseNyisoConstraints, parseNyisoDaPrices, parseNyisoEvents, parseNyisoForecast, parseNyisoGenOutages, parseNyisoLoad, parseNyisoOutages, parseNyisoRtPrices, parseReactors, parseSppConstraints, parseSppMtlf, parseSppRtPrices,
   frParagraphs, keepTracks, parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries,
 } from '../src/data/currents.ts'
-import { PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerMcp, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
+import { PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmViewerFuel, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerMcp, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
 
 const OUT = new URL('../src/data/currents.json', import.meta.url).pathname
 const CACHE = new URL('../.cache/', import.meta.url).pathname
@@ -326,70 +326,30 @@ const gs = (path: string): Promise<string> => {
   return mine
 }
 
-async function pjmGridStatus(p: IsoSnapshot): Promise<IsoSnapshot> {
-  const s: IsoSnapshot = { ...p, missing: [] }
-  const q = (dataset: string, from: Date, to: Date, extra: Record<string, string> = {}) => gs(`datasets/${dataset}/query?${new URLSearchParams({ start_time: iso(from), end_time: iso(to), return_format: 'json', limit: '2000', ...extra })}`)
+// The free plan allows 250 requests a calendar month (seen in /v1/api_usage), so Grid Status is asked for one thing only:
+// the day-ahead price of every PJM zone and hub, once a day. Everything else PJM comes from its public Data Viewer.
+// Set the repository variable GRIDSTATUS_RICH=1 on a paid plan to turn the every-run and hourly reads back on.
+const GS_RICH = process.env.GRIDSTATUS_RICH === '1'
+async function pjmGridStatusDayAhead(p: IsoSnapshot): Promise<PriceSeries[]> {
+  let daAll = (p.daTable ?? []).filter((x) => x.points.length)
+  // on file and reaching six hours ahead for more than the Data Viewer's four places: nothing to ask
+  const reach = daAll.length > 8 ? (daAll[0]?.points.at(-1)?.t ?? '') : ''
+  const asked = cache<{ at?: string }>('currents-gs-da.json', {})
+  if (reach >= iso(new Date(now.getTime() + 6 * 3600e3)) || (asked.at ?? '') > iso(new Date(now.getTime() - 3 * 3600e3))) return daAll
+  keep('currents-gs-da.json', { at: iso(now) }) // asked: not again for three hours, whatever comes back
+  const hour = new Date(Math.floor(now.getTime() / 3600e3) * 3600e3)
   const places = { filter_column: 'location_type', filter_value: 'HUB,ZONE', filter_operator: 'in', columns: 'interval_start_utc,location,location_type,lmp,congestion' }
-  const label = (n: string, zone: boolean) => PJM_HUBS[n] ?? (zone ? `${n} zone` : n)
-  const tenAgo = new Date(now.getTime() - 10 * 60e3)
-  // Ask only for intervals not yet on file, so no row is ever paid for twice.
-  const after = (t: string | undefined) => (t && new Date(t).getTime() + 60e3 > tenAgo.getTime() ? new Date(new Date(t).getTime() + 60e3) : tenAgo)
-  let rtFailed = false
-  const rtRows = await step('PJM zone + hub prices (Grid Status)', async () => {
-    try {
-      return parseGsLmp(await q('pjm_lmp_real_time_5_min', after(p.prices[0]?.at), now, places))
-    } catch (e) {
-      rtFailed = true
-      throw e
-    }
-  }, [], true)
-  const newest = new Map<string, PriceRow & { zone: boolean }>()
-  for (const r of rtRows) newest.set(r.location, { node: r.location, label: label(r.location, r.zone), rt: r.lmp, congestion: r.congestion, at: r.t, zone: r.zone })
-  // Day-ahead is published once a day: read it when the table on file does not reach six hours ahead.
-  let daAll = p.daTable ?? []
-  const reach = daAll[0]?.points.at(-1)?.t ?? ''
-  if (reach < iso(new Date(now.getTime() + 6 * 3600e3))) {
-    const hour = new Date(Math.floor(now.getTime() / 3600e3) * 3600e3)
-    const rows = await step('PJM day-ahead zone + hub prices (Grid Status)', async () => parseGsLmp(await q('pjm_lmp_day_ahead_hourly', new Date(hour.getTime() - 2 * 3600e3), new Date(hour.getTime() + 34 * 3600e3), places)), [])
-    const fresh: PriceSeries[] = []
-    for (const r of rows) {
-      const l = label(r.location, r.zone)
-      let ser = fresh.find((x) => x.label === l)
-      if (!ser) fresh.push((ser = { label: l, market: 'DA', points: [] }))
-      ser.points.push({ t: r.t, v: r.lmp })
-    }
-    if (fresh.length) daAll = fresh
+  const rows = await step('PJM day-ahead zone + hub prices (Grid Status)', async () => parseGsLmp(await gs(`datasets/pjm_lmp_day_ahead_hourly/query?${new URLSearchParams({ start_time: iso(new Date(hour.getTime() - 2 * 3600e3)), end_time: iso(new Date(hour.getTime() + 34 * 3600e3)), return_format: 'json', limit: '2000', ...places })}`)), [])
+  const fresh: PriceSeries[] = []
+  for (const r of rows) {
+    const l = PJM_HUBS[r.location] ?? (r.zone ? `${r.location} zone` : r.location)
+    let ser = fresh.find((x) => x.label === l)
+    if (!ser) fresh.push((ser = { label: l, market: 'DA', points: [] }))
+    ser.points.push({ t: r.t, v: r.lmp })
   }
-  s.daTable = daAll
-  const charted = ['WESTERN HUB', 'EASTERN HUB', 'AEP-DAYTON HUB', 'DOMINION HUB', 'N ILLINOIS HUB'].map((n) => PJM_HUBS[n])
-  const da = daAll.filter((x) => charted.includes(x.label))
-  // the named hubs first, then the zones, then the remaining hubs
-  const rank = (r: PriceRow & { zone: boolean }) => (PJM_HUBS[r.node] ? 0 : r.zone ? 1 : 2)
-  const rt: PriceRow[] = [...newest.values()].sort((a, b) => rank(a) - rank(b) || a.node.localeCompare(b.node)).map(({ zone: _z, ...r }) => r)
-  if (rt.length) {
-    s.prices = withDa(rt, daAll)
-    s.series = [...da, ...rtSeries(p.series.filter((x) => charted.includes(x.label)), rt.filter((r) => charted.includes(r.label)))]
-  }
-  const load = pjmViewerOk ? [] : await step('PJM load (Grid Status)', async () => parseGsLoad(await q('pjm_load', after(p.load?.actual.at(-1)?.t), now)), [] as Point[], true)
-  if (load.length) {
-    const cut = iso(new Date(now.getTime() - 26 * 3600e3))
-    const have = new Set(load.map((x) => x.t))
-    s.load = mergeLoad(p.load, { actual: [...(p.load?.actual ?? []).filter((x) => x.t >= cut && !have.has(x.t)), ...load].sort((a, b) => a.t.localeCompare(b.t)) })
-  }
-  // PJM's fuel mix is hourly and arrives late, so only hours after the newest one on file are asked for.
-  const mixLast = p.mix?.rows.at(-1)?.t
-  const mixFrom = new Date(Math.max(now.getTime() - 6 * 3600e3, mixLast ? new Date(mixLast).getTime() + 60e3 : 0))
-  const mixNew = await step('PJM fuel mix (Grid Status)', async () => parseGsFuelMix(await q('pjm_fuel_mix', mixFrom, now)), [] as MixRow[], !!mixLast && now.getTime() - new Date(mixLast).getTime() < 3 * 3600e3)
-  if (mixNew.length) s.mix = keepMix(p.mix, mixNew, 'Grid Status', now.getTime())
-  if (rt.length || load.length) s.updatedAt = iso(now)
-  if (rt.length) s.constraintSource = p.constraintSource
-  // No price newer than half an hour means Grid Status is refusing or down (a spent allowance, say):
-  // flag it, so the caller falls back to PJM's own API where there is a key, or to the keyless EIA load and border price.
-  const newestAt = s.prices[0]?.at
-  if (rtFailed || !newestAt || now.getTime() - new Date(newestAt).getTime() > 30 * 60e3) s.missing = ['Grid Status (no fresh prices)']
-  return s
+  if (fresh.length) daAll = fresh
+  return daAll
 }
-
 
 // ---------- PJM's public Data Viewer: no key, no allowance ----------
 // The same small files PJM's own public displays load. Calls are spaced, and the per-area load is read once an hour.
@@ -463,6 +423,13 @@ async function pjmViewer(p: IsoSnapshot): Promise<{ s: IsoSnapshot; own?: Viewer
     }, [] as NonNullable<IsoSnapshot['zones']>)
     if (zones.length) s.zones = zones.map((z) => ({ ...z, actual: z.actual.filter((x) => x.t >= cut) })).sort((a, b) => a.name.localeCompare(b.name))
   }
+  // generation by fuel, posted hourly
+  const mixLast = p.mix?.rows.at(-1)?.t ?? ''
+  if (mixLast < iso(new Date(now.getTime() - 50 * 60e3))) {
+    const hour = new Date(Math.floor(now.getTime() / 3600e3) * 3600e3)
+    const mixNew = await step('PJM fuel mix (Data Viewer)', async () => parsePjmViewerFuel(await dv('genbyfuel?renewable=false'), iso(hour)), [] as MixRow[], true)
+    if (mixNew.length) s.mix = keepMix(p.mix, mixNew, 'PJM Data Viewer', now.getTime())
+  }
   // prices: four places with real-time and day-ahead, plus the dashboard's snapshot tiles
   const lmp = await step('PJM prices (Data Viewer)', async () => {
     const l = parsePjmViewerLmp(await dv('lmp?lmpType=BOTH&timeframe=HR36'))
@@ -490,15 +457,19 @@ async function pjm(): Promise<IsoSnapshot> {
   const { s: p, own } = await pjmViewer(p0)
   const viewerOnly = (): IsoSnapshot => (own ? { ...p, ...own, missing: [] } : { ...p, missing: ['PJM Data Viewer'] })
   const key = process.env.PJM_API_KEY?.trim()
-  // Grid Status adds every zone and hub price (the public displays show eight places) for as long as its allowance lasts.
-  if (process.env.GRIDSTATUS_API_KEY?.trim()) {
-    const g = await pjmGridStatus(p)
-    if (!g.missing?.length) return g
-    report.push(`note PJM: Grid Status returned no fresh prices, so ${key ? "PJM's own API is used" : own ? "prices come from PJM's public Data Viewer (eight places)" : "load comes from EIA and the price from NYISO's PJM border"} this run`)
-    if (!key) return viewerOnly()
+  // Grid Status adds the day-ahead price of every zone and hub, once a day; real-time prices are the Data Viewer's eight places.
+  if (own && !key) {
+    const cut = iso(new Date(now.getTime() - 3 * 3600e3))
+    const gsDa = process.env.GRIDSTATUS_API_KEY?.trim() ? (await pjmGridStatusDayAhead(p0)).map((x) => ({ ...x, points: x.points.filter((q) => q.t >= cut) })).filter((x) => x.points.length) : []
+    // the fuller table wins for a place both have, since it runs through tomorrow
+    const daTable = [...gsDa, ...own.daTable.filter((x) => !gsDa.some((y) => y.label === x.label))]
+    const live = withDa(own.prices, daTable)
+    const rest = withDa(daTable.filter((x) => !live.some((r) => r.label === x.label)).map((x) => ({ node: x.label, label: x.label })), daTable).filter((r) => Number.isFinite(r.da))
+    const charted = own.series.filter((x) => x.market === 'RT').map((x) => x.label)
+    return { ...p, prices: [...live, ...rest], series: [...daTable.filter((x) => charted.includes(x.label)), ...own.series.filter((x) => x.market === 'RT')], daTable, missing: [] }
   }
   if (!key) {
-    if (!own) report.push('note PJM: neither Grid Status nor the Data Viewer answered, so load comes from EIA and the price from NYISO\'s PJM border')
+    report.push('note PJM: the Data Viewer did not answer, so load comes from EIA and the price from NYISO\'s PJM border')
     return viewerOnly()
   }
   const s: IsoSnapshot = { ...p, missing: [] }
@@ -664,7 +635,7 @@ for (const id of Object.keys(isos) as IsoId[]) {
 }
 
 // ---------- Grid Status: binding constraints for the operators whose own feed gives none ----------
-if (GS_KEY) {
+if (GS_KEY && GS_RICH) {
   type Cat = { at: string; sets: GsDataset[] }
   let cat = cache<Cat>('currents-gs-catalog.json', { at: '', sets: [] })
   if (!cat.sets.length || cat.at < iso(new Date(now.getTime() - 7 * 86400e3))) {
@@ -737,11 +708,28 @@ if (GS_KEY) {
     seen[`rp:${id}`] = iso(now)
     if (got) s.reservePrices = got
   }
-  // a price read more than three hours ago is no longer "now"
-  for (const s of Object.values(isos)) if (s?.reservePrices && s.reservePrices.at < iso(new Date(now.getTime() - 3 * 3600e3))) delete s.reservePrices
   keep('currents-gs-constraints.json', seen)
-// Once an hour, or whenever a call was turned away, log the plan's allowance and its rate limits.
-if (now.getUTCMinutes() < 6 || gsLimited) {
+}
+// Whatever fed them, readings that have aged out are dropped rather than shown as current.
+for (const s of Object.values(isos)) {
+  if (!s) continue
+  // a reserve price read more than three hours ago is no longer "now"
+  if (s.reservePrices && s.reservePrices.at < iso(new Date(now.getTime() - 3 * 3600e3))) delete s.reservePrices
+  if (s.zones && s.id !== 'PJM') {
+    const z = keepZones(s.zones, undefined, undefined, now.getTime()).filter((x) => x.actual.length)
+    if (z.length) s.zones = z
+    else delete s.zones
+  }
+  // constraints that came from Grid Status are not refreshed without the paid plan's hourly reads
+  if (s.constraintSource === 'Grid Status' && !GS_RICH) {
+    s.constraints = []
+    delete s.constraintSource
+  }
+}
+// Once a day, or whenever a call was turned away, log the plan's allowance.
+const usageAsked = cache<{ at?: string }>('currents-gs-usage.json', {})
+if (GS_KEY && (gsLimited || (usageAsked.at ?? '') < iso(new Date(now.getTime() - 24 * 3600e3)))) {
+  keep('currents-gs-usage.json', { at: iso(now) })
   try {
     const u = JSON.parse(await gs('api_usage')) as { plan_name?: string; limits?: Record<string, number>; current_period_usage?: Record<string, number>; current_usage_period_start?: string; current_usage_period_end?: string }
     const l = u.limits ?? {}
@@ -749,7 +737,6 @@ if (now.getUTCMinutes() < 6 || gsLimited) {
   } catch (e) {
     report.push(`note Grid Status usage: ${(e as Error).message.slice(0, 200)}`)
   }
-}
 }
 for (const s of Object.values(isos)) {
   const cm = s ? capacityMargin(s) : undefined

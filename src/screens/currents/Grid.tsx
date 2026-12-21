@@ -186,7 +186,7 @@ function LoadPanel({ s }: { s: IsoSnapshot }) {
 
 /** One priced place at a time: its real-time and day-ahead price now, and both through the day. */
 function PricePanel({ s }: { s: IsoSnapshot }) {
-  const rows = s.prices.filter((p) => Number.isFinite(p.rt))
+  const rows = s.prices.filter((p) => Number.isFinite(p.rt) || Number.isFinite(p.da))
   const [node, setNode] = useState(rows[0]?.node ?? '')
   const [all, setAll] = useState(false)
   const p = rows.find((x) => x.node === node) ?? rows[0]
@@ -196,7 +196,8 @@ function PricePanel({ s }: { s: IsoSnapshot }) {
   // five-minute points where they are kept, the 15-minute track for every other place
   const rt = rt5.length > track.length ? rt5 : track
   const da = (s.daTable?.find((x) => x.label === p.label) ?? s.series.find((x) => x.market === 'DA' && x.label === p.label))?.points ?? []
-  const gap = Number.isFinite(p.da) ? p.rt! - p.da! : undefined
+  const live = Number.isFinite(p.rt)
+  const gap = live && Number.isFinite(p.da) ? p.rt! - p.da! : undefined
   const series: ChartSeries[] = [
     { label: 'Real-time', color: '#22d3ee', points: rt, width: 2.4, fill: true },
     { label: 'Day-ahead', color: '#f59e0b', points: da, dash: true, step: true, width: 1.8 },
@@ -207,7 +208,7 @@ function PricePanel({ s }: { s: IsoSnapshot }) {
   const zones = rows.filter((x) => /zone/i.test(x.label))
   const opt = (x: (typeof rows)[number]) => (
     <option key={x.node} value={x.node}>
-      {x.label} · {fmtPrice(x.rt)}
+      {x.label} · {Number.isFinite(x.rt) ? fmtPrice(x.rt) : `${fmtPrice(x.da)} day-ahead`}
     </option>
   )
   return (
@@ -228,13 +229,13 @@ function PricePanel({ s }: { s: IsoSnapshot }) {
       <div className="cur-kpis">
         <div>
           <span>Real-time</span>
-          <b style={{ color: priceColor(p.rt) }}>{fmtPrice(p.rt)}</b>
-          <small>{p.at ? `as of ${fmtClock(p.at)}` : '$/MWh'}</small>
+          <b style={{ color: live ? priceColor(p.rt) : undefined }}>{live ? fmtPrice(p.rt) : '—'}</b>
+          <small>{!live ? 'not published live for this place' : p.at ? `as of ${fmtClock(p.at)}` : '$/MWh'}</small>
         </div>
         <div>
           <span>Day-ahead, this hour</span>
           <b>{fmtPrice(p.da)}</b>
-          <small>{gap === undefined ? 'not posted for this place' : `real time is ${gap >= 0 ? '+' : '−'}$${Math.abs(gap).toFixed(2)}`}</small>
+          <small>{!live ? 'what the day-ahead market cleared' : gap === undefined ? 'not posted for this place' : `real time is ${gap >= 0 ? '+' : '−'}$${Math.abs(gap).toFixed(2)}`}</small>
         </div>
         {p.congestion !== undefined && Number.isFinite(p.congestion) && (
           <div>
@@ -247,7 +248,7 @@ function PricePanel({ s }: { s: IsoSnapshot }) {
       <TimeChart series={series} unit="$/MWh" fmt={(v) => `$${Math.round(v)}`} from={start} to={end} label={`${p.label} prices`} />
       <p className="cur-note">Solid: real-time, collected every five minutes{rt === track && rt.length ? ' and kept in 15-minute steps' : ''}. Dashed steps: day-ahead hourly prices{da.length ? ', through tomorrow once that market has cleared' : ' (not posted for this place)'}.</p>
       <button className="reg-more" onClick={() => setAll(!all)} aria-expanded={all}>
-        {all ? 'Hide the comparison' : `Compare all ${rows.length} locations`}
+        {all ? 'Hide the comparison' : `Compare the ${rows.filter((x) => Number.isFinite(x.rt)).length} live locations`}
       </button>
       {all && <PriceLadder s={s} />}
     </>
