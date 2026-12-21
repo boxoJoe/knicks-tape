@@ -369,7 +369,9 @@ export function parseSppOutages(text: string, nowMs: number): OutageRead {
   if (!pts.length) throw new Error('empty')
   const at = nowPoint(pts, nowMs)
   const totals: OutageTotal[] = [{ label: 'Generation on outage now', total: at.v, at: at.t }]
-  for (const x of hours.get(at.t) ?? []) if (x.kind && !/total|all/i.test(x.kind) && x.v !== at.v) totals.push({ label: x.kind, total: x.v, at: at.t })
+  // SPP reports its main balancing area and its western one (SWPW) apart
+  const areas: Record<string, string> = { SPP: 'Main balancing area', SWPW: 'Western balancing area' }
+  for (const x of hours.get(at.t) ?? []) if (x.kind && !/total|all/i.test(x.kind) && x.v !== at.v) totals.push({ label: areas[x.kind.toUpperCase()] ?? x.kind, total: x.v, at: at.t })
   return { totals, series: [{ label: 'Generation on outage (MW, next 7 days)', points: pts }] }
 }
 /** First line and the distinct values of the short text columns of a CSV, for the build log when a new file is first read. */
@@ -380,7 +382,7 @@ export function csvShape(text: string): string {
     .map((c) => [c, [...new Set(rows.map((r) => (r[c] ?? '').trim()))]] as const)
     .filter(([, vals]) => vals.length <= 12 && vals.some((v) => /[a-z]/i.test(v)) && !vals.some((v) => /\d{2}:\d{2}/.test(v)))
     .map(([c, vals]) => `${c.trim()}=${vals.join('|')}`)
-  return `${rows.length} rows; columns ${cols.map((c) => c.trim()).join(',')}; ${kinds.join('; ')}`.slice(0, 600)
+  return `${rows.length} rows; columns ${cols.map((c) => c.trim()).join(',')}; ${kinds.join('; ')}`.slice(0, 1400)
 }
 /** CAISO OASIS "Aggregated Generation Outages": hourly MW out by trading hub and fuel category. */
 export function parseCaisoOutages(text: string, nowMs: number): OutageRead {
@@ -430,12 +432,12 @@ export function parseCaisoOutages(text: string, nowMs: number): OutageRead {
   // the report runs a month out; the week ahead is what is firm enough to chart
   const pts = [...total].map(([t, v]) => ({ t, v: round(v, 0) })).sort((a, b) => a.t.localeCompare(b.t)).filter((p) => new Date(p.t).getTime() < nowMs + 8 * 864e5)
   const at = nowPoint(pts, nowMs)
-  const totals: OutageTotal[] = [{ label: 'All generation', total: at.v, at: at.t }]
+  const totals: OutageTotal[] = [{ label: 'Out or derated, all generation', total: at.v, at: at.t }]
   for (const [cat, m] of cats) {
     const v = m.get(at.t)
     if (v !== undefined && !/not avail/i.test(cat)) totals.push({ label: cat[0].toUpperCase() + cat.slice(1).toLowerCase(), total: round(v, 0), at: at.t })
   }
-  return { totals, series: [{ label: 'Generation on outage (MW)', points: pts }] }
+  return { totals, series: [{ label: 'Capacity out or derated (MW)', points: pts }] }
 }
 
 // ---------- NYISO's own public files: load by zone (pal), zone forecast (isolf), reserve prices (rtasp) ----------
