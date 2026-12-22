@@ -372,8 +372,10 @@ export function CurrentsToday({ open, activeId, wide, go }: { open: (s: Story) =
   // Laid out by the room the page really has: the unfolded inner screen gets the desk layout, and
   // the page falls back to one column when a story is open beside it.
   const [box, width] = useWidth<HTMLDivElement>(typeof window === 'undefined' ? 390 : Math.min(window.innerWidth, wide ? 1200 : 760))
-  const big = width >= 620
-  const full = width >= 940
+  // every unfolded size gets the desk layout: 540 is the page's own width at the narrowest inner screen
+  const big = width >= 540
+  const two = width >= 700
+  const full = width >= 760
   const diag = useDiagnosis()
   const [picked, setPicked] = useState<IsoId | null>(null)
   // until a grid is picked, show the one under the most stress
@@ -403,7 +405,7 @@ export function CurrentsToday({ open, activeId, wide, go }: { open: (s: Story) =
       </div>
     )
   return (
-    <div className={`screen today cur-front big${full ? ' full' : ''}`} ref={box}>
+    <div className={`screen today cur-front big${width < 900 ? ' trim' : ''}${two ? ' two' : ''}${full ? ' full' : ''}`} ref={box}>
       <Masthead />
       <Breaking topics={page.breaking} open={open} />
       <div className="cur-desk">
