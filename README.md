@@ -24,7 +24,8 @@ npm run ios            # build, sync and open Xcode
 ```
 
 Then set the signing team, app icons and launch screen in Xcode and archive.
-Native plugins in use: `@capacitor/preferences` (settings → UserDefaults) and
+Native plugins in use: `@capacitor/preferences` (settings → UserDefaults; the website uses
+localStorage directly so a push can't lose them, see `src/lib/storage.ts`) and
 `@capacitor/haptics`. Push notifications would add `@capacitor/push-notifications`
 and back the toggles in Sources & alerts.
 
