@@ -54,23 +54,50 @@ export const SOURCES: Source[] = [
   { id: 'lok', name: 'Locked On Knicks', short: 'LOK', kind: 'podcast', access: 'free', url: 'https://www.lockedonpodcasts.com', color: '#e5132f' },
 ]
 
-/** Bluesky accounts whose posts fill The Beat. Handles are checked at build time. */
+/** A post about the Knicks: the team, its players, coach and front office (update with the roster). */
+const KNICKS_POST = String.raw`knick|\bnyk\b|brunson|karl-anthony|\bkat\b|anunoby|mikal|josh hart|mcbride|kolek|shamet|clarkson|alvarado|drummond|wiseman|dadiet|diawara|knecht|mike brown|leon rose|dolan`
+/** Writers who post about more than the Knicks: look further back and keep only the Knicks posts. */
+const MIXED = { match: KNICKS_POST, scan: 60 }
+
+/** Bluesky accounts whose posts fill The Beat (checked active 2026-12-21). */
 export const BLUESKY: Account[] = [
   { handle: 'jledwardsiii.bsky.social', name: 'James L. Edwards III', role: 'The Athletic' },
-  { handle: 'fredkatz.bsky.social', name: 'Fred Katz', role: 'The Athletic' },
+  { handle: 'fredkatz.bsky.social', name: 'Fred Katz', role: 'The Athletic', ...MIXED },
   { handle: 'sbondynba.bsky.social', name: 'Stefan Bondy', role: 'NY Post' },
   { handle: 'stevepopper.bsky.social', name: 'Steve Popper', role: 'Newsday' },
   { handle: 'krisplashed.bsky.social', name: 'Kristian Winfield', role: 'NY Daily News' },
-  { handle: 'tommybeernba.bsky.social', name: 'Tommy Beer', role: 'Knicks Centric' },
-  { handle: 'jonathanmacri.bsky.social', name: 'Jonathan Macri', role: 'Knicks Film School' },
+  { handle: 'tommybeernba.bsky.social', name: 'Tommy Beer', role: 'Knicks Centric', ...MIXED },
+  { handle: 'jonathanmacri.bsky.social', name: 'Jonathan Macri', role: 'Knicks Film School', ...MIXED },
   { handle: 'knickfilmskool.bsky.social', name: 'Knicks Film School', role: 'Fans' },
   { handle: 'postingandtoasting.bsky.social', name: 'Posting and Toasting', role: 'Fans' },
   { handle: 'theknickswall.bsky.social', name: 'The Knicks Wall', role: 'Fans' },
-  { handle: 'dannyb.bsky.social', name: 'DannyB', role: 'Fans' },
+  { handle: 'dannyb.bsky.social', name: 'DannyB', role: 'Fans', ...MIXED },
   { handle: 'knicksfantv.bsky.social', name: 'Knicks Fan TV', role: 'Fans' },
   { handle: 'letstalkknickspod.bsky.social', name: "Let's Talk Knicks", role: 'Podcast' },
+  // More Knicks voices, then league writers and insiders: only their Knicks posts.
+  { handle: 'omarzahran.bsky.social', name: 'Omar Zahran', role: 'Knicks Fan TV', ...MIXED },
+  { handle: 'krisap.bsky.social', name: 'Kris Pursiainen', role: 'ClutchPoints', ...MIXED },
+  { handle: 'matthewmiranda.bsky.social', name: 'Matthew Miranda', role: 'Knicks On SI', ...MIXED },
+  { handle: 'nbanewyork.bsky.social', name: 'New York Basketball', role: 'Knicks news', ...MIXED },
+  { handle: 'knicksnumbers.bsky.social', name: 'Knicks Numbers', role: 'Knicks stats' },
+  { handle: 'chinajoeflynn.bsky.social', name: 'Joe Flynn', role: 'Knicks writer', ...MIXED },
+  { handle: 'paulknepper.bsky.social', name: 'Paul Knepper', role: 'Knicks author', ...MIXED },
+  { handle: 'robertsilverman.bsky.social', name: 'Bobby Silverman', role: 'Reporter', ...MIXED },
+  { handle: 'jadubin5.bsky.social', name: 'Jared Dubin', role: 'NBA writer', ...MIXED },
+  { handle: 'mikevorkunov.bsky.social', name: 'Mike Vorkunov', role: 'The Athletic', ...MIXED },
+  { handle: 'johnhollinger.bsky.social', name: 'John Hollinger', role: 'The Athletic', ...MIXED },
+  { handle: 'davedufour.bsky.social', name: 'Dave DuFour', role: 'The Athletic', ...MIXED },
+  { handle: 'thesteinline.bsky.social', name: 'Marc Stein', role: 'The Stein Line', ...MIXED },
+  { handle: 'mikeascotto.bsky.social', name: 'Michael Scotto', role: 'HoopsHype', ...MIXED },
+  { handle: 'bmarksespn.bsky.social', name: 'Bobby Marks', role: 'ESPN', ...MIXED },
+  { handle: 'yourmandevine.bsky.social', name: 'Dan Devine', role: 'Yahoo Sports', ...MIXED },
+  { handle: 'basketballtalk.bsky.social', name: 'Kurt Helin', role: 'NBC Sports', ...MIXED },
+  { handle: 'johnschuhmann.bsky.social', name: 'John Schuhmann', role: 'NBA.com', ...MIXED },
+  { handle: 'stephnoh.bsky.social', name: 'Steph Noh', role: 'Sporting News', ...MIXED },
+  { handle: 'danfavale.bsky.social', name: 'Dan Favale', role: 'Bleacher Report', ...MIXED },
+  { handle: 'stevejones20.bsky.social', name: 'Steve Jones', role: 'The Dunker Spot', ...MIXED },
+  { handle: 'yossigozlan.bsky.social', name: 'Yossi Gozlan', role: 'Salary cap analyst', ...MIXED },
 ]
-
 
 export const sourceById = (id: string) => SOURCES.find((s) => s.id === id) ?? UFC_SOURCES.find((s) => s.id === id) ?? GOLF_SOURCES.find((s) => s.id === id) ?? GIANTS_SOURCES.find((s) => s.id === id) ?? NYY_SOURCES.find((s) => s.id === id) ?? REGISTER_SOURCES.find((s) => s.id === id) ?? STRIP_SOURCES.find((s) => s.id === id) ?? CURRENTS_SOURCES.find((s) => s.id === id) ?? SNAP_SOURCES.find((s) => s.id === id) ?? NBA_SOURCES.find((s) => s.id === id) ?? SOURCES[0]
 

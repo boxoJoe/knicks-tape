@@ -9,10 +9,13 @@
 //
 // YouTube watch-along chat (Knicks Fan TV, Knicks Film School, Talkin' Yanks,
 //   Talkin' Giants and more; see CROWD in crowd.ts). Needs a YouTube Data API key
-//   restricted to boxojoe.github.io: repo variable YOUTUBE_API_KEY. Only used
-//   while a game is live. Finding streams costs ~1 unit per channel every 5
+//   restricted to boxojoe.github.io: repo variable YOUTUBE_API_KEY. Free quota
+//   is 10,000 units a day. Finding uploads costs ~1 unit a channel every 8
 //   minutes; reading chat ~5 units a stream per refresh, up to the 5 busiest
-//   streams, which keeps a 3-hour game well inside the free 10,000 units a day.
+//   streams, so one 3-hour game left open is about 7,000 units.
+//
+// YouTube comments (Knicks Tape, all week): the newest comments on the same
+//   channels' latest postgame, reaction and news videos. 1 unit a video.
 import type { Post } from './types'
 
 const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {}
@@ -120,7 +123,6 @@ export async function fetchRedditThread(cfg: { sub: string; live: RegExp; post?:
 
 // ---------- YouTube live chat ----------
 const YT = 'https://www.googleapis.com/youtube/v3'
-const liveCache = new Map<string, { at: number; chats: { chat: string; video: string; title: string; viewers: number }[] }>()
 
 async function yt<T>(path: string): Promise<T> {
   const r = await fetch(`${YT}${path}&key=${YT_KEY}`)
@@ -129,41 +131,141 @@ async function yt<T>(path: string): Promise<T> {
 }
 
 /**
- * Live streams on these channels right now. Cheap on quota: each channel's
+ * What these channels put up in the last few days. Cheap on quota: each channel's
  * uploads list (1 unit; a live stream sits at the top while it runs), then one
- * videos call for all of them (1 unit). Re-checked every 5 minutes. Keeps the
- * busiest streams (by people watching), so the net is wide but the chat calls
- * stay inside the free daily quota.
+ * videos call per 50 of them (1 unit). Re-checked every 8 minutes and shared by
+ * the live chat and the video comments.
  */
 type Channel = { id: string; name: string; match?: RegExp }
-async function liveChats(channels: Channel[]) {
+interface Upload {
+  id: string
+  channel: string
+  title: string
+  at: number
+  streamed: boolean
+  comments: number
+  /** Set while the stream is live. */
+  chat?: string
+  viewers: number
+}
+const DAY = 864e5
+const RECHECK = 8 * 60e3
+const uploadCache = new Map<string, { at: number; list: Promise<Upload[]> }>()
+
+function uploads(channels: Channel[]): Promise<Upload[]> {
   const key = channels.map((c) => c.id).join(',')
-  const c = liveCache.get(key)
-  if (c && Date.now() - c.at < 5 * 60e3) return c.chats
+  const c = uploadCache.get(key)
+  if (c && Date.now() - c.at < RECHECK) return c.list
+  const list = findUploads(channels)
+  uploadCache.set(key, { at: Date.now(), list })
+  list.catch(() => uploadCache.delete(key))
+  return list
+}
+
+async function findUploads(channels: Channel[]): Promise<Upload[]> {
   const recent = await Promise.all(
     channels.map((ch) =>
-      yt<{ items: { snippet: { publishedAt: string; resourceId: { videoId: string } } }[] }>(`/playlistItems?part=snippet&maxResults=5&playlistId=UU${ch.id.slice(2)}`)
-        .then((r) => r.items.filter((i) => Date.now() - new Date(i.snippet.publishedAt).getTime() < 2 * 864e5).map((i) => ({ ch, video: i.snippet.resourceId.videoId })))
+      yt<{ items: { snippet: { publishedAt: string; resourceId: { videoId: string } } }[] }>(`/playlistItems?part=snippet&maxResults=12&playlistId=UU${ch.id.slice(2)}`)
+        .then((r) => r.items.filter((i) => Date.now() - new Date(i.snippet.publishedAt).getTime() < 3 * DAY).map((i) => ({ ch, video: i.snippet.resourceId.videoId })))
         .catch(() => []),
     ),
   )
   const cand = [...new Map(recent.flat().map((x) => [x.video, x])).values()]
-  let chats: { chat: string; video: string; title: string; viewers: number }[] = []
+  const out: Upload[] = []
   for (let i = 0; i < cand.length; i += 50) {
     const part = cand.slice(i, i + 50)
-    const v = await yt<{ items: { id: string; snippet: { title: string; liveBroadcastContent: string }; liveStreamingDetails?: { activeLiveChatId?: string; concurrentViewers?: string } }[] }>(
-      `/videos?part=snippet,liveStreamingDetails&id=${part.map((x) => x.video).join(',')}`,
-    )
+    const v = await yt<{
+      items: {
+        id: string
+        snippet: { title: string; publishedAt: string; liveBroadcastContent: string }
+        statistics?: { commentCount?: string }
+        liveStreamingDetails?: { activeLiveChatId?: string; concurrentViewers?: string }
+      }[]
+    }>(`/videos?part=snippet,statistics,liveStreamingDetails&id=${part.map((x) => x.video).join(',')}`)
     for (const it of v.items) {
       const ch = part.find((x) => x.video === it.id)!.ch
-      const chat = it.liveStreamingDetails?.activeLiveChatId
-      if (it.snippet.liveBroadcastContent !== 'live' || !chat || (ch.match && !ch.match.test(it.snippet.title))) continue
-      chats.push({ chat, video: it.id, title: it.snippet.title, viewers: Number(it.liveStreamingDetails?.concurrentViewers ?? 0) })
+      if (it.snippet.liveBroadcastContent === 'upcoming' || (ch.match && !ch.match.test(it.snippet.title))) continue
+      out.push({
+        id: it.id,
+        channel: ch.name,
+        title: it.snippet.title,
+        at: new Date(it.snippet.publishedAt).getTime(),
+        streamed: !!it.liveStreamingDetails,
+        comments: Number(it.statistics?.commentCount ?? 0),
+        chat: it.snippet.liveBroadcastContent === 'live' ? it.liveStreamingDetails?.activeLiveChatId : undefined,
+        viewers: Number(it.liveStreamingDetails?.concurrentViewers ?? 0),
+      })
     }
   }
-  chats = chats.sort((a, b) => b.viewers - a.viewers).slice(0, 5)
-  liveCache.set(key, { at: Date.now(), chats })
-  return chats
+  return out
+}
+
+/** The busiest streams on now (by people watching), so the net is wide but the chat calls stay inside the free daily quota. */
+const liveNow = async (channels: Channel[]) => (await uploads(channels)).filter((u) => u.chat).sort((a, b) => b.viewers - a.viewers).slice(0, 5)
+
+/** Is any of these channels streaming? (Pregame shows, postgame shows, off-day call-ins.) */
+export const anyLiveChat = async (channels: Channel[]) => crowdKeys.youtube && (await liveNow(channels).catch(() => [])).length > 0
+
+const REACTION = /post ?-?game|postcast|reaction|recap|live|watch ?-?along|highlights & analysis/i
+const commentCache = new Map<string, { at: number; posts: Post[] }>()
+
+interface CommentThread {
+  id: string
+  snippet: { totalReplyCount: number; topLevelComment: { snippet: { textOriginal: string; authorDisplayName: string; authorProfileImageUrl?: string; likeCount: number; publishedAt: string } } }
+}
+
+/**
+ * The newest comments on the channels' latest videos: postgame and reaction
+ * shows first, then whatever is drawing the most talk; at most 3 videos a
+ * channel. 1 unit a video, up to 14 videos, every 8 minutes.
+ */
+export async function fetchVideoComments(channels: Channel[]): Promise<Post[]> {
+  if (!YT_KEY || !channels.length) return []
+  const per = new Map<string, number>()
+  const score = (u: Upload) => (u.comments * (u.streamed || REACTION.test(u.title) ? 3 : 1)) / ((Date.now() - u.at) / DAY + 0.25)
+  const picks = (await uploads(channels))
+    .filter((u) => u.comments > 0)
+    .sort((a, b) => score(b) - score(a))
+    .filter((u) => {
+      const n = (per.get(u.channel) ?? 0) + 1
+      per.set(u.channel, n)
+      return n <= 3
+    })
+    .slice(0, 14)
+  const lists = await Promise.all(
+    picks.map(async (u) => {
+      const c = commentCache.get(u.id)
+      if (c && Date.now() - c.at < RECHECK) return c.posts
+      try {
+        const r = await yt<{ items: CommentThread[] }>(`/commentThreads?part=snippet&order=time&maxResults=100&textFormat=plainText&videoId=${u.id}`)
+        const posts = r.items.map((t) => toComment(t, u)).filter((p) => p.text.length > 7 && /[a-z]{2}/i.test(p.text) && !/https?:|www\./i.test(p.text))
+        commentCache.set(u.id, { at: Date.now(), posts })
+        return posts
+      } catch {
+        return c?.posts ?? [] // comments turned off, or out of quota
+      }
+    }),
+  )
+  return lists.flat()
+}
+
+function toComment(t: CommentThread, u: Upload): Post {
+  const s = t.snippet.topLevelComment.snippet
+  const name = s.authorDisplayName.replace(/^@/, '')
+  return {
+    id: `ytc-${t.id}`,
+    handle: name,
+    name,
+    text: s.textOriginal.replace(/\s*\n+\s*/g, ' ').trim(),
+    createdAt: s.publishedAt,
+    url: `https://www.youtube.com/watch?v=${u.id}&lc=${t.id}`,
+    likes: s.likeCount,
+    reposts: 0,
+    replies: t.snippet.totalReplyCount,
+    avatar: s.authorProfileImageUrl,
+    via: 'ytcomment',
+    on: `${u.channel}: ${u.title}`,
+  }
 }
 
 interface ChatMsg {
@@ -174,8 +276,8 @@ interface ChatMsg {
 
 export async function fetchLiveChats(channels: Channel[]): Promise<Post[]> {
   if (!YT_KEY || !channels.length) return []
-  const chats = await liveChats(channels)
-  const lists = await Promise.allSettled(chats.map((c) => yt<{ items: ChatMsg[] }>(`/liveChat/messages?liveChatId=${encodeURIComponent(c.chat)}&part=snippet,authorDetails&maxResults=200`).then((r) => r.items.map((m) => ({ m, c })))))
+  const chats = await liveNow(channels)
+  const lists = await Promise.allSettled(chats.map((c) => yt<{ items: ChatMsg[] }>(`/liveChat/messages?liveChatId=${encodeURIComponent(c.chat!)}&part=snippet,authorDetails&maxResults=200`).then((r) => r.items.map((m) => ({ m, c })))))
   return lists
     .flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
     .filter(({ m }) => m.snippet.type === 'textMessageEvent' && (m.snippet.displayMessage ?? '').trim().length > 3 && !/https?:|www\./i.test(m.snippet.displayMessage ?? ''))
@@ -185,11 +287,12 @@ export async function fetchLiveChats(channels: Channel[]): Promise<Post[]> {
       name: m.authorDetails.displayName.replace(/^@/, ''),
       text: m.snippet.displayMessage!.trim(),
       createdAt: m.snippet.publishedAt,
-      url: `https://www.youtube.com/watch?v=${c.video}`,
+      url: `https://www.youtube.com/watch?v=${c.id}`,
       likes: 0,
       reposts: 0,
       replies: 0,
       avatar: m.authorDetails.profileImageUrl,
       via: 'youtube' as const,
+      on: `${c.channel}: ${c.title}`,
     }))
 }
