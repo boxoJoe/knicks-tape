@@ -4,16 +4,22 @@ import { SourceBar } from '../components/SourceBar'
 import type { Story } from '../data/types'
 import { useApp } from '../state'
 import { Cols } from '../components/Cols'
+import { Chips } from '../components/ui'
+import { BeatCrowd, hasBeatCrowd, useGameOn } from '../components/GameCrowd'
 
 // `open`/`activeId` are kept so callers don't change; the beat is posts only now.
+// Apps with a Game Day also get its fan comments here: beside the writers on the
+// inner display, behind a switch on the outer one (opens on fans during a game).
 export function Beat(_: { open: (s: Story) => void; activeId?: string }) {
   const app = useApp()
   const BLUESKY = app.accounts
   const [who, setWho] = useState('all')
   const posts = who === 'all' ? app.feed.posts : app.feed.posts.filter((p) => p.handle === who)
   const initials = (n: string) => n.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
-  return (
-    <div className="screen">
+  const gameOn = useGameOn(app.brand)
+  const [side, setSide] = useState<'writers' | 'fans'>(gameOn ? 'fans' : 'writers')
+  const writers = (
+    <>
       <SourceBar
         value={who}
         total={app.feed.posts.length}
@@ -44,6 +50,27 @@ export function Beat(_: { open: (s: Story) => void; activeId?: string }) {
           ))}
         </div>
       </section>
+    </>
+  )
+  if (!hasBeatCrowd(app.brand)) return <div className="screen">{writers}</div>
+  return (
+    <div className={`screen beat-two on-${side}`}>
+      <div className="beat-switch">
+        <Chips
+          value={side}
+          options={[
+            { id: 'writers', label: 'Beat writers' },
+            { id: 'fans', label: gameOn ? 'Fan comments · live' : 'Fan comments' },
+          ]}
+          onChange={setSide}
+        />
+      </div>
+      <div className="pair">
+        <div className="beat-writers">{writers}</div>
+        <div className="beat-fans">
+          <BeatCrowd brand={app.brand} />
+        </div>
+      </div>
     </div>
   )
 }

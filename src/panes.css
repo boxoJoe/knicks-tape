@@ -16,6 +16,10 @@
 .pair > div { display: grid; gap: 14px; align-content: start; min-width: 0; }
 .screen > .module { margin-block: 0; }
 
+/* The beat with Game Day's fan comments: one side at a time on the outer display, both on the inner */
+.app:not(.folded):not(.split) .beat-switch { display: none; }
+:is(.app.folded, .app.split) :is(.on-writers .beat-fans, .on-fans .beat-writers) { display: none; }
+
 /* a list narrowed by the reader */
 .app.split .top h1 { font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app.split .top { gap: 10px; }
