@@ -7,8 +7,9 @@
 // chats join in once Joe's Reddit app ID / YouTube key are in (crowd-live.ts).
 import type { Brand } from '../brand'
 import type { Post } from './types'
-import { fetchLiveChats, fetchRedditThread } from './crowd-live'
-import { nbaTeam } from './nba-teams'
+import { BLUESKY } from './sources'
+import { fetchLiveChats, fetchRedditThread, fetchVideoComments } from './crowd-live'
+import { NBA_TEAMS, nbaTeam } from './nba-teams'
 
 const BSKY = 'https://public.api.bsky.app/xrpc'
 const at = (did: string, rkey: string) => `at://did:plc:${did}/app.bsky.feed.generator/${rkey}`
@@ -22,6 +23,16 @@ export interface CrowdConfig {
   reddit?: { sub: string; live: RegExp; post?: RegExp }
   /** YouTube channels that stream watch-alongs; their live chat joins in (needs Joe's YouTube key). */
   youtube?: { id: string; name: string; match?: RegExp }[]
+  /** Those channels all week: comments on their latest videos, and live chat whenever one of them streams, game or not. */
+  videos?: boolean
+  /** Stay on the team: a post must match, or be a quick reaction from someone whose other posts do (see onTeam). */
+  about?: RegExp
+  /** Accounts that aren't fans talking (news tickers, weather, odds bots). */
+  mute?: RegExp
+  /** This brand's beat writers have their own list, so leave them out of the crowd. */
+  beat?: boolean
+  /** How far back to go when no game is on (default 12 hours). */
+  hours?: number
 }
 
 // Picked 2026-12-20 by reading each feed: volume, how many distinct fans, spam.
@@ -32,7 +43,16 @@ export const CROWD: Partial<Record<Brand, CrowdConfig>> = {
       { uri: at('hiir25vfvvwa6dmti5mu2gah', 'nba-knicks-li'), name: 'New York Knicks (Live)' },
       { uri: at('befmqee65snuf5sbe6j3gkqj', 'new-york-knicks'), name: 'New York Knicks' },
       { uri: at('aeix5u7myob5u3yzlpxggxnu', 'nba-ny'), name: 'Knicks, 2nd Screen' },
+      { uri: at('ygvuw3tg5gsy73wpggfz3oj4', 'orangeblueski'), name: 'Orange & Blue Skies' },
+      { uri: at('dnne5gbk6yjt4ej7as4x3ikl', 'knicks'), name: 'Knicks' },
+      { uri: at('dnne5gbk6yjt4ej7as4x3ikl', 'jalen-brunson'), name: 'Jalen Brunson' },
+      { uri: at('6nkng5626orolzuyvuzocl4e', 'posting-and-t'), name: 'Posting And Toasting' },
     ],
+    about: /knick|\bnyk\b|new ?york ?forever|brunson|\bkat\b|\btowns\b|anunoby|\bog\b|mikal|bridges|\bhart\b|mcbride|deuce|kolek|shamet|clarkson|alvarado|drummond|wiseman|dadiet|diawara|knecht|mike brown|coach brown|leon rose|thibs|dolan|\bmsg\b|the garden/i,
+    mute: /bot\b|sportswire|cavs|cleveland|^(ridgewoodweather|the-rundown-gg|beyondthestandings|nowbreezing|sideeyesports|courtside\w+|bbmalerts|nbascores|nbastat|nba\.lob|scoresplice|nightlyhoops|fineprintsports|clutchpoints)\.|^nba\.com$/i,
+    beat: true,
+    hours: 24,
+    videos: true,
     reddit: { sub: 'NYKnicks', live: /^\W*game thread/i, post: /post[- ]?game thread/i },
     youtube: [
       { id: 'UC4w7Wl5Ptq4A10attECLflg', name: 'Knicks Fan TV' },
@@ -43,6 +63,19 @@ export const CROWD: Partial<Record<Brand, CrowdConfig>> = {
       { id: 'UCRG8WTYEujgMd_C_f2MflAg', name: 'Knicks Central' },
       { id: 'UCIwcLAjjqbRdSmsQYs3fOUQ', name: 'SNY', match: /knick/i },
       { id: 'UChU3XsRYdEqexby9F8dk2eg', name: 'MSG', match: /knick/i },
+      { id: 'UCipL5qLGrYClXTKuWdtvq3Q', name: 'The Knicks Recap' },
+      { id: 'UC8cYEIxnSZp9Mo93nQ_52Rg', name: 'Knicks Digest' },
+      { id: 'UCWWy2Y5wbN0xlwrAEM65CEg', name: 'The Knick of Time Show' },
+      { id: 'UCpRRJy1szEIiumx1idE4-Mw', name: 'Knicks Now' },
+      { id: 'UCgTeVJXR_KrddZrdF1hz-gA', name: 'Knicks Basketball 365' },
+      { id: 'UC0SaVNbGRTutuV4apGX0K_g', name: 'Knicks Media' },
+      { id: 'UCXkhbxDDuA5d8ED2jC3psBg', name: 'Knicks On The Call' },
+      { id: 'UC0hb8f0OXHEzDrJDUq-YVVw', name: 'New York Knicks' },
+      { id: 'UCfEY9sIzt47RuINxOvRchZQ', name: 'The Strickland', match: /knick/i },
+      { id: 'UC2Sn2qqMxAXu8hxELR_BzIg', name: 'ALLBALL TV', match: /knick/i },
+      { id: 'UCR7hOJFBzhEpgwBL_HJVteA', name: 'New York Post Sports', match: /knick/i },
+      { id: 'UCZDpKRXDSFSc6IXPMQ3GHpA', name: 'ESPN New York', match: /knick/i },
+      { id: 'UCIPAod7xs85jEWbon0DQZVw', name: 'CK2K', match: /knick/i },
     ],
   },
   nyy: {
@@ -185,6 +218,19 @@ export function toReaction(i: FeedItem): Post | null {
   }
 }
 
+const WRITERS = new Set(BLUESKY.map((a) => a.handle))
+const OTHER_TEAMS = new RegExp(`\\b(${NBA_TEAMS.filter((t) => t.id !== '18').map((t) => t.short).join('|')}|cavs|sixers|mavs|wolves|yankees|mets|jets|giants|rangers)\\b`, 'i')
+/**
+ * Keeps a team's crowd on the team. Mid-game, fans say "Six turnovers" without
+ * naming anyone, so a short post with no name in it stays when the same person
+ * has at least two others that do, and it isn't about another team.
+ */
+function onTeam(posts: Post[], about: RegExp): Post[] {
+  const named = new Map<string, number>()
+  for (const p of posts) if (about.test(p.text)) named.set(p.handle, (named.get(p.handle) ?? 0) + 1)
+  return posts.filter((p) => about.test(p.text) || ((named.get(p.handle) ?? 0) >= 2 && p.text.length < 200 && !OTHER_TEAMS.test(p.text)))
+}
+
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
@@ -215,12 +261,13 @@ export async function fetchCrowd(cfg: CrowdConfig, since: number, words: string[
   )
   const extraPosts = await Promise.allSettled([
     cfg.reddit ? fetchRedditThread(cfg.reddit, since, !!opts.live) : Promise.resolve([]),
-    cfg.youtube && opts.live ? fetchLiveChats(cfg.youtube) : Promise.resolve([]),
+    cfg.youtube && (opts.live || cfg.videos) ? fetchLiveChats(cfg.youtube) : Promise.resolve([]),
+    cfg.youtube && cfg.videos ? fetchVideoComments(cfg.youtube) : Promise.resolve([]),
   ])
   const seen = new Set<string>()
   const texts = new Set<string>()
   const per = new Map<string, number>()
-  const posts: Post[] = []
+  let posts: Post[] = []
   for (const r of pages) {
     if (r.status !== 'fulfilled') continue
     for (const item of r.value) {
@@ -229,16 +276,20 @@ export async function fetchCrowd(cfg: CrowdConfig, since: number, words: string[
       const p = toReaction(item)
       if (!p || new Date(p.createdAt).getTime() < since || new Date(p.createdAt).getTime() > Date.now() + 120e3) continue
       if (topic && !topic.test(p.text)) continue
+      if (cfg.mute?.test(p.handle) || (cfg.beat && WRITERS.has(p.handle))) continue
       const key = p.text.toLowerCase().replace(/\W+/g, '')
       if (texts.has(key)) continue
       texts.add(key)
       posts.push({ ...p, via: 'bluesky' })
     }
   }
+  if (cfg.about) posts = onTeam(posts, cfg.about)
   for (const r of extraPosts) {
     if (r.status !== 'fulfilled') continue
     for (const p of r.value) {
-      if (seen.has(p.id) || new Date(p.createdAt).getTime() < since) continue
+      // Comments on a postgame or news video stay a day, even when the crowd's own window starts at tip-off.
+      if (seen.has(p.id) || new Date(p.createdAt).getTime() < (p.via === 'ytcomment' ? Math.min(since, Date.now() - 24 * 36e5) : since)) continue
+      if (SPAMMY.test(p.text)) continue
       seen.add(p.id)
       const key = p.text.toLowerCase().replace(/\W+/g, '')
       if (key.length > 3 && texts.has(key)) continue

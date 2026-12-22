@@ -14,6 +14,7 @@ export function Beat(_: { open: (s: Story) => void; activeId?: string }) {
   const app = useApp()
   const BLUESKY = app.accounts
   const [who, setWho] = useState('all')
+  const [shown, setShown] = useState(60)
   const posts = who === 'all' ? app.feed.posts : app.feed.posts.filter((p) => p.handle === who)
   const initials = (n: string) => n.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
   const gameOn = useGameOn(app.brand)
@@ -29,12 +30,17 @@ export function Beat(_: { open: (s: Story) => void; activeId?: string }) {
       <section className="sec">
         {posts.length ? (
           <Cols className="posts" min={300}>
-            {posts.map((p) => (
+            {posts.slice(0, shown).map((p) => (
               <PostRow key={p.id} p={p} full={app.brand === 'register'} />
             ))}
           </Cols>
         ) : (
           <p className="empty sm">Beat writers' and fan accounts' posts load here in the app.</p>
+        )}
+        {posts.length > shown && (
+          <button className="crowd-more" onClick={() => setShown((n) => n + 60)}>
+            Show {Math.min(60, posts.length - shown)} more
+          </button>
         )}
       </section>
       <section className="sec">

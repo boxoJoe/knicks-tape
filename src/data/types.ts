@@ -131,7 +131,8 @@ export interface Post {
   linkText?: string // and its summary
   link?: string // address of the article or page the post links to (link card first, else the first link in the text)
   long?: string // the post with its line breaks kept
-  via?: 'bluesky' | 'reddit' | 'youtube' // where a crowd post came from
+  via?: 'bluesky' | 'reddit' | 'youtube' | 'ytcomment' // where a crowd post came from
+  on?: string // YouTube: title of the video or stream it was said on
 }
 
 /** A YouTube video from a Knicks channel. */
@@ -152,6 +153,8 @@ export interface Account {
   role: string // "SNY", "Fan", "The Athletic"…
   /** Mixed-topic accounts: keep only posts matching this regex. */
   match?: string
+  /** How many recent posts to look through for matching ones (default 15). */
+  scan?: number
   /** How many days of posts to keep (default 10). */
   days?: number
   /** Always show this many of the account's latest posts, even when they are older than `days`. */

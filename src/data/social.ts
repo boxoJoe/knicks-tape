@@ -72,7 +72,8 @@ const toPost = ({ post: p }: BskyFeedItem): Post => ({
   id: p.uri,
   handle: p.author.handle,
   name: p.author.displayName || p.author.handle,
-  text: (p.record.text || p.embed?.external?.title || '').replace(/\s*[\n\u2028]+\s*/g, ' '),
+  // A post that is only a link shows the article's headline.
+  text: ((/^\s*\S+\.\S+\/\S*\s*$/.test(p.record.text) ? '' : p.record.text) || p.embed?.external?.title || p.record.text).replace(/\s*[\n\u2028]+\s*/g, ' '),
   createdAt: p.record.createdAt,
   url: `https://bsky.app/profile/${p.author.handle}/post/${p.uri.split('/').pop()}`,
   likes: p.likeCount ?? 0,
@@ -91,7 +92,7 @@ const toPost = ({ post: p }: BskyFeedItem): Post => ({
  * a quiet account still shows its newest posts, so everyone listed is on the beat.
  */
 export async function fetchAuthorPosts(acct: Account, get: Fetcher, limit = 15): Promise<Post[]> {
-  const ask = acct.min ? Math.max(limit, 40) : limit
+  const ask = Math.max(limit, acct.scan ?? 0, acct.min ? 40 : 0)
   const raw = await get(`${BSKY}/app.bsky.feed.getAuthorFeed?actor=${encodeURIComponent(acct.handle)}&limit=${ask}&filter=posts_no_replies`)
   const { feed } = JSON.parse(raw) as { feed: BskyFeedItem[] }
   const cutoff = Date.now() - (acct.days ?? 10) * 864e5 // keep the beat fresh: last 10 days (per account)
