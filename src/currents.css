@@ -550,8 +550,11 @@
 /* ---------- Today on the unfolded inner screen: the desk layout ---------- */
 .screen.cur-front.big { max-width: 1500px; }
 .cur-desk { display: grid; gap: 14px; align-items: start; }
-.cur-front.full .cur-desk { grid-template-columns: minmax(360px, 0.82fr) minmax(0, 1.18fr); gap: 20px; }
+.cur-front.full .cur-desk { grid-template-columns: minmax(320px, 0.82fr) minmax(0, 1.18fr); gap: 16px; }
 .cur-front.big .cur-pulse-list { padding-inline: 0; }
+/* short of room, the board drops its two gauges (Side by side carries them) so the in-depth panel is on the first screen */
+.cur-front.trim .cur-pulse-gauges { display: none; }
+.cur-front.trim .cur-pulse-row { padding-block: 5px; }
 .cur-front.big .cur-pulse-row.on { background: color-mix(in srgb, var(--iso) 13%, transparent); box-shadow: inset 3px 0 0 var(--iso); }
 .cur-focus { display: grid; gap: 10px; min-width: 0; padding: 14px 16px 16px; border-radius: 18px; background: linear-gradient(180deg, color-mix(in srgb, var(--iso) 10%, var(--surface)), var(--surface) 140px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--iso) 28%, var(--line)); }
 .cur-focus-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
@@ -581,6 +584,7 @@
 .cur-cmp > small { color: var(--muted); font-size: 11.5px; line-height: 1.4; }
 .cur-cmp > small u.mark { display: inline-block; height: 11px; vertical-align: -2px; text-decoration: none; }
 .cur-cmp > small i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-inline-start: 4px; }
-.cur-front-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.cur-front-cols { display: grid; gap: 16px; align-items: start; }
+.cur-front.two .cur-front-cols { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px; }
 .cur-front.full .cur-front-cols { gap: 32px; }
 .cur-front-cols > div { display: grid; gap: 16px; min-width: 0; align-content: start; }
