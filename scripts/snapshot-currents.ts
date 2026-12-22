@@ -888,7 +888,10 @@ const filings = await step(
       }
     }
     keep('currents-notices.json', Object.fromEntries(Object.entries(noticeCache).sort((a, b) => (b[1][0]?.published ?? '').localeCompare(a[1][0]?.published ?? '')).slice(0, 120)))
-    const all = Object.values(noticeCache).flat()
+    // Notices cached before page marks were dropped can still carry one in the docket number.
+    const all = Object.values(noticeCache)
+      .flat()
+      .map((f) => ({ ...f, docket: f.docket.replace(/\.?\s*\[\[Page \d+\]\]/g, '') }))
     const cutoff = iso(new Date(now.getTime() - 45 * 864e5))
     return all.filter((f) => f.published >= cutoff.slice(0, 10)).sort((a, b) => (b.filed ?? '').localeCompare(a.filed ?? ''))
   },
@@ -953,7 +956,7 @@ add(
       const list = [...parseCaisoMeetings(html), ...parseCalendarLinks(html, 'CAISO', 'https://www.caiso.com')]
       if (!list.length) throw new Error(`nothing read: ${html.length} bytes, ${(html.match(/\b\d{1,2}\/\d{1,2}\/20\d{2}\b/g) ?? []).length} dates, heading ${/Upcoming meetings/i.test(html) ? 'found' : 'missing'}`)
       // The page lists only the next few days, so meetings read on earlier runs stay until they pass.
-      const kept = prev.meetings.filter((m) => m.source === 'CAISO calendar' && m.start > iso(now) && !list.some((n) => n.id === m.id))
+      const kept = prev.meetings.filter((m) => m.source === 'CAISO calendar' && m.start > iso(now) && !/["<>]|^(canceled|cancelled|postponed|rescheduled):\s*$/i.test(m.title.trim()) && !list.some((n) => n.id === m.id))
       return [...list, ...kept]
     },
     prev.meetings.filter((m) => m.source === 'CAISO calendar'),

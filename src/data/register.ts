@@ -668,26 +668,45 @@ export function parseElectionCalendar(wikitext: string, year: number): Election[
   const out: Election[] = []
   let month = -1
   let day: number | null = null
+  let named = -1 // the month a parent line gave, for the lines nested under it
   for (const line of wikitext.split('\n')) {
     // "== Unknown date ==" ends the months: those elections have no date to show.
     const h = line.match(/^==+\s*([A-Za-z]+)[^=]*==+/)
     if (h) {
       month = MONTHS.indexOf(h[1])
       day = null
+      named = -1
       continue
     }
-    if (month < 0) continue
     const m = line.match(/^(\*+)\s*(.*)$/)
     if (!m) continue
     let text = wikiText(m[2])
-    const dm = text.match(new RegExp(`^(\\d{1,2})(?:[–-]\\d{1,2})?\\s+(${MONTHS.join('|')})\\s*[:–-]?\\s*`)) ?? text.match(new RegExp(`^(?:${MONTHS.join('|')})\\s+(\\d{1,2})\\s*[:–-]?\\s*`))
+    // "22 March: ..." or "March 22: ..." or "July: ...". The month named on the line wins over the section
+    // it is in: indirect elections are listed after December with their own dates.
+    const name = MONTHS.join('|')
+    const dm = text.match(new RegExp(`^(\\d{1,2})(?:[–-]\\d{1,2})?\\s+(${name})\\b\\s*[:–-]?\\s*`)) ?? text.match(new RegExp(`^(${name})\\s+(\\d{1,2})\\b(?:[–-]\\d{1,2})?\\s*[:–-]?\\s*`))
+    const only = dm ? null : text.match(new RegExp(`^(${name})\\s*:\\s*`))
+    let at = month
     if (dm) {
-      day = Number(dm[1])
+      const first = /^\d/.test(dm[1])
+      at = MONTHS.indexOf(first ? dm[2] : dm[1])
+      day = Number(first ? dm[1] : dm[2])
       text = text.slice(dm[0].length)
-    } else if (m[1].length === 1) day = null
-    text = text.replace(new RegExp(`^(?:[\\s,]*(?:and\\s+)?\\d|(?:${MONTHS.join('|')})\\b)[^:,]*(?:,[^:]*)?:\\s*`), '')
+      named = at
+    } else if (only) {
+      at = MONTHS.indexOf(only[1])
+      day = null
+      text = text.slice(only[0].length)
+      named = at
+    } else if (m[1].length === 1) {
+      day = null
+      named = -1
+    } else if (named >= 0) at = named
+    if (at < 0) continue
+    // "and 16 October: India" left over from a line with several dates.
+    text = text.replace(/^[\s,]*(?:and\s+)?\d[^:]*:\s*/, '')
     if (text.length < 4 || /electoral calendar$|^list of elections/i.test(text)) continue
-    const date = `${year}-${String(month + 1).padStart(2, '0')}${day ? `-${String(day).padStart(2, '0')}` : ''}`
+    const date = `${year}-${String(at + 1).padStart(2, '0')}${day ? `-${String(day).padStart(2, '0')}` : ''}`
     out.push({ date, text, country: text.split(/[,:]/)[0].trim() })
   }
   return out
