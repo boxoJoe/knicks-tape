@@ -46,7 +46,7 @@ jobs:
       - name: Build
         run: node scripts/riptide-calendars.ts out
         env:
-          FORCE: ${{ (github.event_name == 'push' || inputs.force) && '1' || '' }}
+          FORCE: ${{ inputs.force && '1' || '' }}
       # The branch holds a single commit, replaced each time, so the repository doesn't grow.
       - name: Publish
         run: |

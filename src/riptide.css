@@ -255,7 +255,7 @@
 .rt-search input { width: 100%; height: 50px; border: 0; background: none; color: inherit; font: 600 18px/1 var(--text); outline: none; }
 .rt-search button { display: grid; place-items: center; height: 46px; color: var(--accent-ink); }
 .rt-find-m { position: relative; }
-.rt-map { height: min(44vh, 380px); min-height: 260px; border-radius: 18px; overflow: hidden; background: light-dark(#d5e8ea, #06222c); }
+.rt-map { height: min(44vh, 380px); min-height: 260px; border-radius: 18px; overflow: hidden; background: light-dark(#93d0d6, #0a5263); box-shadow: inset 0 0 0 1px light-dark(#0a6f7840, #5fd4c640); }
 .rt-map .maplibregl-ctrl-attrib { font-size: 10px; color: #333; }
 .rt-mapnote { position: absolute; left: 10px; top: 10px; padding: 4px 9px; border-radius: 8px; font-size: 12px; background: var(--surface); color: var(--muted); }
 .rt-pin { width: 20px; height: 20px; border-radius: 50%; background: light-dark(#062a33, #ffffff); border: 5px solid light-dark(#ffffff, #0b8f86); box-shadow: 0 2px 8px rgb(0 0 0 / 0.4); }
@@ -267,8 +267,8 @@
 .rt-pick > div { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .rt-pick .primary { min-height: 42px; }
 .rt-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
-.rt-key i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: light-dark(#078a83, #4fc9b8); margin-inline-end: 3px; }
-.rt-key i.live { width: 12px; height: 12px; background: #ff6a45; vertical-align: -1px; }
+.rt-key i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: light-dark(#04606a, #8ff0df); margin-inline-end: 3px; }
+.rt-key i.live { width: 12px; height: 12px; background: light-dark(#f0502a, #ff7f5c); vertical-align: -1px; }
 .rt-group h2 { font: 800 18px/1.2 var(--display); margin-bottom: 4px; }
 .rt-group ul { list-style: none; margin: 0; padding: 0 0 0 14px; border-radius: 16px; background: var(--surface); }
 .rt-group li { display: grid; grid-template-columns: minmax(0, 1fr) 48px; align-items: center; }
