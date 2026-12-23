@@ -73,7 +73,7 @@ const SCREENS: [string, string, To][] = [
   ['FERC dockets and deadlines', 'ferc dockets comment deadlines rules hot filings open meeting', { go: 'screen', route: 'cur-dockets' }],
   ['Transmission formula rates', 'formula rates roe return on equity incentives revenue requirement rate cases', { go: 'plan', view: 'rates' }],
   ['Planned transmission projects', 'planned transmission projects lines construction cost', { go: 'plan', view: 'projects' }],
-  ['Planning regions and Order No. 1920', 'planning regions order 1920 timeline studies', { go: 'plan', view: 'regions' }],
+  ['Planning regions and Order No. 1920', 'planning regions order 1920 timeline studies baaja bipartisan american affordability and jobs act deadlines interregional', { go: 'plan', view: 'regions' }],
   ['Stakeholder meetings', 'stakeholder meetings committees calendar', { go: 'screen', route: 'cur-meetings' }],
   ['Utilities outside the markets', 'utilities outside markets southeast west demand', { go: 'grid', ask: { section: 'outside' } }],
   ['Nuclear fleet', 'nuclear fleet reactors nrc units power', { go: 'grid', ask: { section: 'nuclear' } }],
