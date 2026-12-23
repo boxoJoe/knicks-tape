@@ -14,6 +14,20 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 
+// The page loaded: index.html's retry is done (later files are handled below), its counter
+// starts over, and its cache-busting mark goes.
+document.documentElement.dataset.started = '1'
+try {
+  sessionStorage.removeItem('kt.retry')
+  const u = new URL(location.href)
+  if (u.searchParams.has('v')) {
+    u.searchParams.delete('v')
+    history.replaceState(history.state, '', u)
+  }
+} catch {
+  /* storage off */
+}
+
 // The website is rebuilt every few minutes, but a page that stays open (or a Home
 // Screen app that is only put in the background) keeps running the code it loaded.
 // When the app comes back to the front, see whether the site has newer code and
@@ -35,6 +49,17 @@ if (import.meta.env.MODE === 'web' && location.protocol.startsWith('http')) {
       checking = false
     }
   }
+  // A page open for a long time can ask for a screen's code after an update replaced it.
+  // Load the new version then, but only when there is one (not when the phone is offline).
+  const entry = document.querySelector<HTMLScriptElement>('script[type=module][src*="assets/"]')?.src.split('/').pop()
+  window.addEventListener('vite:preloadError', async () => {
+    const last = Number(sessionStorage.getItem('kt.reloaded')) || 0
+    if (!entry || Date.now() - last < 60e3) return
+    const html = await fetch(`${location.pathname}?v=${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : ''), () => '')
+    if (!html.includes('assets/') || html.includes(entry)) return
+    sessionStorage.setItem('kt.reloaded', String(Date.now()))
+    location.reload()
+  })
   document.addEventListener('visibilitychange', check)
   window.addEventListener('pageshow', check)
 }

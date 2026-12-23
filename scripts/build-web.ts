@@ -117,6 +117,7 @@ const run = (cmd: string, args: string[]) => {
 const bin = (name: string) => `${root}node_modules/.bin/${name}`
 run(bin('tsc'), ['-b'])
 run(bin('vite'), ['build', '--mode', 'web'])
+if (spawnSync(process.execPath, [`${root}scripts/keep-assets.ts`], { cwd: root, stdio: 'inherit', env: process.env, timeout: 90e3, killSignal: 'SIGKILL' }).status !== 0) warn('Earlier code files not kept', 'pages opened just before this update may need a reload')
 
 mkdirSync(root + 'dist', { recursive: true })
 for (const f of SITE_FILES) {
