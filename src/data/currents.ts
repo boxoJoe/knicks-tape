@@ -3,6 +3,7 @@
 // data, FERC's Federal Register notices and stakeholder calendars.
 // Framework-free, so a native port or another backend can reuse it.
 import { zoneDay, zoneFormat } from '../lib/dates.ts'
+import { zoneKey } from './currents-wx.ts'
 
 // ---------- grid operators ----------
 export type IsoId = 'PJM' | 'MISO' | 'ERCOT' | 'SPP' | 'CAISO' | 'NYISO' | 'ISONE'
@@ -268,6 +269,17 @@ export interface WeatherAlert {
   onset?: string
   ends?: string
   url: string
+  /** Every Weather Service zone it covers ("forecast/MNZ012"); outlines are in currents-wx.json. */
+  zones?: string[]
+  /** The separate warnings behind this row: neighboring offices issue their own, with their own end times. */
+  parts?: WeatherPart[]
+}
+export interface WeatherPart {
+  area: string
+  ends?: string
+  what?: string
+  office?: string
+  zones: string[]
 }
 export interface DemandSeries {
   ba: string
@@ -722,7 +734,7 @@ export function parseNyisoOutages(text: string, now = Date.now()): Outage[] {
     if (e < now || s > now + 7 * 864e5) continue
     out.push({ name: pick(r, /^Equipment Name/i) ?? '', kind: pick(r, /^Equipment Type/i) ?? 'Transmission', start, end: end ?? undefined, status: pick(r, /^Status$/i) || undefined, owner: pick(r, /^Called In/i) || undefined })
   }
-  return out.sort((a, b) => (a.start ?? '').localeCompare(b.start ?? '')).slice(0, 120)
+  return out.sort((a, b) => (a.start ?? '').localeCompare(b.start ?? '')).slice(0, 400)
 }
 export function parseNyisoGenOutages(text: string): Point[] {
   return clean(
@@ -875,17 +887,26 @@ export function parseReactors(text: string): { date: string; units: Reactor[] } 
 // ---------- weather that strains the grid (api.weather.gov) ----------
 export const GRID_WEATHER = /extreme heat|excessive heat|heat advisory|extreme cold|cold weather advisory|wind chill (warning|advisory)|winter storm warning|ice storm|blizzard|hurricane warning|tropical storm warning|high wind warning|red flag warning|fire weather/i
 export function parseGridWeather(json: string): WeatherAlert[] {
-  const j = JSON.parse(json) as { features: { id: string; properties: { event: string; severity: string; areaDesc: string; onset?: string; ends?: string; expires?: string; geocode?: { UGC?: string[] }; '@id'?: string } }[] }
+  const j = JSON.parse(json) as { features: { id: string; properties: { event: string; severity: string; areaDesc: string; onset?: string; ends?: string; expires?: string; description?: string; senderName?: string; affectedZones?: string[]; geocode?: { UGC?: string[] }; '@id'?: string } }[] }
   const by = new Map<string, WeatherAlert>()
   for (const f of j.features ?? []) {
     const p = f.properties
     if (!GRID_WEATHER.test(p.event)) continue
     const states = [...new Set((p.geocode?.UGC ?? []).map((u) => u.slice(0, 2)))]
     const isos = ISOS.filter((i) => i.states.some((s) => states.includes(s))).map((i) => i.id)
-    // one row per event type and state group
+    const zones = (p.affectedZones ?? []).map(zoneKey).filter(Boolean)
+    const what = p.description?.match(/\*\s*WHAT\.{2,}([\s\S]*?)(?:\n\s*\n|\n\*|$)/)?.[1].replace(/\s+/g, ' ').trim()
+    const part: WeatherPart = { area: p.areaDesc, ends: p.ends ?? p.expires, what: what?.slice(0, 400), office: p.senderName?.replace(/^NWS /, ''), zones }
+    // one row per event type and state group, holding every warning behind it
     const k = `${p.event}|${states.join(',')}`
-    if (by.has(k)) continue
-    by.set(k, { id: f.id, event: p.event, severity: p.severity, area: p.areaDesc.split(';').slice(0, 4).join(';') + (p.areaDesc.split(';').length > 4 ? '…' : ''), states, isos, onset: p.onset, ends: p.ends ?? p.expires, url: `https://alerts.weather.gov/search?id=${encodeURIComponent(f.id.split('/').at(-1) ?? '')}` })
+    const row = by.get(k)
+    if (row) {
+      row.parts!.push(part)
+      row.zones = [...new Set([...row.zones!, ...zones])]
+      if (part.ends && (!row.ends || Date.parse(part.ends) > Date.parse(row.ends))) row.ends = part.ends
+      continue
+    }
+    by.set(k, { id: f.id, event: p.event, severity: p.severity, area: p.areaDesc.split(';').slice(0, 4).join(';') + (p.areaDesc.split(';').length > 4 ? '…' : ''), states, isos, onset: p.onset, ends: p.ends ?? p.expires, url: `https://alerts.weather.gov/search?id=${encodeURIComponent(f.id.split('/').at(-1) ?? '')}`, zones, parts: [part] })
   }
   const rank = (e: string) => (/warning/i.test(e) ? 0 : 1)
   return [...by.values()].sort((a, b) => rank(a.event) - rank(b.event)).slice(0, 60)

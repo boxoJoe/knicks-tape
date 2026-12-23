@@ -64,7 +64,7 @@ const STEPS: Step[] = [
   { app: 'nba', name: 'Handle data', script: 'snapshot-nba.ts', writes: ['src/data/nba.json', 'src/data/nba-teams.json'], limit: 5 },
   feeds('currents', 'currents', 'Currents'),
   keep('currents', 'currents', 'Currents'),
-  { app: 'currents', name: 'Currents data', script: 'snapshot-currents.ts', writes: ['src/data/currents.json', 'src/data/currents-ferc-text.json'], limit: 8 },
+  { app: 'currents', name: 'Currents data', script: 'snapshot-currents.ts', writes: ['src/data/currents.json', 'src/data/currents-ferc-text.json', 'src/data/currents-wx.json'], limit: 8 },
   { app: 'currents', name: 'Currents hot filings', script: 'snapshot-currents-hot.ts', writes: ['src/data/currents-hot.json'], limit: 3 },
   { app: 'currents', name: 'Currents rate cases', script: 'snapshot-currents-rates.ts', writes: ['src/data/currents-rates.json'], limit: 4 },
   { app: 'currents', name: 'Currents planning', script: 'snapshot-currents-planning.ts', writes: ['src/data/currents-planning.json', 'src/data/currents-projects.json'], limit: 5 },
