@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { PostRow } from '../../components/Social'
 import { BreakingRows } from '../../components/Topics'
 import { ISOS, type IsoId, type IsoSnapshot, type Point } from '../../data/currents'
-import { FUELS, priceColor, STRESS_COLOR, STRESS_WORD } from '../../data/currents-grid'
+import { FUELS, leadHub, priceColor, STRESS_COLOR, STRESS_WORD } from '../../data/currents-grid'
 import type { Cluster } from '../../data/register'
 import { frontPage } from '../../data/storytools'
 import type { Story, StoryTag } from '../../data/types'
@@ -14,7 +14,8 @@ import { MostCovered } from '../register/Briefing'
 import { searchFor } from '../Search'
 import { Across, FocusPanel } from './Desk'
 import { useDiagnosis } from './Diagnosis'
-import { fmtClock, fmtDay, fmtGW, MastArt, nowValue, useCurrentsStories, useWidth, valueAt } from './parts'
+import { usePersistent } from '../../lib/storage'
+import { fmtClock, fmtDay, fmtGW, MastArt, nowValue, trackSeries, useCurrentsStories, useWidth, valueAt } from './parts'
 
 export const CUR_DESKS: { id: 'all' | StoryTag; label: string }[] = [
   { id: 'all', label: 'Top' },
@@ -42,23 +43,28 @@ function useClock(ms = 30000) {
 const DAY = 864e5
 const reporting = (s?: IsoSnapshot) => !!s && (s.prices.length > 0 || !!s.load?.actual.length)
 
-/** The last day of load as a small line, with the forecast behind it as a dashed guide. */
-function Spark({ actual, forecast, color }: { actual: Point[]; forecast?: Point[]; color: string }) {
+/** The last day as a small line, with the forecast (or the day-ahead price) behind it as a dashed guide. */
+function Spark({ actual, forecast, color, ahead = 3, price = false }: { actual: Point[]; forecast?: Point[]; color: string; ahead?: number; price?: boolean }) {
   const from = Date.now() - DAY
-  const to = Date.now() + 3 * 3600e3
+  const to = Date.now() + ahead * 3600e3
   const a = actual.filter((p) => new Date(p.t).getTime() >= from)
   const f = (forecast ?? []).filter((p) => new Date(p.t).getTime() >= from && new Date(p.t).getTime() <= to)
   if (a.length < 2) return <svg className="cur-spark" viewBox="0 0 100 30" aria-hidden="true" />
   const all = [...a, ...f].map((p) => p.v)
-  const lo = Math.min(...all)
-  const hi = Math.max(...all)
+  // one five-minute spike must not flatten the rest of the day: the scale stops at three times the 95th percentile
+  const sorted = [...all].sort((p, q) => p - q)
+  const cap = price ? Math.max(20, sorted[Math.floor(sorted.length * 0.95)] * 3) : Infinity
+  const lo = price ? Math.min(0, sorted[0]) : sorted[0]
+  const hi = Math.min(cap, sorted[sorted.length - 1])
   const x = (t: string) => ((new Date(t).getTime() - from) / (to - from)) * 100
-  const y = (v: number) => 27 - ((v - lo) / Math.max(1, hi - lo)) * 24
+  const y = (v: number) => 27 - ((Math.min(v, hi) - lo) / Math.max(1, hi - lo)) * 24
   const line = (pts: Point[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`).join('')
+  // day-ahead prices hold for the whole hour
+  const steps = (pts: Point[]) => pts.map((p, i) => (i ? `H${x(p.t).toFixed(1)}V${y(p.v).toFixed(1)}` : `M${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`)).join('')
   const last = a.at(-1)!
   return (
     <svg className="cur-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
-      {f.length > 1 && <path d={line(f)} className="fc" />}
+      {f.length > 1 && <path d={price ? steps(f) : line(f)} className="fc" />}
       <path d={`${line(a)}L${x(last.t).toFixed(1)} 30L${x(a[0].t).toFixed(1)} 30Z`} fill={color} opacity="0.14" stroke="none" />
       <path d={line(a)} stroke={color} />
       <line x1={x(last.t)} x2={x(last.t)} y1="0" y2="30" className="now" />
@@ -79,11 +85,24 @@ function peakAhead(fc?: Point[]) {
  * forecast, load now, the price now against day-ahead, how close load is to the coming peak, and how
  * much of supply is wind and solar. Rows keep a fixed order so the eye learns where each grid sits.
  */
+const usd = (v: number) => `${Math.round(v) < 0 ? '−' : ''}$${Math.abs(Math.round(v))}`
+
 export function GridBoard({ go, pick, onPick }: { go: (r: string) => void; pick?: IsoId; onPick?: (id: IsoId) => void }) {
   const { cur, setIsoPick } = useApp()
   const diag = useDiagnosis()
+  // which reading leads each row, remembered on this device
+  const [lead, setLead] = usePersistent<'load' | 'price'>('cur.homeLead', 'load')
+  const byPrice = lead === 'price'
   return (
-    <div className="cur-pulse-list" role="list">
+    <div className={`cur-pulse-list${byPrice ? ' by-price' : ''}`} role="list">
+      <div className="cur-lead" role="tablist" aria-label="Lead with">
+        {(['load', 'price'] as const).map((k) => (
+          <button key={k} role="tab" aria-selected={lead === k} className={lead === k ? 'on' : undefined} onClick={() => setLead(k)}>
+            {k === 'load' ? 'Loads' : 'Prices'}
+          </button>
+        ))}
+        <small>{byPrice ? 'Hub price, last 24 h and day-ahead' : 'Load, last 24 h and forecast'}</small>
+      </div>
       {ISOS.map((i) => {
         const s = cur.isos[i.id]
         const d = diag[i.id]
@@ -93,7 +112,10 @@ export function GridBoard({ go, pick, onPick }: { go: (r: string) => void; pick?
         const t = s?.load?.actual.at(-1)?.t
         const fc = t ? valueAt(fcs, t) : undefined
         const miss = load && fc ? ((load - fc) / fc) * 100 : undefined
-        const hub = s?.prices.find((p) => Number.isFinite(p.rt))
+        const hub = leadHub(s)
+        const track = byPrice && s && hub ? trackSeries(s, hub.label) : undefined
+        // the day-ahead market's dearest hour still to come
+        const daPeak = track ? peakAhead(track.da) : undefined
         const mix = s?.mix?.rows.at(-1)
         const total = sumMix(mix)
         const wind = total ? (Math.max(0, mix?.wind ?? 0) / total) * 100 : 0
@@ -121,8 +143,9 @@ export function GridBoard({ go, pick, onPick }: { go: (r: string) => void; pick?
               <b>{i.short}</b>
             </span>
             <span className="cur-pulse-chart">
-              {has ? <Spark actual={s!.load?.actual ?? []} forecast={fcs} color={i.color} /> : <small>No reading yet</small>}
-              {total > 0 && (
+              {!has || (byPrice && !hub) ? <small>No reading yet</small> : track ? <Spark actual={track.rt} forecast={track.da} color={i.color} ahead={12} price /> : <Spark actual={s!.load?.actual ?? []} forecast={fcs} color={i.color} />}
+              {byPrice && hub && <small className="cur-pulse-hub">{hub.label}{track!.da.length < 2 ? ' · no day-ahead yet' : ''}</small>}
+              {!byPrice && total > 0 && (
                 <span className="cur-pulse-mix" aria-hidden="true">
                   {FUELS.filter((f) => (mix![f.id] ?? 0) > 0).map((f) => (
                     <i key={f.id} style={{ flexGrow: mix![f.id], background: f.color }} />
@@ -147,7 +170,13 @@ export function GridBoard({ go, pick, onPick }: { go: (r: string) => void; pick?
                 </small>
               )}
             </span>
-            {has && (ofPeak !== undefined || total > 0) && (
+            {byPrice && has && hub && (
+              <span className="cur-pulse-da">
+                {hub.da !== undefined && Number.isFinite(hub.da) && <span>Day-ahead <b>{usd(hub.da)}</b> now</span>}
+                {daPeak && <span>high <b>{usd(daPeak.v)}</b> at {new Date(daPeak.t).toLocaleTimeString([], { hour: 'numeric' })}</span>}
+              </span>
+            )}
+            {!byPrice && has && (ofPeak !== undefined || total > 0) && (
               <span className="cur-pulse-gauges">
                 {ofPeak !== undefined && (
                   <span className="cur-gauge">
@@ -180,14 +209,14 @@ export function GridBoard({ go, pick, onPick }: { go: (r: string) => void; pick?
       })}
       <p className="cur-pulse-key">
         <span>
-          <i className="l" /> load, last 24 h
+          <i className="l" /> {byPrice ? 'real-time price' : 'load, last 24 h'}
         </span>
         <span>
-          <i className="d" /> forecast
+          <i className="d" /> {byPrice ? 'day-ahead price' : 'forecast'}
         </span>
         <span>% = load against forecast</span>
         <span>$ = price per MWh, against day-ahead</span>
-        <span className="mixkey">
+        <span className="mixkey" hidden={byPrice}>
           {FUELS.slice(0, 6).map((f) => (
             <i key={f.id} style={{ background: f.color }} title={f.label} />
           ))}{' '}

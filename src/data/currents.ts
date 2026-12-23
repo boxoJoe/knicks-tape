@@ -119,6 +119,8 @@ export interface Outage {
   status?: string
   owner?: string
   mw?: number
+  /** Voltage in kV, where the posting gives it apart from the name. */
+  kv?: number
 }
 export interface OutageTotal {
   label: string
@@ -150,6 +152,8 @@ export interface Reserves {
   mw: number
   /** The level the operator starts emergency steps at, where it publishes one. */
   floor?: number
+  /** What the operator must be holding right now, where it posts that instead: a target it runs close to, not an alarm. */
+  required?: number
   label: string
   at?: string
 }
@@ -524,12 +528,12 @@ export function parseErcotRtPrices(html: string): PriceRow[] {
     .map((r) => ({ node: r[0], label: ercotName(r[0]), rt: num(r[1]), at }))
 }
 const ercotName = (n: string) => ({ HB_HOUSTON: 'Houston hub', HB_NORTH: 'North hub', HB_SOUTH: 'South hub', HB_WEST: 'West hub', HB_PAN: 'Panhandle hub', HB_BUSAVG: 'Bus average', HB_HUBAVG: 'Hub average', LZ_AEN: 'Austin Energy', LZ_CPS: 'CPS (San Antonio)', LZ_LCRA: 'LCRA', LZ_RAYBN: 'Rayburn' })[n] ?? (n.startsWith('LZ_') ? `${n.slice(3).charAt(0)}${n.slice(4).toLowerCase()} zone` : n)
-/** Day-ahead settlement point prices (YYYYMMDD_dam_spp.html), hubs by hour. */
+/** Day-ahead settlement point prices (YYYYMMDD_dam_spp.html), every hub and load zone by hour. */
 export function parseErcotDam(html: string): PriceSeries[] {
   const rows = htmlRows(html)
   const head = rows.find((r) => r[0] === 'Oper Day')
   if (!head) throw new Error('no header')
-  const cols = head.map((h, i) => [h, i] as const).filter(([h]) => /^HB_(HOUSTON|NORTH|SOUTH|WEST)$/.test(h))
+  const cols = head.map((h, i) => [h, i] as const).filter(([h]) => /^(HB|LZ)_/.test(h))
   const out = cols.map(([h]) => ({ label: ercotName(h), market: 'DA' as const, points: [] as Point[] }))
   for (const r of rows) {
     const m = r[0]?.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
@@ -671,7 +675,7 @@ export function parseNyisoDaPrices(text: string): PriceSeries[] {
   const by = new Map<string, Point[]>()
   for (const r of table(text)) {
     const n = (pick(r, /^Name$/i) ?? '').toUpperCase()
-    if (!['N.Y.C.', 'LONGIL', 'CAPITL', 'WEST', 'HUD VL'].includes(n)) continue
+    if (!NY_ZONES.has(n)) continue
     const t = usStamp(pick(r, /^Time Stamp/i) ?? '', NY)
     if (!t) continue
     if (!by.has(n)) by.set(n, [])
@@ -759,12 +763,11 @@ export function parseIsoneDaLmp(text: string): PriceSeries[] {
   for (const r of isoExpress(text)) {
     const type = pick(r, /^Location Type$/i) ?? ''
     if (!/HUB|LOAD ZONE/i.test(type)) continue
-    const name = (pick(r, /^Location Name$/i) ?? '').replace(/^\.(H|Z)\./, '')
-    if (!/INTERNAL_HUB|CONNECTICUT|NEMASSBOST|MAINE/.test(name)) continue
+    const label = ISONE_LOCS[pick(r, /^Location ID$/i) ?? '']
+    if (!label) continue
     const d = (pick(r, /^Date$/i) ?? '').match(/(\d{2})\/(\d{2})\/(\d{4})/)
     const he = num(pick(r, /^Hour Ending$/i))
     if (!d || !Number.isFinite(he)) continue
-    const label = { INTERNAL_HUB: 'Internal hub', CONNECTICUT: 'Connecticut', NEMASSBOST: 'NE Mass/Boston', MAINE: 'Maine' }[name] ?? name
     if (!by.has(label)) by.set(label, [])
     by.get(label)!.push({ t: zoned(+d[3], +d[1], +d[2], he - 1, 0, NY), v: num(pick(r, /^Locational Marginal Price$/i)) })
   }
