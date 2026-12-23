@@ -151,6 +151,14 @@ export interface Video {
   views?: number
 }
 
+/** Something the reader saved, kept whole on the device so it outlasts the feed it came from. Exactly one of story, post or video. */
+export interface SavedItem {
+  at: string // when it was saved, ISO
+  story?: Story
+  post?: Post
+  video?: Video
+}
+
 export interface Account {
   handle: string
   name: string

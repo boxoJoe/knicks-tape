@@ -206,7 +206,7 @@ export function StoryList({ stories, open, activeId, limit, interleave, empty }:
   return (
     <Cols className="feed" max={2}>
       {list.flatMap((s, i) => [
-        <StoryRow key={s.id} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />,
+        <StoryRow key={s.id} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s)} />,
         interleave?.[i] && (
           <Block key={`m${i}`} w={5}>
             {interleave[i]}

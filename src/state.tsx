@@ -15,6 +15,7 @@ import { useCurrentsState } from './data/currents-state'
 import { useSnapState } from './data/snap-state'
 import { useNbaState } from './data/nba-state'
 import { stripDay } from './data/strip-catalog'
+import type { Post, SavedItem, Story, Video } from './data/types'
 import { READ_ON_KEY, type ReadOnRoute } from './lib/readOn'
 
 function useAppState(brand: Brand) {
@@ -31,6 +32,10 @@ function useAppState(brand: Brand) {
   }, [savedOn, lateOff, cfg])
   const [subscribed, setSubscribed] = usePersistent<string[]>(`${k}subscribed`, [])
   const [saved, setSaved] = usePersistent<string[]>(`${k}saved`, [])
+  // The saved things themselves, newest first: beat posts, wire videos, and a copy of each saved
+  // story so it stays in Saved after the feeds drop it. (`saved` above stays the list of story ids;
+  // stories saved before this existed are only there.)
+  const [savedItems, setSavedItems] = usePersistent<SavedItem[]>(`${k}savedItems`, [])
   const [hidePaywalled, setHidePaywalled] = usePersistent(`${k}hidePaywalled`, false)
   // One setting for every app on this device: where "Read on …" links go.
   const [readOnRoute, setReadOnRoute] = useShared<ReadOnRoute>(READ_ON_KEY, 'off')
@@ -67,7 +72,29 @@ function useAppState(brand: Brand) {
     saved: useMemo(() => new Set(saved), [saved]),
     toggleEnabled: (id: string) => (cfg.sources.find((s) => s.id === id)?.late ? toggle(lateOff, setLateOff) : toggle(savedOn, setSavedOn))(id),
     toggleSubscribed: toggle(subscribed, setSubscribed),
-    toggleSaved: toggle(saved, setSaved),
+    toggleSaved: (story: Story) => {
+      const on = saved.includes(story.id)
+      setSaved((cur) => (on ? cur.filter((id) => id !== story.id) : [...cur, story.id]))
+      // The copy leaves out the article text: device storage is small and shared by every app.
+      const copy: Story = { ...story, body: undefined, full: undefined, extracted: undefined }
+      setSavedItems((cur) => {
+        const rest = cur.filter((i) => i.story?.id !== story.id)
+        return on ? rest : [{ at: new Date().toISOString(), story: copy }, ...rest]
+      })
+    },
+    savedItems,
+    savedPosts: useMemo(() => new Set(savedItems.flatMap((i) => i.post?.id ?? [])), [savedItems]),
+    savedVideos: useMemo(() => new Set(savedItems.flatMap((i) => i.video?.id ?? [])), [savedItems]),
+    togglePost: (post: Post) =>
+      setSavedItems((cur) => {
+        const rest = cur.filter((i) => i.post?.id !== post.id)
+        return rest.length < cur.length ? rest : [{ at: new Date().toISOString(), post }, ...cur]
+      }),
+    toggleVideo: (video: Video) =>
+      setSavedItems((cur) => {
+        const rest = cur.filter((i) => i.video?.id !== video.id)
+        return rest.length < cur.length ? rest : [{ at: new Date().toISOString(), video }, ...cur]
+      }),
     hidePaywalled,
     setHidePaywalled,
     readOnRoute,

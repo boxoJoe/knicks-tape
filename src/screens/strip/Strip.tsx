@@ -172,7 +172,7 @@ export function StripToday({ open, activeId, go, wide }: { open: (s: Story) => v
         <Section title="From the funnies desk" action={<button className="ts-link" onClick={() => go('strip-news')}>More</button>}>
           <Cols className="feed" max={2}>
           {news.map((s) => (
-            <StoryRow key={s.id} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} noDek />
+            <StoryRow key={s.id} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s)} noDek />
           ))}
           </Cols>
         </Section>
@@ -275,7 +275,7 @@ export function StripNews({ open, activeId }: { open: (s: Story) => void; active
       <p className="ts-sub">News from the funny pages: new strips, retirements, anniversaries and cartoonists in the news. Refreshed once a day.</p>
       <Cols className="feed" max={2}>
       {stories.map((s) => (
-        <StoryRow key={s.id} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />
+        <StoryRow key={s.id} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s)} />
       ))}
       </Cols>
       {!stories.length && <Empty>The funnies desk fills in after the next daily update.</Empty>}

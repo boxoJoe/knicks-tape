@@ -97,7 +97,7 @@ export function Reader({ story, onClose, asSheet }: { story: Story | null; onClo
         <button className="icon-btn" onClick={onClose} aria-label="Close">
           <Icon name={asSheet ? 'back' : 'close'} />
         </button>
-        <button className={app.saved.has(story.id) ? 'icon-btn on' : 'icon-btn'} onClick={() => app.toggleSaved(story.id)} aria-label="Save">
+        <button className={app.saved.has(story.id) ? 'icon-btn on' : 'icon-btn'} onClick={() => app.toggleSaved(story)} aria-label="Save">
           <Icon name="saved" />
         </button>
       </div>

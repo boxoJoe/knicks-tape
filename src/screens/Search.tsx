@@ -126,7 +126,7 @@ export function Search({ open, activeId }: { open: (s: Story) => void; activeId?
           {list.length === 0 && <Empty>Nothing on file mentions “{query}”. Follow it and its row fills in when a story does.</Empty>}
           <Cols>
           {list.slice(0, 200).map((s) => (
-            <StoryRow key={s.id} noDek story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />
+            <StoryRow key={s.id} noDek story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s)} />
           ))}
           </Cols>
         </div>
