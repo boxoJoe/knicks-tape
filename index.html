@@ -12,6 +12,31 @@
     <link rel="apple-touch-icon" href="./icon-180.png" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <title>Knicks Tape</title>
+    <script>
+      // A saved copy of this page can name code files that a site update has since replaced.
+      // If the main script or styles don't load, get the page again instead of staying blank.
+      addEventListener('error', function (e) {
+        var t = e.target
+        if (!t || !/assets\//.test(t.src || t.href || '') || window.__retry || document.documentElement.dataset.started) return
+        window.__retry = true
+        var n = 0
+        try {
+          n = Number(sessionStorage.getItem('kt.retry')) || 0
+          sessionStorage.setItem('kt.retry', n + 1)
+        } catch (_) { n = 9 }
+        var again = function () {
+          var u = new URL(location.href)
+          u.searchParams.set('v', Date.now())
+          location.replace(u)
+        }
+        if (n < 5) return void setTimeout(again, n * 4000)
+        var b = document.createElement('button')
+        b.textContent = "The app didn't load. Tap to try again."
+        b.style.cssText = 'display:block;margin:40vh auto 0;padding:14px 20px;border:0;border-radius:12px;font:600 16px system-ui'
+        b.onclick = function () { sessionStorage.removeItem('kt.retry'); again() }
+        document.body.appendChild(b)
+      }, true)
+    </script>
     <meta name="claude:search" content="Knicks Tape is a New York Knicks fan app that pulls news, blogs, podcasts, rumors and beat-writer posts into one feed, with a live Game Day scoreboard, schedule, roster and East standings. It is built for Apple's foldable iPhone Duo, with a one-column folded layout, a split view when unfolded, and a tabletop mode. Blue and orange on a deep night ground, like a sports scores app." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
