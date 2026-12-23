@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { offbeat, socialOutlet } from '../src/data/adapters.ts'
 import { CONFLICTS, type RegisterData } from '../src/data/register.ts'
-import { isLongRead, MAG_KEEP_H } from '../src/data/register-quality.ts'
+import { longReads, MAG_KEEP_H } from '../src/data/register-quality.ts'
 import { sourceById } from '../src/data/sources.ts'
 import type { Post, Story, Video } from '../src/data/types.ts'
 
@@ -104,7 +104,9 @@ if (reg.updatedAt) {
 
 // 4. front file first, the rest behind it
 const lead = new Set(all.slice(0, FRONT))
-for (const s of all.filter(isLongRead).slice(0, FEATURES)) lead.add(s)
+// The shelf's own order, so weeklies are in the first file even when daily sites have newer pieces.
+const publisher = (s: Story) => s.outlet ?? sourceById(s.sourceId).name.replace(/: .*$/, '')
+for (const s of longReads(all, publisher).slice(0, FEATURES)) lead.add(s)
 const front = all.filter((s) => lead.has(s))
 writeFileSync(DATA + 'register-snapshot.json', JSON.stringify({ generatedAt: snap.generatedAt, stories: front, videos: snap.videos ?? [], posts, more: all.length - front.length }))
 writeFileSync(DATA + 'register-more.json', JSON.stringify({ generatedAt: snap.generatedAt, stories: all.filter((s) => !lead.has(s)) }))
