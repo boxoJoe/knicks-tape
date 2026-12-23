@@ -6,6 +6,7 @@ import { Chips } from '../components/ui'
 import { myRow, nextGame, type SchedGame } from '../data/sports'
 import { countdown, gameDay, gameTime } from '../lib/time'
 import { useApp } from '../state'
+import { dateText } from '../lib/dates'
 
 type F = 'all' | 'upcoming' | 'results' | 'home' | 'away'
 const FILTERS: { id: F; label: string }[] = [
@@ -16,14 +17,14 @@ const FILTERS: { id: F; label: string }[] = [
   { id: 'away', label: 'Road' },
 ]
 
-const month = (iso: string) => new Date(iso).toLocaleDateString([], { month: 'long', year: 'numeric' })
+const month = (iso: string) => dateText(iso, { month: 'long', year: 'numeric' })
 function byMonth(list: SchedGame[]) {
   const m = new Map<string, SchedGame[]>()
   for (const g of list) m.set(month(g.tipoff), [...(m.get(month(g.tipoff)) ?? []), g])
   return [...m]
 }
 const last = (n: string) => n.replace(/^\w\. /, '')
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString([], { weekday: 'short', month: 'numeric', day: 'numeric' })
+const shortDate = (iso: string) => dateText(iso, { weekday: 'short', month: 'numeric', day: 'numeric' })
 
 export function Schedule() {
   const { sports } = useApp()

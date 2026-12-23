@@ -2,8 +2,8 @@
 // read each day, and the latest webcomic titles (strip.json, rebuilt by GitHub
 // once a day). The lineup itself is worked out from the date on the device,
 // so a new day's strips appear the moment the New York date turns over.
-import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { firstCopy, published } from './published'
 import { usePersistent, load, save } from '../lib/storage'
 import { DEFAULT_PAGE, stripDay, shiftDay } from './strip-catalog'
 
@@ -22,8 +22,6 @@ export interface StripData {
 }
 export const EMPTY_STRIP: StripData = { updatedAt: null, day: null, web: {} }
 
-const offline = import.meta.env.MODE === 'preview'
-
 export function useStripState(active: boolean) {
   const [strip, setStrip] = useState<StripData>(EMPTY_STRIP)
   const [today, setToday] = useState(stripDay)
@@ -34,9 +32,7 @@ export function useStripState(active: boolean) {
   const fetchedFor = useRef('')
 
   const refreshStrip = useCallback(async () => {
-    if (offline || Capacitor.isNativePlatform() || import.meta.env.DEV) return
-    const r = await fetch(`${new URL('./', location.href)}strip.json?t=${Date.now()}`, { cache: 'no-store' }).catch(() => null)
-    const built = r?.ok ? ((await r.json().catch(() => null)) as StripData | null) : null
+    const built = await published<StripData>('strip.json')
     if (built?.updatedAt && built.updatedAt > (latest.current.updatedAt ?? '')) {
       setStrip({ ...EMPTY_STRIP, ...built })
       save('stripCache', built)
@@ -47,8 +43,8 @@ export function useStripState(active: boolean) {
     if (!active) return
     let alive = true
     ;(async () => {
-      const bundled = (await import('./strip.json')).default as unknown as StripData
-      if (alive && bundled.updatedAt) setStrip((cur) => (cur.updatedAt ? cur : { ...EMPTY_STRIP, ...bundled }))
+      const bundled = import.meta.env.MODE === 'web' ? await firstCopy<StripData>('strip.json') : ((await import('./strip.json')).default as unknown as StripData)
+      if (alive && bundled?.updatedAt) setStrip((cur) => (cur.updatedAt ? cur : { ...EMPTY_STRIP, ...bundled }))
       const cached = await load<StripData | null>('stripCache', null)
       if (alive && cached?.updatedAt && cached.updatedAt > (latest.current.updatedAt ?? '')) setStrip({ ...EMPTY_STRIP, ...cached })
     })()

@@ -9,6 +9,7 @@ import { tap } from '../../lib/haptics'
 import { useApp } from '../../state'
 import { Flag, parClass, TourChips } from './parts'
 import { tvLine } from '../../data/golf-watch'
+import { dateText } from '../../lib/dates'
 
 const KIND: Record<BigKind, string> = { major: 'Major', team: 'Team cup', olympics: 'Olympics', flagship: 'Flagship', elite: 'Top-50 field' }
 type When = 'upcoming' | 'results'
@@ -29,7 +30,7 @@ export function GolfSchedule({ go }: { go: (r: string) => void }) {
   // Group by month.
   const months = new Map<string, GolfEvent[]>()
   for (const e of list) {
-    const k = new Date(e.start).toLocaleDateString([], { month: 'long', year: 'numeric' })
+    const k = dateText(e.start, { month: 'long', year: 'numeric' })
     months.set(k, [...(months.get(k) ?? []), e])
   }
   const open = (e: GolfEvent) => {
@@ -71,7 +72,7 @@ export function GolfSchedule({ go }: { go: (r: string) => void }) {
               return (
                 <button key={`${e.tour}${e.id}`} className={`sched-row${e.state === 'in' ? ' live' : ''}`} onClick={() => open(e)} style={{ ['--tour' as string]: t.color }}>
                   <span className="event-date">
-                    <b>{new Date(e.start).toLocaleDateString([], { month: 'short' })}</b>
+                    <b>{dateText(e.start, { month: 'short' })}</b>
                     <span>{new Date(e.start).getDate()}</span>
                   </span>
                   <span className="sched-b">
@@ -89,7 +90,7 @@ export function GolfSchedule({ go }: { go: (r: string) => void }) {
                       <small className="winner">{e.teamResult}</small>
                     ) : (
                       <small>
-                        {new Date(e.start).toLocaleDateString([], { month: 'short', day: 'numeric' })} – {new Date(e.end).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                        {dateText(e.start, { month: 'short', day: 'numeric' })} – {dateText(e.end, { month: 'short', day: 'numeric' })}
                         {e.purse ? ` · ${e.purse}` : ''}
                         {tvLine(e.tv, e.tour) ? ` · ${tvLine(e.tv, e.tour)}` : ''}
                       </small>

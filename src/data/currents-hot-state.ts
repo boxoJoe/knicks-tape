@@ -2,6 +2,7 @@
 // GitHub recounts from eLibrary through the day. Nothing is shown until it arrives.
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { useEffect, useState } from 'react'
+import { published } from './published'
 import { EMPTY_HOT, type HotData } from './currents-hot'
 
 const SITE = 'https://boxojoe.github.io/knicks-tape/'
@@ -11,8 +12,7 @@ export async function fetchHot(): Promise<HotData | null> {
     if (!r || r.status >= 400) return null
     return (typeof r.data === 'string' ? JSON.parse(r.data) : r.data) as HotData
   }
-  const r = await fetch(`${new URL('./', location.href)}currents-hot.json?t=${Date.now()}`, { cache: 'no-store' }).catch(() => null)
-  return r?.ok ? ((await r.json().catch(() => null)) as HotData | null) : null
+  return published<HotData>('currents-hot.json')
 }
 
 export function useHot(): HotData {

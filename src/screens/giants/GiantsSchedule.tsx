@@ -9,6 +9,7 @@ import { Cols } from '../../components/Cols'
 import { SeasonStrip } from '../../components/Charts'
 import { useApp } from '../../state'
 import { NflCrest, WLT } from './parts'
+import { dateText } from '../../lib/dates'
 
 type F = 'all' | 'upcoming' | 'results' | 'home' | 'away'
 const FILTERS: { id: F; label: string }[] = [
@@ -18,7 +19,7 @@ const FILTERS: { id: F; label: string }[] = [
   { id: 'home', label: 'Home' },
   { id: 'away', label: 'Road' },
 ]
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString([], { weekday: 'short', month: 'numeric', day: 'numeric' })
+const shortDate = (iso: string) => dateText(iso, { weekday: 'short', month: 'numeric', day: 'numeric' })
 
 export function GiantsSchedule() {
   const { giants } = useApp()

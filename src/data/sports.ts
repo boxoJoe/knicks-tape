@@ -1,15 +1,20 @@
 // Scores, schedule, standings and stats for the UI, kept fresh by where the app runs:
 // Every platform reads ESPN's public data API directly (it allows any web page),
-// starting from the bundled sports.json so the first paint is instant.
+// starting from the last published sports.json so the first paint is instant.
 // During a Knicks game the live box score refreshes every 20 seconds.
-import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import snapshot from './sports.json'
 import { etDate, lateGames, lateNight, fetchGame, fetchScoreDay, fetchSports, TEAM, type GameDetail, type SchedGame, type ScoreDay, type Sports, type StandRow } from './espn'
+import { firstCopy, published } from './published'
 import { load, save } from '../lib/storage'
 
 export type { Sports, SchedGame, StandRow, GameDetail, ScoreDay }
-const SNAP = snapshot as unknown as Sports
+const EMPTY_SPORTS: Sports = { updatedAt: '', season: '', coach: '', schedule: [], standings: { east: [], west: [] }, players: [], team: [], league: [], leaders: {}, scoreboard: [], week: [], games: {}, injuries: {} }
+
+// What Knicks Tape opens with, read before it is drawn (see apps.ts).
+let first: Sports | null = null
+export async function loadFirstSports(): Promise<void> {
+  first ??= import.meta.env.MODE === 'web' ? await firstCopy<Sports>('sports.json') : ((await import('./sports.json')).default as unknown as Sports)
+}
 
 // ---------- derived helpers ----------
 export const isUs = (id: string) => id === TEAM.id
@@ -47,20 +52,13 @@ const offline = import.meta.env.MODE === 'preview' // the claude.ai preview can'
 async function loadRemote(prev: Sports): Promise<Sports | null> {
   if (offline) return null
   // On the website, the scheduled rebuild's copy is a second source if ESPN can't be reached from this browser.
-  if (!Capacitor.isNativePlatform() && !import.meta.env.DEV) {
-    try {
-      const r = await fetch(`${new URL('./', location.href)}sports.json?t=${Date.now()}`, { cache: 'no-store' })
-      const built = r.ok ? ((await r.json()) as Sports) : null
-      if (built?.schedule?.length && built.updatedAt > prev.updatedAt) prev = built
-    } catch {
-      /* use what we have */
-    }
-  }
+  const built = await published<Sports>('sports.json')
+  if (built?.schedule?.length && built.updatedAt > prev.updatedAt) prev = built
   return fetchSports(apiGet, undefined, prev)
 }
 
 export function useSportsState(active = true) {
-  const [sports, setSports] = useState<Sports>(SNAP)
+  const [sports, setSports] = useState<Sports>(first ?? EMPTY_SPORTS)
   const latest = useRef(sports)
   latest.current = sports
   const [liveTick, setLiveTick] = useState(0)

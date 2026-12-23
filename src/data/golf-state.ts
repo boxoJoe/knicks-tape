@@ -2,9 +2,9 @@
 // leaderboards, season races, TGL/WTGL), then keeps it fresh straight from
 // ESPN's API. While any tour is on the course, its leaderboard refreshes every
 // 30 seconds; TGL and WTGL match nights refresh every 20 seconds.
-import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EMPTY_GOLF, fetchCurrentMatches, fetchLeaderboard, fetchPlayer, STROKE_TOURS, type Golf, type GolfEvent, type PlayerProfile, type TeamMatch, type TourId } from './golf'
+import { firstCopy, published } from './published'
 import { load, save, usePersistent } from '../lib/storage'
 
 const offline = import.meta.env.MODE === 'preview'
@@ -55,11 +55,8 @@ export function useGolfState(active: boolean) {
     busy.current = true
     try {
       // The website's scheduled rebuild has the whole season (results, season races, world ranking).
-      if (!Capacitor.isNativePlatform() && !import.meta.env.DEV) {
-        const r = await fetch(`${new URL('./', location.href)}golf.json?t=${Date.now()}`, { cache: 'no-store' }).catch(() => null)
-        const built = r?.ok ? ((await r.json()) as Golf) : null
-        if (built?.events?.length && built.updatedAt > latest.current.updatedAt) setGolf(built)
-      }
+      const built = await published<Golf>('golf.json')
+      if (built?.events?.length && built.updatedAt > latest.current.updatedAt) setGolf(built)
       const n = await pullBoards(STROKE_TOURS)
       const m = (await Promise.all((['tgl', 'wtgl'] as const).map((t) => fetchCurrentMatches(apiGet, t).catch(() => [])))).flat()
       setGolf((g) => {
@@ -77,7 +74,7 @@ export function useGolfState(active: boolean) {
     if (!active) return
     let alive = true
     ;(async () => {
-      const bundled = ((await import('./golf.json')).default as unknown) as Golf
+      const bundled = (import.meta.env.MODE === 'web' ? await firstCopy<Golf>('golf.json') : ((await import('./golf.json')).default as unknown as Golf)) ?? EMPTY_GOLF
       const cached = await load<Golf | null>('golfCache', null)
       if (!alive) return
       const best = cached && cached.updatedAt > bundled.updatedAt ? { ...bundled, ...cached, season: Object.keys(cached.season ?? {}).length ? cached.season : bundled.season, owgr: cached.owgr?.length ? cached.owgr : bundled.owgr, wwgr: cached.wwgr?.length ? cached.wwgr : bundled.wwgr ?? [] } : bundled

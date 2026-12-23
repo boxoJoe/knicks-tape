@@ -3,6 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { DIVISIONS, NBA_TEAMS, nbaTeam, teamLogo, type NbaTeam } from '../../data/nba-teams'
 import { useApp } from '../../state'
 import { tap } from '../../lib/haptics'
+import { clockText, dateText } from '../../lib/dates'
 import './nba.css'
 
 function rand(seed: number) {
@@ -241,8 +242,8 @@ export function TeamPicker({ onClose }: { onClose: () => void }) {
 }
 
 /** "7:30 PM" in the reader's own time. */
-export const tipTime = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-export const dayName = (iso: string) => new Date(iso).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
+export const tipTime = (iso: string) => clockText(iso)
+export const dayName = (iso: string) => dateText(iso, { weekday: 'short', month: 'short', day: 'numeric' })
 /** YYYYMMDD -> a Date at noon that day. */
 export const ymd = (d: string) => new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8), 12)
 

@@ -6,104 +6,47 @@ import { usePosture } from './lib/posture'
 import { usePullToRefresh } from './lib/pullToRefresh'
 import { refreshCrowd } from './data/crowd'
 import { useBackToClose } from './lib/backSwipe'
-import { GameDay } from './screens/GameDay'
 import { ParadeMark } from './components/Skyline'
 import { Beat } from './screens/Beat'
 import { Saved } from './screens/Saved'
 import { Watch } from './screens/Watch'
 import { Reader } from './screens/Reader'
 import { Rumors } from './screens/Rumors'
-import { Schedule } from './screens/Schedule'
 import { Sources } from './screens/Sources'
-import { Team } from './screens/Team'
-import { League } from './screens/League'
-import { Scores } from './screens/Scores'
 import { Rail, Today } from './screens/Today'
 import { LiveWire, WirePane } from './screens/LiveWire'
 import { Search, searchFor } from './screens/Search'
 import { SidePane, type SideKind } from './components/SidePane'
 import { Guard } from './components/Guard'
 import { AppProvider, useApp } from './state'
+import * as apps from './apps'
 import { usePersistent } from './lib/storage'
 import { BRANDS, initialBrand, rememberBrand, type Brand } from './brand'
 import { OctagonMark } from './components/Octagon'
-import { FightNight } from './screens/ufc/FightNight'
-import { Events } from './screens/ufc/Events'
-import { Rankings } from './screens/ufc/Rankings'
-import { Fighters } from './screens/ufc/Fighters'
-import { MyPicks } from './screens/ufc/MyPicks'
 import { GripMark } from './components/Course'
-import { Leaderboard } from './screens/golf/Leaderboard'
-import { GolfSchedule } from './screens/golf/Schedule'
-import { GolfStandings } from './screens/golf/Standings'
-import { Tgl } from './screens/golf/Tgl'
-import { Equipment } from './screens/golf/Equipment'
-import { GolfWatch } from './screens/golf/GolfWatch'
-import { MyPlayers } from './screens/golf/MyPlayers'
 import { RoyalMark } from './components/RoyalBlue'
-import { GiantsGameDay } from './screens/giants/GiantsGameDay'
-import { GiantsSchedule } from './screens/giants/GiantsSchedule'
-import { GiantsStandings } from './screens/giants/GiantsStandings'
-import { GiantsScores } from './screens/giants/GiantsScores'
-import { GiantsRoster } from './screens/giants/GiantsRoster'
-import { GiantsStats } from './screens/giants/GiantsStats'
-import { GiantsOffice } from './screens/giants/GiantsOffice'
-import { GiantsFantasy } from './screens/giants/GiantsFantasy'
 import { fantasyOn } from './data/fantasy'
 import { PinstripeMark } from './components/Pinstripe'
-import { Ballpark } from './screens/nyy/Ballpark'
-import { NyySchedule } from './screens/nyy/NyySchedule'
-import { NyyStandings } from './screens/nyy/NyyStandings'
-import { NyyStats } from './screens/nyy/NyyStats'
-import { NyyMoves } from './screens/nyy/NyyMoves'
-import { NyyScores } from './screens/nyy/NyyScores'
-import './screens/nyy/nyy.css'
 import { RegisterMark } from './screens/register/parts'
-import { Briefing, RegisterRail } from './screens/register/Briefing'
-import { Wire } from './screens/register/Wire'
-import { Congress } from './screens/register/Congress'
-import { Hearings } from './screens/register/Hearings'
-import { Elections } from './screens/register/Elections'
-import { World } from './screens/register/World'
-import { Signals } from './screens/register/Signals'
 import { StripMark } from './components/StripArt'
-import { StripAll, StripClassics, StripNews, StripRail, StripToday } from './screens/strip/Strip'
 import { CurrentsMark } from './screens/currents/parts'
-import { CurrentsToday } from './screens/currents/Today'
 const GridMapScreen = lazy(() => import('./screens/currents/GridMap'))
-import { Grid } from './screens/currents/Grid'
-import { Dockets } from './screens/currents/Dockets'
-import { Meetings } from './screens/currents/Meetings'
-import { Planning } from './screens/currents/Planning'
-import { Brattle } from './screens/currents/Brattle'
-import { News } from './screens/currents/News'
 import { SnapMark } from './components/SnapArt'
-import { SnapGame } from './screens/snap/SnapGame'
-import { SnapScores } from './screens/snap/SnapScores'
-import { SnapSchedule } from './screens/snap/SnapSchedule'
-import { SnapStandings } from './screens/snap/SnapStandings'
-import { SnapTeams } from './screens/snap/SnapTeams'
-import { SnapStats } from './screens/snap/SnapStats'
-import { SnapFans } from './screens/snap/SnapFans'
-import { SnapMoves } from './screens/snap/SnapMoves'
 import { HandleMark } from './screens/nba/parts'
-import { NbaBeat, NbaRail, NbaToday, NbaWatch } from './screens/nba/NbaToday'
-import { NbaScores } from './screens/nba/NbaScores'
-import { NbaGame } from './screens/nba/NbaGame'
-import { NbaSchedule } from './screens/nba/NbaSchedule'
-import { NbaInjuries, NbaStandings, NbaStats } from './screens/nba/NbaLeague'
-import { NbaPlayers } from './screens/nba/NbaPlayers'
 import { RiptideMark } from './components/RiptideArt'
-import { Tides } from './screens/riptide/Tides'
-import { Mine } from './screens/riptide/Mine'
-import { Find } from './screens/riptide/Find'
-import { Month } from './screens/riptide/Month'
-import { Live } from './screens/riptide/Live'
-import { Flow } from './screens/riptide/Flow'
-import { Plan } from './screens/riptide/Plan'
-import { Cal } from './screens/riptide/Cal'
-import { RiptidePrefs } from './screens/riptide/Prefs'
-import './riptide.css'
+
+// Screens, by app. Their code arrives when the app is opened (apps.ts).
+const { GameDay, Schedule, Team, League, Scores } = apps.knicks.screens
+const { FightNight, Events, Rankings, Fighters, MyPicks } = apps.ufc.screens
+const { Leaderboard, GolfSchedule, GolfStandings, Tgl, Equipment, GolfWatch, MyPlayers } = apps.golf.screens
+const { GiantsGameDay, GiantsSchedule, GiantsStandings, GiantsScores, GiantsRoster, GiantsStats, GiantsOffice, GiantsFantasy } = apps.giants.screens
+const { Ballpark, NyySchedule, NyyStandings, NyyStats, NyyMoves, NyyScores } = apps.nyy.screens
+const { Briefing, RegisterRail, Wire, Congress, Hearings, Elections, World, Signals } = apps.register.screens
+const { StripAll, StripClassics, StripNews, StripRail, StripToday } = apps.strip.screens
+const { CurrentsToday, Grid, Dockets, Meetings, Planning, Brattle, News } = apps.currents.screens
+const { SnapGame, SnapScores, SnapSchedule, SnapStandings, SnapTeams, SnapStats, SnapFans, SnapMoves } = apps.snap.screens
+const { NbaBeat, NbaRail, NbaToday, NbaWatch, NbaScores, NbaGame, NbaSchedule, NbaInjuries, NbaStandings, NbaStats, NbaPlayers } = apps.nba.screens
+const { Tides, Mine, Find, Month, Live, Flow, Plan, Cal, RiptidePrefs } = apps.riptide.screens
 
 type Route =
   | 'search' | 'ufc-search' | 'golf-search' | 'nyg-search' | 'nyy-search' | 'reg-search' | 'cur-search'
@@ -827,11 +770,29 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
 
 export default function App() {
   const [brand, setBrand] = useState<Brand>(initialBrand)
+  const [ready, setReady] = useState(false)
+  const [error, setError] = useState<unknown>(null)
   useEffect(() => rememberBrand(brand), [brand])
+  useEffect(() => {
+    apps.openApp(brand).then(() => setReady(true), setError)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => (ready ? apps.loadOtherApps() : undefined), [ready])
+  // The app on screen stays until the next one has loaded; the last one tapped wins.
+  const wanted = useRef(brand)
   const switchTo = (b: Brand) => {
-    history.replaceState(null, '', `#${LAYOUT[b].home}`)
-    setBrand(b)
+    wanted.current = b
+    apps.openApp(b).then(
+      () => {
+        if (wanted.current !== b) return
+        history.replaceState(null, '', `#${LAYOUT[b].home}`)
+        setBrand(b)
+      },
+      () => {}, // no signal: stay here (main.tsx reloads the page if the site has moved on)
+    )
   }
+  if (error) throw error // the Guard in main.tsx offers to try again
+  if (!ready) return null
   return (
     <AppProvider key={brand} brand={brand}>
       <Shell brand={brand} switchTo={switchTo} />

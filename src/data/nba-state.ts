@@ -5,31 +5,19 @@
 //   - the whole league file every 10 minutes,
 //   - a team's schedule and roster straight from ESPN when it is picked, so a picked team is always current.
 // Gamecasts poll their own game (see useGameCast).
-import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { etDate, fetchDay, fetchGameCast, fetchNba, fetchNbaTeams, fetchTeamPlayers, fetchTeamSchedule, lateGames, lateNight, slimFromScore, type GameCast, type Nba, type NbaTeams, type ScoreDay, type SlimGame } from './nba'
+import { firstCopy, onSite, published } from './published'
 import { load, save, usePersistent } from '../lib/storage'
 import type { Video } from './types'
 import { nbaTeam } from './nba-teams'
 
 const offline = import.meta.env.MODE === 'preview'
-const onWeb = !Capacitor.isNativePlatform() && !import.meta.env.DEV
 const apiGet = async (url: string) => {
   const r = await fetch(url, { cache: 'no-store' })
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return r.text()
 }
-const site = (f: string) => `${new URL('./', location.href)}${f}?t=${Date.now()}`
-const siteJson = async <T,>(f: string): Promise<T | null> => {
-  if (!onWeb || offline) return null
-  try {
-    const r = await fetch(site(f), { cache: 'no-store' })
-    return r.ok ? ((await r.json()) as T) : null
-  } catch {
-    return null
-  }
-}
-
 export const EMPTY_NBA: Nba = { updatedAt: '', season: '', standings: { east: [], west: [] }, leaders: {}, league: [], days: [], injuries: [] }
 export const EMPTY_TEAMS: NbaTeams = { updatedAt: '', games: [], players: [], coaches: {} }
 
@@ -56,19 +44,19 @@ export function useNbaState(active: boolean) {
     busy.current = true
     try {
       let base = latest.current
-      const built = await siteJson<Nba>('nba.json')
+      const built = await published<Nba>('nba.json')
       if (built?.updatedAt && built.updatedAt > base.updatedAt) base = built
       // The website's rebuild is at most a few minutes old; the app and the dev server read ESPN themselves.
-      const next = onWeb ? base : await fetchNba(apiGet, undefined, base.updatedAt ? base : null).catch(() => base)
+      const next = onSite ? base : await fetchNba(apiGet, undefined, base.updatedAt ? base : null).catch(() => base)
       // days polled live in the last few minutes are newer than any file
       const polled = [...liveDays.current.values()].filter((x) => Date.now() - x.at < 5 * 60e3).map((x) => x.day)
       setNba((cur) => (next.updatedAt >= cur.updatedAt ? polled.reduce(putDay, next) : cur))
       save('nba.cache', next)
-      const t = await siteJson<NbaTeams>('nba-teams.json')
+      const t = await published<NbaTeams>('nba-teams.json')
       if (t?.games?.length && t.updatedAt > latestTeams.current.updatedAt) {
         setTeams(t)
         save('nba.teamsCache', t)
-      } else if (!onWeb && (!latestTeams.current.games.length || Date.now() - new Date(latestTeams.current.updatedAt || 0).getTime() > 3600e3)) {
+      } else if (!onSite && (!latestTeams.current.games.length || Date.now() - new Date(latestTeams.current.updatedAt || 0).getTime() > 3600e3)) {
         const fresh = await fetchNbaTeams(apiGet, undefined, latestTeams.current.games.length ? latestTeams.current : null).catch(() => null)
         if (fresh?.games.length) {
           setTeams(fresh)
@@ -86,7 +74,7 @@ export function useNbaState(active: boolean) {
     if (!active) return
     let alive = true
     ;(async () => {
-      const bundled = { ...EMPTY_NBA, ...((await import('./nba.json')).default as unknown as Nba) }
+      const bundled = { ...EMPTY_NBA, ...(import.meta.env.MODE === 'web' ? await firstCopy<Nba>('nba.json') : ((await import('./nba.json')).default as unknown as Nba)) }
       const cached = await load<Nba | null>('nba.cache', null)
       const cachedTeams = await load<NbaTeams | null>('nba.teamsCache', null)
       if (!alive) return

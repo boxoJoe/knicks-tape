@@ -14,6 +14,7 @@ import { searchFor } from './Search'
 import { ago } from '../lib/time'
 import { gameDay, gameTime } from '../lib/time'
 import { Block, Cols } from '../components/Cols'
+import { lastAnswer } from '../lib/lastAnswer'
 import { useApp } from '../state'
 import { UfcHero } from './ufc/UfcHero'
 import { GolfHero } from './golf/GolfHero'
@@ -67,31 +68,40 @@ const NYY_FILTERS: { id: Filter; label: string }[] = [
   { id: 'highlight', label: 'Highlights' },
 ]
 
-/** Every story on file, ranked, with bursts of coverage (4+ outlets inside 45 minutes) tagged Breaking. */
+// Every story on file, ranked, with bursts of coverage (4+ outlets inside 45 minutes) tagged Breaking.
+// Shared: a front page, its side pane and its filters all start from this one list.
+const rankAll = lastAnswer((stories: Story[], enabled: Set<string>, teams: string[] | null) => {
+  // Reddit threads are no longer shown anywhere in the apps.
+  const all = rankStories(stories, enabled).filter((s) => sourceById(s.sourceId).feed?.type !== 'reddit' && !junk(s, sourceById(s.sourceId).topic))
+  // The Snap: only the teams the fan picked (none picked = the whole league).
+  const ranked = teams?.length ? all.filter((s) => hits(storyTeams(s), teams)) : all
+  const ids = new Set(bursts(ranked).flatMap((b) => b.stories.map((s) => s.id)))
+  const list = ranked.map((s) => {
+    const tagged = s.tags.includes('breaking')
+    // Stories already on file may carry the tag from before bulletins were ruled out.
+    if (isRoundup(s.title)) return tagged ? { ...s, tags: s.tags.filter((t) => t !== 'breaking') } : s
+    return ids.has(s.id) && !tagged ? { ...s, tags: [...s.tags, 'breaking' as StoryTag] } : s
+  })
+  return { list }
+})
+/** Breaking stories lead the Top list, the rest keep their order. */
+const breakingFirst = lastAnswer((list: Story[]) => {
+  const lead = list.filter((s) => s.tags.includes('breaking'))
+  return lead.length ? [...lead, ...list.filter((s) => !s.tags.includes('breaking'))] : list
+})
+const readable = lastAnswer((list: Story[], subscribed: Set<string>) => list.filter((s) => sourceById(s.sourceId).access === 'free' || subscribed.has(s.sourceId)))
+
 export function useRanked(): { list: Story[] } {
-  const app = useApp()
-  return useMemo(() => {
-    // Reddit threads are no longer shown anywhere in the apps.
-    const all = rankStories(app.feed.stories, app.enabled).filter((s) => sourceById(s.sourceId).feed?.type !== 'reddit' && !junk(s, sourceById(s.sourceId).topic))
-    // The Snap: only the teams the fan picked (none picked = the whole league).
-    const ranked = app.brand === 'snap' && app.snapTeams.length ? all.filter((s) => hits(storyTeams(s), app.snapTeams)) : all
-    const ids = new Set(bursts(ranked).flatMap((b) => b.stories.map((s) => s.id)))
-    const list = ranked.map((s) => {
-      const tagged = s.tags.includes('breaking')
-      // Stories already on file may carry the tag from before bulletins were ruled out.
-      if (isRoundup(s.title)) return tagged ? { ...s, tags: s.tags.filter((t) => t !== 'breaking') } : s
-      return ids.has(s.id) && !tagged ? { ...s, tags: [...s.tags, 'breaking' as StoryTag] } : s
-    })
-    return { list }
-  }, [app.feed.stories, app.enabled, app.brand, app.snapTeams])
+  const { feed, enabled, brand, snapTeams } = useApp()
+  const teams = brand === 'snap' ? snapTeams : null
+  return useMemo(() => rankAll(feed.stories, enabled, teams), [feed.stories, enabled, teams])
 }
 
 export function useFeed(filter: Filter | 'watch' = 'all') {
   const app = useApp()
   const { list: ranked } = useRanked()
   return useMemo(() => {
-    let list = ranked
-    if (app.hidePaywalled) list = list.filter((s) => sourceById(s.sourceId).access === 'free' || app.subscribed.has(s.sourceId))
+    const list = app.hidePaywalled ? readable(ranked, app.subscribed) : ranked
     const kind = (s: Story) => sourceById(s.sourceId).kind
     switch (filter) {
       case 'news':
@@ -110,11 +120,8 @@ export function useFeed(filter: Filter | 'watch' = 'all') {
         return [] // the Highlights chip shows videos, not stories (see useHighlights)
       case 'watch':
         return list.filter((s) => kind(s) === 'video' || kind(s) === 'podcast')
-      default: {
-        // Breaking stories lead the Top list, the rest keep their order.
-        const lead = list.filter((s) => s.tags.includes('breaking'))
-        return lead.length ? [...lead, ...list.filter((s) => !s.tags.includes('breaking'))] : list
-      }
+      default:
+        return breakingFirst(list)
     }
   }, [ranked, app.hidePaywalled, app.subscribed, filter])
 }

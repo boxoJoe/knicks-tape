@@ -5,6 +5,7 @@ import { ISOS, isoById, trackPoints, type GridStatus, type IsoId, type IsoSnapsh
 import type { Story } from '../../data/types'
 import { useApp } from '../../state'
 import { useRegisterStories } from '../register/parts'
+import { clockText, dateText } from '../../lib/dates'
 import '../../currents.css'
 
 /** The mark: a drop of water with a lightning bolt through it, riding a wave. Current, both kinds. */
@@ -68,8 +69,8 @@ export const fmtMW = (v?: number) => (v === undefined || !Number.isFinite(v) ? '
 export const fmtGW = (v?: number) => (v === undefined || !Number.isFinite(v) ? '—' : `${(v / 1000).toFixed(1)} GW`)
 export const fmtPrice = (v?: number) => (v === undefined || !Number.isFinite(v) ? '—' : `${v < 0 ? '−' : ''}$${Math.abs(v).toFixed(2)}`)
 export const fmtShadow = (v: number) => `${v < 0 ? '−' : ''}$${Math.abs(v) >= 1000 ? Math.round(Math.abs(v)).toLocaleString() : Math.abs(v).toFixed(2)}`
-export const fmtDay = (iso: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' }) => (iso ? new Date(iso).toLocaleDateString([], opts) : '')
-export const fmtClock = (iso: string) => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '')
+export const fmtDay = (iso: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' }) => (iso ? dateText(iso, opts) : '')
+export const fmtClock = (iso: string) => (iso ? clockText(iso) : '')
 export const daysUntil = (iso: string) => Math.ceil((new Date(iso).getTime() - Date.now()) / 864e5)
 export const untilLabel = (iso: string) => {
   const ms = new Date(iso).getTime() - Date.now()

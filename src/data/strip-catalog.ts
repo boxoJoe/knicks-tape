@@ -12,6 +12,7 @@
 // Comics Kingdom latest:  https://comicskingdom.com/<slug>   (today)
 // Comics Kingdom day page: https://comicskingdom.com/<slug>/YYYY-MM-DD
 // Comics Kingdom vintage:  https://comicskingdom.com/vintage/<slug> (no dates)
+import { zoneDay } from '../lib/dates.ts'
 
 export type Era = 'classic' | 'modern'
 export type Home = 'gocomics' | 'ck' | 'ck-vintage' | 'web' | 'paid'
@@ -168,7 +169,7 @@ export const HOME_LABEL: Record<Home, string> = { gocomics: 'GoComics', ck: 'Com
 
 /** The New York date the funnies are printed for, as YYYY-MM-DD. */
 export function stripDay(d = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
+  return zoneDay('America/New_York', d)
 }
 export function shiftDay(day: string, by: number): string {
   const [y, m, dd] = day.split('-').map(Number)
