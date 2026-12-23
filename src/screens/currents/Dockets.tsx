@@ -1,4 +1,4 @@
-// Currents' FERC desk: comment and intervention deadlines from FERC's notices
+// Currents' FERC desk: the dockets drawing the most comments, comment and intervention deadlines from FERC's notices
 // of filings, the dockets the wholesale markets are watching (and any the
 // reader follows), the monthly open meeting agenda, rules and proposed rules
 // with their comment dates, the newest RTO/ISO filings, and FERC coverage.
@@ -10,13 +10,16 @@ import { useApp } from '../../state'
 import { fercDocText } from '../../data/currents-state'
 import { ago } from '../../lib/time'
 import { ExtLink, Mod, outletOf, StoryList } from '../register/parts'
+import { useHot } from '../../data/currents-hot-state'
+import { hotOf, type HotData } from '../../data/currents-hot'
+import { HotBadge, HotFilings } from './HotFilings'
 import { fmtClock, fmtDay, isoColor, untilLabel, useCurrentsStories } from './parts'
 
-type Scope = 'rto' | 'rules' | 'all'
+type Scope = 'rto' | 'rules' | 'hot' | 'all'
 type DocketSort = 'active' | 'news' | 'due' | 'list'
-const inScope = (f: Filing, scope: Scope) => (scope === 'all' ? true : scope === 'rto' ? !!f.iso : /^(RM|AD|EL|PL)/.test(f.docket))
+const inScope = (f: Filing, scope: Scope, hot: HotData) => (scope === 'all' ? true : scope === 'hot' ? hotOf(hot, f.docket) > 0 : scope === 'rto' ? !!f.iso : /^(RM|AD|EL|PL)/.test(f.docket))
 
-function Deadlines({ followed }: { followed: Set<string> }) {
+function Deadlines({ followed, hot }: { followed: Set<string>; hot: HotData }) {
   const { cur } = useApp()
   const [scope, setScope] = useState<Scope>('rto')
   const [q, setQ] = useState('')
@@ -25,9 +28,11 @@ function Deadlines({ followed }: { followed: Set<string> }) {
     const now = new Date().toISOString()
     return cur.filings
       .filter((f) => f.comment && f.comment >= now)
-      .filter((f) => (query ? `${f.docket} ${f.applicant} ${f.description}`.toLowerCase().includes(query) : inScope(f, scope) || followed.has(baseDocket(f.docket))))
+      .filter((f) => (query ? `${f.docket} ${f.applicant} ${f.description}`.toLowerCase().includes(query) : inScope(f, scope, hot) || (scope !== 'hot' && followed.has(baseDocket(f.docket)))))
       .sort((a, b) => a.comment!.localeCompare(b.comment!))
-  }, [cur.filings, scope, query, followed])
+  }, [cur.filings, scope, query, followed, hot])
+  // comments mostly land on the due date, so a hot docket often has no open deadline left
+  const anyHot = useMemo(() => cur.filings.some((f) => f.comment && f.comment >= new Date().toISOString() && hotOf(hot, f.docket)), [cur.filings, hot])
   const byDay = useMemo(() => {
     const m = new Map<string, Filing[]>()
     for (const f of rows.slice(0, 160)) {
@@ -41,7 +46,7 @@ function Deadlines({ followed }: { followed: Set<string> }) {
     <Mod title="Comment deadlines" note="Interventions, protests and comments due at FERC (5 p.m. ET), from its notices of filings">
       <div className="cur-row">
         <div className="chips sm">
-          {([['rto', 'RTO/ISO filings'], ['rules', 'Rulemakings & complaints'], ['all', 'All electric']] as const).map(([id, l]) => (
+          {([['rto', 'RTO/ISO filings'], ['rules', 'Rulemakings & complaints'], ...(anyHot ? [['hot', 'Hot']] : []), ['all', 'All electric']] as [Scope, string][]).map(([id, l]) => (
             <button key={id} className={scope === id && !query ? 'chip on' : 'chip'} onClick={() => { setScope(id); setQ('') }}>
               {l}
             </button>
@@ -64,7 +69,7 @@ function Deadlines({ followed }: { followed: Set<string> }) {
               </h3>
               <ul className="cur-filings">
                 {list.map((f) => (
-                  <FilingRow key={`${f.docket}|${f.accession}`} f={f} followed={followed.has(baseDocket(f.docket))} />
+                  <FilingRow key={`${f.docket}|${f.accession}`} f={f} hot={hotOf(hot, f.docket)} followed={followed.has(baseDocket(f.docket))} />
                 ))}
               </ul>
             </section>
@@ -78,7 +83,7 @@ function Deadlines({ followed }: { followed: Set<string> }) {
   )
 }
 
-function FilingRow({ f, followed, showDue = false }: { f: Filing; followed?: boolean; showDue?: boolean }) {
+function FilingRow({ f, followed, hot = 0, showDue = false }: { f: Filing; hot?: number; followed?: boolean; showDue?: boolean }) {
   const { toggleDocket } = useApp()
   return (
     <li className={followed ? 'followed' : undefined}>
@@ -89,6 +94,7 @@ function FilingRow({ f, followed, showDue = false }: { f: Filing; followed?: boo
             {isoById(f.iso)?.short}
           </i>
         )}
+        <HotBadge n={hot} />
       </span>
       <span className="cur-fl">
         <strong>{f.applicant}</strong>
@@ -105,7 +111,7 @@ function FilingRow({ f, followed, showDue = false }: { f: Filing; followed?: boo
   )
 }
 
-function DocketCards({ stories, open }: { stories: Story[]; open: (s: Story) => void }) {
+function DocketCards({ stories, open, hot }: { stories: Story[]; hot: HotData; open: (s: Story) => void }) {
   const { cur, followedDockets, toggleDocket } = useApp()
   const [add, setAdd] = useState('')
   const extra = followedDockets.filter((d) => !DOCKETS.some((x) => x.docket === d)).map((d) => ({ docket: d, title: 'Followed docket', note: '', tags: [] as string[] }))
@@ -172,6 +178,7 @@ function DocketCards({ stories, open }: { stories: Story[]; open: (s: Story) => 
                   {d.docket}
                 </ExtLink>
                 <strong>{d.title}</strong>
+                <HotBadge n={hotOf(hot, d.docket)} />
                 <button className={mine ? 'cur-follow on' : 'cur-follow'} onClick={() => toggleDocket(d.docket)} aria-pressed={mine}>
                   {mine ? 'Following' : 'Follow'}
                 </button>
@@ -282,7 +289,7 @@ function Rules({ open }: { open: (s: Story) => void }) {
   )
 }
 
-function RtoFilings({ followed }: { followed: Set<string> }) {
+function RtoFilings({ followed, hot }: { followed: Set<string>; hot: HotData }) {
   const { cur } = useApp()
   const [iso, setIso] = useState('all')
   const list = cur.filings.filter((f) => f.iso && (iso === 'all' || f.iso === iso)).slice(0, 40)
@@ -302,7 +309,7 @@ function RtoFilings({ followed }: { followed: Set<string> }) {
       </div>
       <ul className="cur-filings two">
         {list.map((f) => (
-          <FilingRow key={`${f.docket}|${f.accession}`} f={f} followed={followed.has(baseDocket(f.docket))} showDue />
+          <FilingRow key={`${f.docket}|${f.accession}`} f={f} hot={hotOf(hot, f.docket)} followed={followed.has(baseDocket(f.docket))} showDue />
         ))}
       </ul>
     </Mod>
@@ -313,14 +320,16 @@ export function Dockets({ open, activeId }: { open: (s: Story) => void; activeId
   const { followedDockets } = useApp()
   const followed = useMemo(() => new Set(followedDockets), [followedDockets])
   const stories = useCurrentsStories()
+  const hot = useHot()
   const ferc = useMemo(() => stories.filter((s) => s.tags.includes('ferc')), [stories])
   return (
     <div className="screen cur-dockets-screen">
+      <HotFilings hot={hot} />
       <OpenMeeting />
-      <Deadlines followed={followed} />
-      <DocketCards stories={stories} open={open} />
+      <Deadlines followed={followed} hot={hot} />
+      <DocketCards stories={stories} open={open} hot={hot} />
       <Rules open={open} />
-      <RtoFilings followed={followed} />
+      <RtoFilings followed={followed} hot={hot} />
       <Mod title="FERC in the news">
         <StoryList stories={ferc} open={open} activeId={activeId} limit={30} empty="No FERC coverage on file yet." />
       </Mod>
