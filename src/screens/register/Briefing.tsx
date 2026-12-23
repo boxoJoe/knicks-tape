@@ -136,7 +136,7 @@ function LongReads({ stories, open, activeId, onAll }: { stories: Story[]; open:
                 <strong>{s.title}</strong>
                 {s.dek && <span className="reg-long-dek">{s.dek}</span>}
               </button>
-              <button className={saved ? 'save on' : 'save'} onClick={() => app.toggleSaved(s.id)} aria-label={saved ? 'Remove from saved' : 'Save for later'} aria-pressed={saved}>
+              <button className={saved ? 'save on' : 'save'} onClick={() => app.toggleSaved(s)} aria-label={saved ? 'Remove from saved' : 'Save for later'} aria-pressed={saved}>
                 <Icon name="saved" size={20} />
               </button>
             </article>
