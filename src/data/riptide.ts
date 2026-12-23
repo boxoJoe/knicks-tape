@@ -402,9 +402,3 @@ export const moonAltitude = (s: { lat: number; lng: number }, t: number) => SunC
 export function phaseName(p: number) {
   return p < 0.02 || p > 0.98 ? 'New moon' : p < 0.23 ? 'Waxing crescent' : p < 0.27 ? 'First quarter' : p < 0.48 ? 'Waxing gibbous' : p < 0.52 ? 'Full moon' : p < 0.73 ? 'Waning gibbous' : p < 0.77 ? 'Last quarter' : 'Waning crescent'
 }
-
-// ---------- calendars ----------
-
-const CAL_BASE = 'raw.githubusercontent.com/boxoJoe/knicks-tape/tide-calendars/'
-export const calendarUrl = (id: string) => `https://${CAL_BASE}${id}.ics`
-export const webcalUrl = (id: string) => `webcal://${CAL_BASE}${id}.ics`

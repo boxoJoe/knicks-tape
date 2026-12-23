@@ -44,7 +44,6 @@ const P: Record<string, string> = {
   wind: 'M3 9h11a2.5 2.5 0 1 0-2.5-2.5M3 13h16a2.5 2.5 0 1 1-2.5 2.5M3 17h7a2 2 0 1 1-2 2', // wind
   swirl: 'M4 8h12M13 4.5 16.5 8 13 11.5M20 16H8M11 12.5 7.5 16l3.5 3.5', // arrow.left.arrow.right
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v5l3.5 2', // clock
-  calplus: 'M4 6h16v14H4zM4 10h16M9 3v5M15 3v5M12 12.5v5M9.5 15h5', // calendar.badge.plus
   briefcase: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16', // briefcase
 }
 
