@@ -11,6 +11,7 @@ const JUNK = /^(see more|play\b|watch\b|read more|related|advertisement|subscrib
 
 export function canExtract(story: Story, src: Source) {
   if (story.full || src.access !== 'free') return false
+  if (src.feed?.type === 'page' || /\.pdf($|[?#])/i.test(story.url)) return false // filings and letters: PDFs, not articles
   if (src.agg === 'gnews' || /\/\/news\.google\.com\//.test(story.url) || src.feed?.type === 'reddit') return false // aggregator links can't be resolved on-device
   return !PAYWALLED.test(`${story.outlet ?? ''} ${story.url}`)
 }
