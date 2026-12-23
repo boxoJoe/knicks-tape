@@ -714,7 +714,9 @@ export function parseElectionCalendar(wikitext: string, year: number): Election[
 
 // ---------- Story clustering: what every outlet is covering right now ----------
 const STOP = new Set('the a an and or of to in on for with at by from as is are was were be been after over into about amid says said will would could new more than that this its his her their they he she it not but who what when where why how vs us u.s. live updates news latest video watch report reports first last week day year years after before during under against between'.split(' '))
-const words = (t: string) => new Set(t.toLowerCase().replace(/['’]s\b/g, '').split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w)))
+// "December 22, 2026" ties together everything published that day. The few dates that name an event stay.
+const DATE_RE = /\b(?!(?:oct(?:ober)?\.? 7|jan(?:uary)?\.? 6|sept?(?:ember)?\.? 11)\b)(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.? (?:\d{1,2}(?:st|nd|rd|th)?\b(?:,? 20\d\d\b)?|20\d\d\b)/g
+const words = (t: string) => new Set(t.toLowerCase().replace(DATE_RE, ' ').replace(/['’]s\b/g, '').split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w)))
 const stemmed = new Map<string, string[]>()
 /** Headline words with their endings trimmed, so "passes", "passed" and "exports" match "pass" and "export". */
 export function stems(title: string): string[] {

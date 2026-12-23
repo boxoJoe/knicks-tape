@@ -104,6 +104,19 @@ export const DESK_RE: Partial<Record<StoryTag, RegExp>> = {
   testimony: /testif|testimony|(senate|house|committee|confirmation|congressional|oversight|impeachment) hearing|hearing (on|before|into)|deposition|subpoena|grilled|before (the )?(house|senate)|questioned by (lawmakers|senators)|whistleblower|inspector general/i,
   opinion: /^opinion|\bop-ed\b|\bcolumn:|^analysis:|^editorial/i,
 }
+const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?'
+const ROUNDUP_RE = new RegExp(
+  [
+    // Named as one: "Latest news bulletin", "Ukraine war briefing:", "News Wrap:", "... : Morning Rundown"
+    'news ?bulletin|\\bbulletin \\||\\bnews (?:brief|wrap|round-?up|digest|summary|in brief)\\b|\\bnewscast\\b|\\bdaily (?:briefing|digest|brief|round-?up|rundown)\\b|\\bwar briefing:|\\b(?:morning|evening|midday|nightly) (?:briefing|rundown|bulletin|digest|round-?up|edition|headlines)\\b|^(?:the )?(?:morning|evening|early edition|round-?up)\\s*:|(?:&|and) other (?:top|big) stories',
+    // A show's or newsletter's dated edition: "12/22: CBS Evening News", "Meet the Press NOW — December 22", "Early Edition: December 22, 2026"
+    '^\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?\\s*:',
+    `^[^:|–—]{3,40}\\s*[:|–—]\\s*(?:\\w+day,? )?${MONTH} \\d{1,2}(?:st|nd|rd|th)?(?:,? 20\\d\\d)?(?:\\s*[|–—-]\\s*(?:morning|midday|afternoon|evening|night))?$`,
+  ].join('|'),
+  'i',
+)
+/** Recurring bulletins, briefings and dated show editions: they sum up the day's news, so they are never breaking news themselves. */
+export const isRoundup = (title: string) => ROUNDUP_RE.test(title)
 // Words that put a story on the World desk (places and institutions outside the U.S.).
 export const WORLD_RE = /\b(ukrain|russia|kremlin|putin|zelensk|kyiv|moscow|israel|gaza|west bank|palestin|iran\b|iranian|tehran|iraq|syria|lebanon|yemen|saudi|qatar|egypt|t[uü]rkiye|erdogan|ankara|china\b|chinese|beijing|xi jinping|taiwan|japan|korea|pyongyang|india\b|indian (government|prime|army|navy|court)|new delhi|pakistan|afghan|bangladesh|myanmar|philippines|vietnam|indonesia|australia|europe|european union|eu\b|brussels|britain|british|uk\b|london|starmer|france|french|paris\b|macron|germany|german\b|berlin|italy|spain|poland|hungary|nato|united nations|u\.n\.|un (security council|general assembly|chief|agency)|sudan|congo|ethiopia|somalia|nigeria|sahel|mali\b|niger\b|kenya|south africa|libya|mexico\b|mexican|canada|canadian|venezuela|colombia|brazil|argentina|cuba\b|cuban|haiti|greenland|panama|sanctions|diplomat|embassy|summit|foreign minister|prime minister)/i
 /** Sports, celebrity and lifestyle items that general feeds and newsroom accounts mix in. */
@@ -257,7 +270,7 @@ export function parseRss(src: Source, xml: string): Story[] {
       author: author || undefined,
       url: link,
       publishedAt: new Date(date || Date.now()).toISOString(),
-      tags: tagsFor(text, src.topic, src.gear, src.desk),
+      tags: tagsFor(text, src.topic, src.gear, src.desk).filter((t) => t !== 'breaking' || !isRoundup(title)),
       players: src.topic ? [] : playersIn(text),
       minutes: isFull ? Math.max(1, Math.round(words / 230)) : undefined,
       body: body.length ? body : undefined,
