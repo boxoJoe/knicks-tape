@@ -1,7 +1,7 @@
 // The Handle: scores. Three days back to a week ahead; tonight's games refresh
 // every 20 seconds while one is on. Tap a game for its gamecast.
 import { useEffect, useState } from 'react'
-import { etDate, type ScoreGame } from '../../data/nba'
+import { etDate, lateGames, type ScoreGame } from '../../data/nba'
 import { useApp } from '../../state'
 import { Logo, openGame, TeamBar, tipTime, usePick, ymd } from './parts'
 
@@ -9,15 +9,22 @@ export function NbaScores() {
   const { nba, nbaScoresAt } = useApp()
   const pick = usePick()
   const today = etDate(0)
-  const [day, setDay] = useState(today)
+  const [day, setDay] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
   const [, tick] = useState(0)
   useEffect(() => {
     const id = setInterval(() => tick((n) => n + 1), 5000)
     return () => clearInterval(id)
   }, [])
+  // After midnight, open on last night while its late games are still being played
+  // (and stay there once they end, until another day is tapped).
+  const yesterday = etDate(-1)
+  const late = lateGames(nba.days).length > 0
+  useEffect(() => {
+    if (late) setDay((cur) => cur ?? yesterday)
+  }, [late, yesterday])
   const days = nba.days.length ? nba.days : [{ date: today, games: [] }]
-  const d = days.find((x) => x.date === day) ?? days.find((x) => x.date === today) ?? days[0]
+  const d = days.find((x) => x.date === (day ?? today)) ?? days.find((x) => x.date === today) ?? days[0]
   const mine = d.games.filter((g) => pick.has(g.away.id, g.home.id))
   const list = pick.all || showAll ? d.games : mine
   const live = d.games.filter((g) => g.state === 'in').length
@@ -30,13 +37,13 @@ export function NbaScores() {
           const n = pick.all ? x.games.length : x.games.filter((g) => pick.has(g.away.id, g.home.id)).length
           return (
             <button key={x.date} className={x.date === d.date ? 'chip on' : 'chip'} onClick={() => setDay(x.date)}>
-              {x.date === today ? 'Today' : ymd(x.date).toLocaleDateString([], { weekday: 'short', day: 'numeric' })} <small>{n}</small>
+              {x.date === today ? 'Today' : late && x.date === yesterday ? 'Last night' : ymd(x.date).toLocaleDateString([], { weekday: 'short', day: 'numeric' })} <small>{n}</small>
             </button>
           )
         })}
       </nav>
       <div className="sc-bar">
-        <span className={live ? 'live-dot on' : 'live-dot off'}>{d.date === today && secs !== null ? `Updated ${secs < 60 ? `${secs}s` : `${Math.round(secs / 60)} min`} ago${live ? ' · every 20 seconds' : ''}` : ymd(d.date).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</span>
+        <span className={live ? 'live-dot on' : 'live-dot off'}>{(d.date === today || (late && d.date === yesterday)) && secs !== null ? `Updated ${secs < 60 ? `${secs}s` : `${Math.round(secs / 60)} min`} ago${live ? ' · every 20 seconds' : ''}` : ymd(d.date).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</span>
         {live > 0 && <b>{live} live</b>}
       </div>
       {!pick.all && (

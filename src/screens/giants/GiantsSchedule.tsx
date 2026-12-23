@@ -47,7 +47,7 @@ export function GiantsSchedule() {
             {next.home ? 'vs' : '@'} {next.opp.name}
           </h2>
           <p>
-            {gameDay(next.date)} · {gameTime(next.date)}
+            {gameDay(next.date, next.state === 'in')} · {gameTime(next.date)}
             {` · ${next.tv || 'TV TBA'}`}
           </p>
           <div className="cd">{next.state === 'in' ? `Live · ${next.us ?? 0}-${next.them ?? 0}` : countdown(next.date).s > 0 ? countdown(next.date).label : 'Kickoff'}</div>

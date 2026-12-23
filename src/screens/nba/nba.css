@@ -21,9 +21,13 @@
 :root[data-brand='nba'] tr.me td, :root[data-brand='nba'] tr.me th, :root[data-brand='nba'] .ll li.me { background: color-mix(in srgb, #ee6730 14%, transparent); }
 :root[data-brand='nba'] .tot .edge { color: light-dark(#c4471a, #ff8a52); }
 :root[data-brand='nba'] .app.tt .gd-top { background: #05080f; }
-.hd-ball { animation: hd-bounce 1.1s ease-in infinite alternate; transform-origin: 304px 76px; }
-@keyframes hd-bounce { from { transform: translate(0, 0); } to { transform: translate(-6px, 4px); } }
-@media (prefers-reduced-motion: reduce) { .hd-ball { animation: none; } }
+.hd-ball { animation: hd-bounce 0.62s cubic-bezier(0.5, 0, 0.9, 0.6) infinite alternate; }
+.hd-shadow { transform-box: fill-box; transform-origin: center; animation: hd-shadow 0.62s cubic-bezier(0.5, 0, 0.9, 0.6) infinite alternate; }
+.hd-flash { opacity: 0; animation: hd-flash 4s linear infinite; }
+@keyframes hd-bounce { from { transform: translateY(-9px); } to { transform: translateY(6px); } }
+@keyframes hd-shadow { from { transform: scale(0.7); opacity: 0.35; } to { transform: scale(1); opacity: 0.65; } }
+@keyframes hd-flash { 0%, 94%, 100% { opacity: 0; } 97% { opacity: 0.95; } }
+@media (prefers-reduced-motion: reduce) { .hd-ball, .hd-shadow, .hd-flash { animation: none; } }
 
 /* Team logos */
 .tlogo { display: inline-grid; place-items: center; flex: none; border-radius: 50%; overflow: hidden; vertical-align: middle; color: #fff; }
