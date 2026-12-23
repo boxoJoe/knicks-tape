@@ -1,11 +1,14 @@
 // The Register's front page: masthead, breaking bar, what every outlet is
 // covering, desk filters, then the ranked news (Knicks Tape rows and reader).
 import { useEffect, useMemo, useState } from 'react'
-import { Chips } from '../../components/ui'
+import { Cols } from '../../components/Cols'
+import { AccessBadge, Chips, Monogram } from '../../components/ui'
+import { Icon } from '../../components/Icon'
 import { PostRow } from '../../components/Social'
 import { SourceBar } from '../../components/SourceBar'
 import { BreakingRows, VersionList } from '../../components/Topics'
 import { clusterStories, CONFLICTS, REGIONS, type Cluster } from '../../data/register'
+import { longReads } from '../../data/register-quality'
 import { sourceById } from '../../data/sources'
 import { frontPage } from '../../data/storytools'
 import type { Story, StoryTag } from '../../data/types'
@@ -112,9 +115,41 @@ export function MostCovered({ clusters, open, hours = 12, outlet = outletOf }: {
   )
 }
 
+/** Feature-length pieces from the magazines: one lead, then a row per outlet, with room to save them for later. */
+function LongReads({ stories, open, activeId, onAll }: { stories: Story[]; open: (s: Story) => void; activeId?: string; onAll: () => void }) {
+  const app = useApp()
+  if (stories.length < 3) return null
+  return (
+    <Mod title="Long reads" note="Magazine features, last 10 days" className="reg-long" action={<button className="reg-more" onClick={onAll}>See all</button>}>
+      <Cols max={2} down>
+        {stories.slice(0, 6).map((s, i) => {
+          const saved = app.saved.has(s.id)
+          return (
+            <article key={s.id} className={`reg-long-row${i === 0 ? ' lead' : ''}${s.id === activeId ? ' on' : ''}`}>
+              <button className="reg-long-main" onClick={() => open(s)}>
+                <span className="reg-long-src">
+                  <Monogram sourceId={s.sourceId} size={22} />
+                  <b>{outletOf(s)}</b>
+                  <span>{s.minutes ? `${s.minutes} min` : ago(s.publishedAt)}</span>
+                  <AccessBadge story={s} subscribed={app.subscribed} />
+                </span>
+                <strong>{s.title}</strong>
+                {s.dek && <span className="reg-long-dek">{s.dek}</span>}
+              </button>
+              <button className={saved ? 'save on' : 'save'} onClick={() => app.toggleSaved(s.id)} aria-label={saved ? 'Remove from saved' : 'Save for later'} aria-pressed={saved}>
+                <Icon name="saved" size={20} />
+              </button>
+            </article>
+          )
+        })}
+      </Cols>
+    </Mod>
+  )
+}
+
 function DeskBoard({ stories, desk, setDesk }: { stories: Story[]; desk: Desk; setDesk: (d: Desk) => void }) {
   const day = stories.filter((s) => Date.now() - new Date(s.publishedAt).getTime() < 864e5)
-  const rows = DESKS.filter((d) => d.id !== 'all')
+  const rows = DESKS.filter((d) => d.id !== 'all' && d.id !== 'feature')
     .map((d) => ({ id: d.id, label: d.label, value: day.filter((s) => s.tags.includes(d.id as StoryTag)).length, color: DESK_COLOR[d.id as StoryTag] }))
     .sort((a, b) => b.value - a.value)
   return (
@@ -292,11 +327,14 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
       const re = REGIONS.find((r) => `region:${r.id}` === desk)!.re
       return all.filter((s) => re.test(`${s.title} ${s.dek ?? ''}`))
     }
+    if (desk === 'feature') return longReads(all, outletOf)
     return all.filter((s) => s.tags.includes(desk as StoryTag))
   }, [all, desk, query, onlyNew, since, fresh])
   const top = desk === 'all' && src === 'all' && query.length < 2 && !onlyNew
-  // The front page leaves out what Breaking and Most covered already carry; a chosen desk or source shows all it has.
-  const list = top ? byDesk.filter((s) => !page.shown.has(s.id)) : src === 'all' ? byDesk : byDesk.filter((s) => (s.outlet ? `g:${s.outlet}` : s.sourceId) === src)
+  const reads = useMemo(() => longReads(all, outletOf).filter((s) => !page.shown.has(s.id)), [all, page])
+  const onShelf = useMemo(() => new Set(reads.slice(0, 6).map((s) => s.id)), [reads])
+  // The front page leaves out what Breaking, Most covered and Long reads already carry; a chosen desk or source shows all it has.
+  const list = top ? byDesk.filter((s) => !page.shown.has(s.id) && !onShelf.has(s.id)) : src === 'all' ? byDesk : byDesk.filter((s) => (s.outlet ? `g:${s.outlet}` : s.sourceId) === src)
   const sourceOpts = useMemo(() => {
     const m = new Map<string, { id: string; label: string; count: number; sourceId: string }>()
     for (const s of byDesk) {
@@ -320,6 +358,7 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
       {since && query.length < 2 && fresh.length > 0 && <Away fresh={fresh} shown={page.shown} since={since} open={open} showing={onlyNew} onShow={() => setOnlyNew(!onlyNew)} onDone={() => { setOnlyNew(false); app.markSeen() }} />}
       <Following stories={all} pick={(f) => searchFor('register', f, app.setSearchQ)} active={query} />
       {top && <MostCovered clusters={page.covered} open={open} />}
+      {top && <LongReads stories={reads} open={open} activeId={activeId} onAll={() => { setDesk('feature'); setSrc('all') }} />}
       <div className="filters">
         {query.length < 2 && <Chips value={desk} options={[...DESKS, ...REGIONS.map((r) => ({ id: `region:${r.id}` as Desk, label: r.label }))]} onChange={(d) => { setDesk(d); setSrc('all'); setOnlyNew(false) }} />}
         <SourceBar value={src} options={sourceOpts} total={byDesk.length} onChange={setSrc} />

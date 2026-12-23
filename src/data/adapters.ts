@@ -320,6 +320,21 @@ export function parseEspnNews(src: Source, raw: string): Story[] {
 
 export async function fetchSource(src: Source, get: Fetcher): Promise<Story[]> {
   if (!src.feed || src.feed.type === 'youtube') return []
+  const { backup } = src.feed
+  // Magazines whose own feed is down, or turns this reader away, are read through news search instead.
+  if (backup) {
+    const own = await get(src.feed.url).then((xml) => parseRss(src, xml), () => [])
+    if (own.length) return own
+    // Search headlines carry the byline: "Author · Title", "Title | Author", "Title, by Author".
+    return parseRss({ ...src, agg: 'gnews' }, await get(backup))
+      .filter((s) => !/^\s*-/.test(s.title)) // a listing with no headline
+      .map((s) => {
+        const first = s.title.match(/^([^·]{4,60}) · (.+)$/)
+        if (first) return { ...s, title: first[2], author: first[1] }
+        const last = s.title.match(/^(.+) \| ([^|]{4,60})$/) ?? s.title.match(/^(.+), by ([^,]{4,60})$/)
+        return last ? { ...s, title: last[1], author: last[2] } : s
+      })
+  }
   const raw = await get(src.feed.url)
   const list = src.feed.type === 'espn' ? parseEspnNews(src, raw) : src.feed.type === 'reddit' ? parseReddit(src, raw) : parseRss(src, raw)
   // The sports apps: no sportsbook promos, betting guides, "watch for free", shopping posts or index pages,

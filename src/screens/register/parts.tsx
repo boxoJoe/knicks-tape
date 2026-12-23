@@ -4,6 +4,7 @@ import { useMemo, type ReactNode } from 'react'
 import { StoryRow, Empty } from '../../components/ui'
 import { sourceById } from '../../data/sources'
 import { offbeat, socialOutlet } from '../../data/adapters'
+import { isLongRead, magFiller, rankRegister } from '../../data/register-quality'
 import { clusterStories, type Quote } from '../../data/register'
 import type { Story, StoryTag } from '../../data/types'
 import { Block, Cols } from '../../components/Cols'
@@ -101,6 +102,7 @@ export type Desk = 'all' | StoryTag | 'region:europe' | 'region:mideast' | 'regi
 export const DESKS: { id: Desk; label: string }[] = [
   { id: 'all', label: 'Top' },
   { id: 'breaking', label: 'Breaking' },
+  { id: 'feature', label: 'Long reads' },
   { id: 'us', label: 'U.S.' },
   { id: 'world', label: 'World' },
   { id: 'congress', label: 'Congress' },
@@ -136,28 +138,18 @@ export function burstIds(list: Story[], outlet: (s: Story) => string) {
 export function useRegisterFeed() {
   const list = useFeed('all')
   return useMemo(() => {
-    const clean = list.filter((s) => !offbeat(s.title, s.tags) && !socialOutlet(s.outlet))
+    const clean = list
+      .filter((s) => !offbeat(s.title, s.tags) && !socialOutlet(s.outlet) && !magFiller(s))
+      .map((s) => (isLongRead(s) ? { ...s, tags: [...s.tags, 'feature' as StoryTag] } : s))
     const burst = burstIds(clean, outletOf)
     return burst.size ? clean.map((s) => (burst.has(s.id) && !s.tags.includes('breaking') ? { ...s, tags: [...s.tags, 'breaking' as StoryTag] } : s)) : clean
   }, [list])
 }
 
-/** The Register's ranked stories: fresh, breaking first, primary sources and wires boosted. */
+/** The Register's ranked stories: fresh, breaking first, the most reliable newsrooms boosted (register-quality.ts). */
 export function useRegisterStories() {
   const list = useRegisterFeed()
-  return useMemo(() => {
-    const score = (s: Story) => {
-      const ageH = (Date.now() - new Date(s.publishedAt).getTime()) / 3600e3
-      const src = sourceById(s.sourceId)
-      let h = (s.hot ?? 50) - ageH * 3
-      if (s.tags.includes('breaking') && ageH < 6) h += 18
-      if (src.id === 'r-ap' || src.id === 'r-reuters') h += 8
-      if (src.kind === 'gov') h -= 6 // official releases are on their own shelves
-      if (s.tags.includes('opinion')) h -= 10
-      return h
-    }
-    return [...list].sort((a, b) => score(b) - score(a))
-  }, [list])
+  return useMemo(() => rankRegister(list, outletOf), [list])
 }
 
 /** Newsroom posts, minus the sports and lifestyle ones. */

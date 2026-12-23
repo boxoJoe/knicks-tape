@@ -13,13 +13,17 @@ export interface Source {
   url: string
   /** Where an adapter pulls from (RSS, Reddit JSON, YouTube channel feed, etc.). */
   /** knicksOnly: keep only Knicks items. match: keep only items matching this regex (case-insensitive). */
-  feed?: { type: 'rss' | 'reddit' | 'youtube' | 'api' | 'espn'; url: string; knicksOnly?: boolean; match?: string; channelId?: string }
+  feed?: { type: 'rss' | 'reddit' | 'youtube' | 'api' | 'espn'; url: string; knicksOnly?: boolean; match?: string; channelId?: string; /** a Google News search to read when the feed fails or is empty */ backup?: string }
   /** Which app the source belongs to. Default: the Knicks. */
   topic?: 'ufc' | 'golf' | 'nyy' | 'giants' | 'register' | 'strip' | 'currents' | 'snap' | 'nba'
   /** The team a source covers, for the team picker: The Snap uses the NFL team abbr, The Handle the NBA team's ESPN id. */
   team?: string
   /** The Register: the desk a source always files under (world, courts, congress…). */
   desk?: StoryTag[]
+  /** The Register: a magazine, kept for days and ranked to age slowly. 'features' also fills the Long reads shelf. */
+  mag?: 'features' | 'weekly'
+  /** Added after launch: on for everyone, even readers who saved their source list before it existed. */
+  late?: boolean
   /** GolfGrip: equipment / gear outlet (feeds the Equipment tab). */
   gear?: boolean
   /** News aggregator: Google News (links can't be resolved) or Bing News (links unwrap). */

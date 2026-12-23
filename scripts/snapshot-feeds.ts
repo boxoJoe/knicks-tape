@@ -75,7 +75,7 @@ const worker = async () => {
   try {
     const stories = (await fetchSource(s, get)).slice(0, s.agg === 'gnews' || BRAND === 'register' || BRAND === 'currents' ? 25 : 15)
     const full = stories.filter((x) => x.full).length
-    report.push(`ok   ${s.id.padEnd(12)} ${String(stories.length).padStart(3)} stories, ${full} full text`)
+    report.push(`ok   ${s.id.padEnd(12)} ${String(stories.length).padStart(3)} stories, ${full} full text${!s.agg && stories.some((x) => x.url.includes('//news.google.com/')) ? ' (own feed failed, read through news search)' : ''}`)
     all.push(...stories)
   } catch (e) {
     const kept = lastStories(s.id)
@@ -192,7 +192,8 @@ if (PUBLIC) {
     st.body = st.body?.slice(0, 1).map((p) => (p.length > 280 ? p.slice(0, 277) + '…' : p))
     st.full = false
     st.extracted = false
-    st.minutes = undefined
+    // The Register's Long reads shelf shows how long a feature is, and leaves out short ones.
+    if (!SOURCES.find((x) => x.id === st.sourceId)?.mag) st.minutes = undefined
   }
   report.push('public build: stories trimmed to a short excerpt + link')
 }
