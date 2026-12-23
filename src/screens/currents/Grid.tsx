@@ -91,7 +91,7 @@ function LoadPanel({ s, height }: { s: IsoSnapshot; height?: number }) {
         {zones.map((x) => (
           <option key={x.name} value={x.name}>
             {x.name}
-            {x.actual.length ? ` · ${fmtMW(x.actual.at(-1)!.v)}` : ''}
+            {x.forecast.length || x.actual.length ? ` · ${fmtMW(x.actual.at(-1) && x.actual.at(-1)!.t > new Date(Date.now() - 6 * 3600e3).toISOString() ? x.actual.at(-1)!.v : valueAt(x.forecast, new Date().toISOString()))}` : ''}
           </option>
         ))}
       </select>
@@ -100,7 +100,10 @@ function LoadPanel({ s, height }: { s: IsoSnapshot; height?: number }) {
   if (z) {
     const nowIso = new Date().toISOString()
     const last = z.actual.at(-1)
-    const whole = last ? valueAt(s.load?.actual, last.t) : undefined
+    // ERCOT and MISO post load by zone the day after: the forecast says what is happening now
+    const late = !!last && last.t < new Date(Date.now() - 6 * 3600e3).toISOString() && z.forecast.length > 0
+    // SPP's headline load is its eastern area alone, so its two areas are measured against their sum
+    const whole = !last ? undefined : s.id === 'SPP' ? zones.reduce((a, x) => a + (x.actual.find((p) => p.t === last.t)?.v ?? 0), 0) : valueAt(s.load?.actual, last.t)
     const ahead = z.forecast.filter((p) => p.t > nowIso)
     const peak = ahead.reduce<{ t: string; v: number } | undefined>((a, b) => (!a || b.v > a.v ? b : a), undefined)
     return (
@@ -108,11 +111,11 @@ function LoadPanel({ s, height }: { s: IsoSnapshot; height?: number }) {
         {picker}
         <div className="cur-kpis">
           <div>
-            <span>Load</span>
-            <b>{fmtMW(last?.v)}</b>
-            <small>{last ? `hour of ${fmtClock(last.t)}` : 'no reading yet'}</small>
+            <span>{late ? 'Forecast now' : 'Load'}</span>
+            <b>{fmtMW(late ? valueAt(z.forecast, nowIso) : last?.v)}</b>
+            <small>{late ? `load is posted a day later, through ${fmtDay(last!.t, { weekday: 'short', hour: 'numeric' })}` : last ? `hour of ${fmtClock(last.t)}` : 'no reading yet'}</small>
           </div>
-          {last && whole ? (
+          {last && whole && !late ? (
             <div>
               <span>Share of {isoById(s.id)!.short}</span>
               <b>{((last.v / whole) * 100).toFixed(0)}%</b>
@@ -134,7 +137,7 @@ function LoadPanel({ s, height }: { s: IsoSnapshot; height?: number }) {
           ]}
           unit="GW"
           fmt={(v) => fmtGW(v).replace(' GW', '')}
-          from={new Date(Date.now() - 24 * 3600e3).toISOString()}
+          from={new Date(Date.now() - (late ? 46 : 24) * 3600e3).toISOString()}
           to={new Date(Date.now() + 28 * 3600e3).toISOString()}
           height={height}
           label={`${z.name} load and forecast`}
@@ -286,7 +289,7 @@ function ConstraintPanel({ s }: { s: IsoSnapshot }) {
           </li>
         ))}
       </ol>
-      <p className="cur-note">{s.constraintSource ? `Read hourly through ${s.constraintSource}. ` : ''}Shadow price ($/MWh): what one more megawatt of room on the facility would be worth. {m === 'DA' ? 'Day-ahead: the highest price across the hours it binds.' : 'Real-time: the latest interval.'}</p>
+      <p className="cur-note">{s.constraintSource ? `Read hourly through ${s.constraintSource}. ` : ''}Shadow price ($/MWh): what one more megawatt of room on the facility would be worth. {m === 'DA' ? 'Day-ahead: the highest price across the hours it binds.' : `Real-time: the latest interval${s.id === 'ERCOT' && s.constraints[0]?.at ? `, ${fmtClock(s.constraints[0].at)}; ERCOT posts these once an hour` : ''}.`}</p>
     </>
   )
 }
@@ -300,6 +303,11 @@ const OUTAGE_SOURCE: Partial<Record<IsoSnapshot['id'], string>> = {
   NYISO: "NYISO's generation maintenance report",
   ISONE: "ISO New England's morning report",
   PJM: "PJM's generation outage feed",
+}
+// And its transmission outages, where it posts them openly.
+const LINE_SOURCE: Partial<Record<IsoSnapshot['id'], string>> = {
+  NYISO: "NYISO's outage schedule",
+  ISONE: "ISO New England's short-term outage list, lines and transformers only",
 }
 
 function OutagePanel({ s }: { s: IsoSnapshot }) {
@@ -359,7 +367,7 @@ function OutagePanel({ s }: { s: IsoSnapshot }) {
               <tbody>
                 {lines.slice(0, 60).map((o, i) => (
                   <tr key={i} className={o.start && o.start <= new Date().toISOString() ? 'now' : undefined}>
-                    <td>{o.name}</td>
+                    <td>{o.name}{o.kv ? ` ${o.kv} kV` : ''}</td>
                     <td>{o.kind}</td>
                     <td>{o.start ? fmtDay(o.start, { month: 'short', day: 'numeric', hour: 'numeric' }) : ''}</td>
                     <td>{o.end ? fmtDay(o.end, { month: 'short', day: 'numeric', hour: 'numeric' }) : ''}</td>
@@ -369,6 +377,7 @@ function OutagePanel({ s }: { s: IsoSnapshot }) {
               </tbody>
             </table>
           </div>
+          {LINE_SOURCE[s.id] && <p className="cur-note">Source: {LINE_SOURCE[s.id]}.</p>}
         </>
       )}
     </>

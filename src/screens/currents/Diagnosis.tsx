@@ -363,19 +363,20 @@ export function ReserveGauge({ s }: { s: IsoSnapshot }) {
   const r = s.reserves
   if (!r) return null
   const load = s.load?.actual.at(-1)?.v
-  const scale = r.floor && r.floor > 0 ? r.floor * 3 : load ? load * 0.3 : Math.max(1, Math.abs(r.mw) * 2)
+  const mark = r.required ?? r.floor
+  const scale = mark && mark > 0 ? mark * 3 : load ? load * 0.3 : Math.max(1, Math.abs(r.mw) * 2)
   const share = Math.max(0, Math.min(1, r.mw / scale))
-  const floorAt = r.floor && r.floor > 0 ? r.floor / scale : undefined
-  const color = floorAt !== undefined ? (r.mw < r.floor! ? '#ef4444' : r.mw < r.floor! * 1.5 ? '#eab308' : '#22c55e') : r.mw < 0 ? '#ef4444' : load && r.mw / load < 0.06 ? '#eab308' : '#22c55e'
+  const floorAt = mark && mark > 0 ? mark / scale : undefined
+  const color = floorAt !== undefined ? (r.mw < mark! * (r.required ? 0.9 : 1) ? '#ef4444' : r.mw < mark! * (r.required ? 1 : 1.5) ? '#eab308' : '#22c55e') : r.mw < 0 ? '#ef4444' : load && r.mw / load < 0.06 ? '#eab308' : '#22c55e'
   return (
     <div className="cur-gauge">
       <div className="cur-gauge-t">
         <i style={{ width: `${share * 100}%`, background: color }} />
-        {floorAt !== undefined && <u style={{ left: `${floorAt * 100}%` }} title="Emergency floor" />}
+        {floorAt !== undefined && <u style={{ left: `${floorAt * 100}%` }} title={r.required ? 'Required now' : 'Emergency floor'} />}
       </div>
       <p>
         <b>{fmtMW(r.mw)}</b> {r.label.charAt(0).toLowerCase() + r.label.slice(1)}
-        {r.floor ? `; emergency steps start near ${fmtMW(r.floor)}` : ''}.
+        {r.required ? `, against ${fmtMW(r.required)} required` : r.floor ? `; emergency steps start near ${fmtMW(r.floor)}` : ''}.
       </p>
     </div>
   )

@@ -20,9 +20,10 @@ import {
   CAISO_HUBS, EIA_BAS, EMPTY_CURRENTS, frQuery, frResults, ISOS, localDay, parseCaisoDemand, parseCaisoLmp, parseCaisoNomogram, htmlRows, parseCaisoMeetings, parseCalendarLinks, eia930Rows, parseNyisoPjmBorder, parseCombinedNotice, parseEia, parseErcotCondition, parseErcotDam,
   parseErcotOutages, parseErcotRtPrices, parseErcotSupplyDemand, parseGridWeather, parseIcs, parseIsoneCalendar, parseIsoneCondition, parseIsoneDaLmp, parseIsoneLoad, parseIsoneRtPrices, parseMisoConstraints, parseMisoDaLmp, parseMisoLoad,
   parseMisoRtPrices, parseNyisoConstraints, parseNyisoDaPrices, parseNyisoEvents, parseNyisoForecast, parseNyisoGenOutages, parseNyisoLoad, parseNyisoOutages, parseNyisoRtPrices, parseReactors, parseSppConstraints, parseSppMtlf, parseSppRtPrices,
-  frParagraphs, keepTracks, parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries,
+  frParagraphs, keepTracks, parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries, type GridStatus, type Reserves,
 } from '../src/data/currents.ts'
-import { parseErcotMcpDayAhead, parseErcotMcpRealTime, parseMisoMcpDayAhead, parseMisoMcpRealTime, csvShape, parseCaisoReservePrices, parseSppReservePrices, parseCaisoOutages, parseMisoOutages, parseSppOutages, type OutageRead, parseNyisoReservePrices, parseNyisoZonalForecast, parseNyisoZonalLoad, parseIsoneConstraints, parseIsoneReservePrices, parseIsoneZonalForecast, parseIsoneZonalLoad, PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmViewerFuel, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerMcp, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
+import { parseCaisoReserves, parseCaisoRtConstraints, parseCaisoStatus, parseCaisoZones, parseErcotConstraints, parseErcotZones, parseIsoneOutages, parseIsoneRenewable, parseMisoRenewable, parseMisoZones, parsePjmEmergency, parsePjmViewerForecast, parseSppDaPrices, parseSppStatus, parseSppZones } from '../src/data/currents-feeds.ts'
+import { parseErcotMcpDayAhead, parseErcotMcpRealTime, parseMisoMcpDayAhead, csvShape, parseCaisoReservePrices, parseSppReservePrices, parseCaisoOutages, parseMisoOutages, parseSppOutages, type OutageRead, parseNyisoReservePrices, parseNyisoZonalForecast, parseNyisoZonalLoad, parseIsoneConstraints, parseIsoneReservePrices, parseIsoneZonalForecast, parseIsoneZonalLoad, PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmViewerFuel, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerMcp, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
 
 const OUT = new URL('../src/data/currents.json', import.meta.url).pathname
 const CACHE = new URL('../.cache/', import.meta.url).pathname
@@ -50,7 +51,7 @@ const prev: CurrentsData = { ...EMPTY_CURRENTS, ...cache<Partial<CurrentsData>>(
 async function step<T>(name: string, fn: () => Promise<T>, fallback: T, emptyOk = false): Promise<T> {
   try {
     const v = await fn()
-    const n = Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 1
+    const n = Array.isArray(v) ? v.length : v instanceof Map ? v.size : v && typeof v === 'object' ? Object.keys(v).length : 1
     if (!emptyOk && Array.isArray(v) && !v.length) throw new Error('empty')
     report.push(`ok   ${name.padEnd(30)} ${n}`)
     return v
@@ -86,6 +87,36 @@ const orNote = <T,>(name: string, text: string, got: T | undefined): T | null =>
   return got ?? null
 }
 
+/**
+ * Tomorrow's day-ahead prices, joined to today's once the operator has posted them (from late morning its time).
+ * Read once: when the last copy already runs through tomorrow, that is used. Before the market clears there is
+ * simply no file yet, so that is a note in the log and not a failure.
+ */
+async function withTomorrow(p: IsoSnapshot, da: PriceSeries[], tz: string, read: (d: ReturnType<typeof localDay>) => Promise<PriceSeries[]>): Promise<PriceSeries[]> {
+  const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(now))
+  const c = localDay(tz)
+  const next = new Date(new Date(zoned(c.y, c.m, c.d, 12, 0, tz)).getTime() + 864e5)
+  const d = localDay(tz, next)
+  const from = zoned(d.y, d.m, d.d, 0, 0, tz)
+  let more = (p.daTable ?? []).map((x) => ({ ...x, points: x.points.filter((q) => q.t >= from) })).filter((x) => x.points.length > 20)
+  if (!more.length && hour >= 11) {
+    try {
+      more = (await read(d)).map((x) => ({ ...x, points: x.points.filter((q) => q.t >= from) })).filter((x) => x.points.length)
+      report.push(`ok   ${`${p.id} day-ahead prices, tomorrow`.padEnd(30)} ${more.length}`)
+    } catch (e) {
+      report.push(`note ${p.id} day-ahead prices for tomorrow are not posted yet (${(e as Error).message.slice(0, 60)})`)
+    }
+  }
+  return da.map((x) => ({ ...x, points: [...x.points.filter((q) => q.t < from), ...(more.find((m) => m.label === x.label)?.points ?? [])] }))
+}
+/** Today's day-ahead prices as last read, for a run in which the file does not answer. */
+const lastDa = (p: IsoSnapshot) => (p.daTable?.length ? p.daTable : p.series.filter((x) => x.market === 'DA'))
+/** Zone load read once an hour: true when that is due. */
+const zonesDue = (p: IsoSnapshot) => now.getUTCMinutes() < 12 || !p.zones?.length
+type Zones = Map<string, Point[]>
+// ERCOT and MISO post load by zone the day after, so their last posted day is kept two days rather than one
+const ZONE_HOURS: Partial<Record<IsoId, number>> = { ERCOT: 50, MISO: 50 }
+
 async function miso(): Promise<IsoSnapshot> {
   const p = before('MISO')
   const s: IsoSnapshot = { ...p, missing: [] }
@@ -96,16 +127,14 @@ async function miso(): Promise<IsoSnapshot> {
   const e = new Date(now.getTime() - 5 * 3600e3)
   const [y, mo, d] = [e.getUTCFullYear(), e.getUTCMonth() + 1, e.getUTCDate()]
   const ymd = `${y}${String(mo).padStart(2, '0')}${String(d).padStart(2, '0')}`
-  const da = await step('MISO day-ahead hub prices', async () => parseMisoDaLmp(await get(`https://docs.misoenergy.org/marketreports/${ymd}_da_exante_lmp.csv`), y, mo, d), p.series.filter((x) => x.market === 'DA'))
+  const daToday = await step('MISO day-ahead hub prices', async () => parseMisoDaLmp(await get(`https://docs.misoenergy.org/marketreports/${ymd}_da_exante_lmp.csv`), y, mo, d), lastDa(p))
+  const da = await withTomorrow(p, daToday, 'Etc/GMT+5', async (n) => parseMisoDaLmp(await get(`https://docs.misoenergy.org/marketreports/${n.ymd}_da_exante_lmp.csv`), n.y, n.m, n.d))
+  s.daTable = da
   s.prices = rt.length ? withDa(rt, da) : p.prices
   s.series = [...da, ...rtSeries(p.series, rt)]
   s.mix = await mixStep(p, 'MISO fuel mix', 'MISO', async () => [...(needsYesterday(p) ? await orNone(get(`${base}/FuelMix/Yesterday`).then(parseMisoFuelMix)) : []), ...(await orNone(get(`${base}/FuelMix/Today`).then(parseMisoFuelMix))), ...parseMisoFuelMix(await get(`${base}/FuelMix`))])
-  // Reserve prices: MISO's real-time display feed first; if it is not there, the day-ahead market's price for this hour.
-  let mcp = await step('MISO reserve prices (real-time)', async () => {
-    const text = await get('https://api.misoenergy.org/MISORTWDDataBroker/DataBrokerServices.asmx?messageType=getAncillaryServicesMCP&returnType=csv')
-    return orNote('MISO real-time reserve price feed', text, parseMisoMcpRealTime(text, iso(now)))
-  }, null as IsoSnapshot['reservePrices'] | null, true)
-  if (!mcp) mcp = await step('MISO reserve prices (day-ahead)', async () => {
+  // Reserve prices: the day-ahead market's for this hour. MISO's old real-time price feed no longer answers.
+  const mcp = await step('MISO reserve prices (day-ahead)', async () => {
     const text = await get(`https://docs.misoenergy.org/marketreports/${ymd}_asm_exante_damcp.csv`)
     return orNote('MISO day-ahead reserve price file', text, parseMisoMcpDayAhead(text, now.getTime()))
   }, null as IsoSnapshot['reservePrices'] | null, true)
@@ -118,6 +147,17 @@ async function miso(): Promise<IsoSnapshot> {
       const text = await get(`https://docs.misoenergy.org/marketreports/${ymd}_sr_la_rg.csv`).catch(() => get(`https://docs.misoenergy.org/marketreports/${old}_sr_la_rg.csv`))
       return parseMisoOutages(text, now.getTime())
     }, null as OutageRead | null))
+  s.windForecast = await step('MISO wind forecast', async () => parseMisoRenewable(await get(`${base}/WindSolar/getwindforecast`)), p.windForecast ?? [])
+  s.solarForecast = await step('MISO solar forecast', async () => parseMisoRenewable(await get(`${base}/WindSolar/getSolarForecast`)), p.solarForecast ?? [])
+  if (zonesDue(p)) {
+    const z = await step('MISO load by zone', async () => {
+      const file = async (day: string) => parseMisoZones(new Uint8Array(await (await fetchOk(`https://docs.misoenergy.org/marketreports/${day}_df_al.xls`)).arrayBuffer()))
+      // a day's file is posted just after midnight; until then yesterday's still carries today's forecast
+      const yd = new Date(e.getTime() - 864e5)
+      return file(ymd).catch(() => file(iso(yd).slice(0, 10).replace(/-/g, '')))
+    }, null as ReturnType<typeof parseMisoZones> | null)
+    if (z) s.zones = keepZones(p.zones, z.actual, z.forecast, now.getTime(), ZONE_HOURS.MISO)
+  }
   s.constraints = await step('MISO binding constraints', async () => parseMisoConstraints(await get(`${base}/BindingConstraints/RealTime`)), p.constraints, true)
   s.updatedAt = iso(now)
   return s
@@ -131,8 +171,11 @@ async function ercot(): Promise<IsoSnapshot> {
   s.status = await step('ERCOT grid conditions', async () => parseErcotCondition(await get(`${base}/daily-prc.json`)), p.status)
   const rt = await step('ERCOT real-time prices', async () => parseErcotRtPrices(await get('https://www.ercot.com/content/cdr/html/hb_lz.html')), [] as PriceRow[])
   const { ymd } = localDay('America/Chicago')
-  const da = await step('ERCOT day-ahead prices', async () => parseErcotDam(await get(`https://www.ercot.com/content/cdr/html/${ymd}_dam_spp.html`)), p.series.filter((x) => x.market === 'DA'))
-  s.prices = rt.length ? withDa(rt, da) : p.prices
+  const dam = async (day: string) => parseErcotDam(await get(`https://www.ercot.com/content/cdr/html/${day}_dam_spp.html`))
+  const daAll = await withTomorrow(p, await step('ERCOT day-ahead prices', () => dam(ymd), lastDa(p)), 'America/Chicago', (n) => dam(n.ymd))
+  s.daTable = daAll
+  const da = daAll.filter((x) => /^(Houston|North|South|West) hub$/.test(x.label))
+  s.prices = rt.length ? withDa(rt, daAll) : p.prices
   s.series = [...da, ...rtSeries(p.series, rt.filter((r) => r.node.startsWith('HB_') && !/AVG/.test(r.node)))]
   s.mix = await mixStep(p, 'ERCOT fuel mix', 'ERCOT', async () => parseErcotFuelMix(await get(`${base}/fuel-mix.json`)))
   // Reserve prices from ERCOT's public report list: the real-time indicative prices, else the day-ahead market's for this hour.
@@ -160,6 +203,25 @@ async function ercot(): Promise<IsoSnapshot> {
       return null
     }, null as IsoSnapshot['reservePrices'] | null, true)
   if (mcp) s.reservePrices = mcp
+  // binding constraints: every five-minute dispatch run's shadow prices, posted each hour
+  s.constraints = await step('ERCOT binding constraints', async () => {
+    const doc = (await ercotDocs(12302))[0]
+    if (!doc) throw new Error('no report listed')
+    return parseErcotConstraints(await ercotDoc(doc.DocID))
+  }, p.constraints, true)
+  delete s.constraintSource
+  if (zonesDue(p)) {
+    const read = async (id: number) => {
+      const doc = (await ercotDocs(id))[0]
+      if (!doc) throw new Error('no report listed')
+      const z = parseErcotZones(await ercotDoc(doc.DocID))
+      if (!z.size) throw new Error('empty')
+      return z
+    }
+    const actual = await step('ERCOT load by weather zone', () => read(13101), null as Zones | null)
+    const forecast = await step('ERCOT forecast by weather zone', () => read(12312), null as Zones | null)
+    if (actual || forecast) s.zones = keepZones(p.zones, actual ?? undefined, forecast ?? undefined, now.getTime(), ZONE_HOURS.ERCOT)
+  }
   s.reserves = await step('ERCOT reserves', async () => parseErcotReserves(await get(`${base}/daily-prc.json`)), p.reserves)
   const ws = await step('ERCOT wind + solar forecast', async () => parseErcotWindSolar(await get(`${base}/combine-wind-solar.json`)), { wind: p.windForecast ?? [], solar: p.solarForecast ?? [] })
   s.windForecast = ws.wind
@@ -176,9 +238,21 @@ async function spp(): Promise<IsoSnapshot> {
   const s: IsoSnapshot = { ...p, missing: [] }
   const fb = 'https://portal.spp.org/file-browser-api/download'
   const rt = await step('SPP hub prices', async () => parseSppRtPrices(await get(`${fb}/rtbm-lmp-by-location?path=%2FRTBM-LMP-SL-latestInterval.csv`)), [] as PriceRow[])
-  s.prices = rt.length ? rt : p.prices
-  s.series = [...p.series.filter((x) => x.market === 'DA'), ...rtSeries(p.series, rt)]
+  // day-ahead: one large file a day, so it is read only when the copy on file does not cover this hour
+  const daFile = async (d: { y: number; m: number; ymd: string }) => {
+    const got = parseSppDaPrices(await get(`${fb}/da-lmp-by-settlement-location?path=${encodeURIComponent(`/${d.y}/${String(d.m).padStart(2, '0')}/By_Day/DA-LMP-SL-${d.ymd}0100.csv`)}`, {}, 40000))
+    if (!got.length) throw new Error('no hub rows')
+    return got
+  }
+  const covered = p.daTable?.length && p.daTable.every((x) => x.points.some((q) => q.t <= iso(now) && q.t > iso(new Date(now.getTime() - 3600e3))))
+  const daToday = covered ? p.daTable! : await step('SPP day-ahead hub prices', () => daFile(localDay('America/Chicago')), lastDa(p))
+  const da = await withTomorrow(p, daToday, 'America/Chicago', daFile)
+  s.daTable = da
+  s.prices = rt.length ? withDa(rt, da) : p.prices
+  s.series = [...da, ...rtSeries(p.series, rt)]
+  s.status = await step('SPP grid conditions', async () => parseSppStatus(await get('https://www.spp.org/markets-operations/current-grid-conditions/'), iso(now)), p.status)
   // the newest mid-term forecast file (published hourly, Central time)
+  let mtlf = ''
   s.load = await step(
     'SPP load + forecast',
     async () => {
@@ -188,7 +262,10 @@ async function spp(): Promise<IsoSnapshot> {
         const h = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: '2-digit', hourCycle: 'h23' }).format(t)
         const path = `/${c.y}/${String(c.m).padStart(2, '0')}/${String(c.d).padStart(2, '0')}/OP-MTLF-${c.ymd}${h}00.csv`
         try {
-          return parseSppMtlf(await get(`${fb}/mtlf-vs-actual?path=${encodeURIComponent(path)}`))
+          const text = await get(`${fb}/mtlf-vs-actual?path=${encodeURIComponent(path)}`)
+          const load = parseSppMtlf(text)
+          mtlf = text
+          return load
         } catch {
           /* try the hour before */
         }
@@ -197,6 +274,10 @@ async function spp(): Promise<IsoSnapshot> {
     },
     p.load,
   )
+  if (mtlf) {
+    const z = await step('SPP load by balancing area', async () => parseSppZones(mtlf), null as ReturnType<typeof parseSppZones> | null)
+    if (z) s.zones = keepZones(p.zones, z.actual, z.forecast, now.getTime())
+  }
   s.mix = await mixStep(p, 'SPP fuel mix', 'SPP', async () => parseSppFuelMix(await get(`${fb}/generation-mix-historical?path=${encodeURIComponent('/SPP/GenMix2Hour_SPP.csv')}`)))
   const rf = await step(
     'SPP wind + solar forecast',
@@ -223,8 +304,10 @@ async function spp(): Promise<IsoSnapshot> {
     for (const x of fresh) if (!m.has(x.t) || x.t > iso(now)) m.set(x.t, x.v)
     return [...m].map(([t, v]) => ({ t, v })).sort((a, b) => a.t.localeCompare(b.t))
   }
-  s.windForecast = firstSeen(p.windForecast, rf.wind)
-  s.solarForecast = firstSeen(p.solarForecast, rf.solar)
+  // copies saved before SPP's load was split by area had its western area's forecast mixed in, so those are not carried over
+  const sound = !!p.zones?.length
+  s.windForecast = firstSeen(sound ? p.windForecast : [], rf.wind)
+  s.solarForecast = firstSeen(sound ? p.solarForecast : [], rf.solar)
   const rtc = await step('SPP real-time constraints', async () => parseSppConstraints(await get(`${fb}/rtbm-binding-constraints?path=%2FRTBM-BC-latestInterval.csv`), 'RT'), p.constraints.filter((c) => c.market === 'RT'), true)
   const c = localDay('America/Chicago')
   const dac = await step('SPP day-ahead constraints', async () => parseSppConstraints(await get(`${fb}/da-binding-constraints?path=${encodeURIComponent(`/${c.y}/${String(c.m).padStart(2, '0')}/By_Day/DA-BC-${c.ymd}0100.csv`)}`), 'DA'), p.constraints.filter((x) => x.market === 'DA'), true)
@@ -264,7 +347,15 @@ async function caiso(): Promise<IsoSnapshot> {
   }
   const nodes = Object.keys(CAISO_HUBS).join(',')
   const tomorrow = new Date(dayStart.getTime() + 864e5)
-  const da = await step('CAISO day-ahead hub prices', async () => parseCaisoLmp(await oasis(`queryname=PRC_LMP&version=12&market_run_id=DAM&node=${nodes}`, dayStart, tomorrow), 'DA'), p.series.filter((x) => x.market === 'DA'))
+  // two days are asked for: tomorrow's hours are in the answer once that market has cleared
+  const da = await step('CAISO day-ahead hub prices', async () => parseCaisoLmp(await oasis(`queryname=PRC_LMP&version=12&market_run_id=DAM&node=${nodes}`, dayStart, new Date(tomorrow.getTime() + 864e5)), 'DA'), lastDa(p))
+  s.daTable = da
+  const outlook = await step('CAISO grid status + reserves', async () => {
+    const text = await get('https://www.caiso.com/outlook/current/stats.txt')
+    return { status: parseCaisoStatus(text), reserves: parseCaisoReserves(text) }
+  }, null as { status: GridStatus; reserves: Reserves | undefined } | null)
+  s.status = outlook?.status ?? p.status
+  if (outlook?.reserves) s.reserves = outlook.reserves
   // real-time ancillary service prices move slowly and OASIS is paced, so once an hour
   if (now.getUTCMinutes() < 12 || !p.reservePrices) {
     const from = new Date(Math.floor((now.getTime() - 2 * 3600e3) / 900e3) * 900e3)
@@ -291,7 +382,23 @@ async function caiso(): Promise<IsoSnapshot> {
   const ren = await step('CAISO wind + solar forecast', async () => parseCaisoRenewables(await oasis('queryname=SLD_REN_FCST&version=1&market_run_id=DAM', dayStart, tomorrow)), { wind: p.windForecast ?? [], solar: p.solarForecast ?? [] })
   s.windForecast = ren.wind
   s.solarForecast = ren.solar
-  s.constraints = await step('CAISO day-ahead constraints', async () => parseCaisoNomogram(await oasis('queryname=PRC_NOMOGRAM&version=1&market_run_id=DAM', dayStart, tomorrow)), p.constraints, true)
+  const dac = await step('CAISO day-ahead constraints', async () => parseCaisoNomogram(await oasis('queryname=PRC_NOMOGRAM&version=1&market_run_id=DAM', dayStart, tomorrow)), p.constraints.filter((x) => x.market === 'DA'), true)
+  const rtc = await step('CAISO real-time constraints', async () => {
+    // flow limits, then ties to the neighbors; an interval with nothing binding is answered with an error, meaning none
+    const none = (e: Error) => {
+      if (/no data/i.test(e.message)) return ''
+      throw e
+    }
+    const flows = await oasis('queryname=PRC_RTM_NOMOGRAM&version=1&market_run_id=RTM', hourAgo, now).catch(none)
+    const ties = await oasis('queryname=PRC_RTM_FLOWGATE&version=1&market_run_id=RTM', hourAgo, now).catch(none)
+    return [...parseCaisoRtConstraints(flows), ...parseCaisoRtConstraints(ties)]
+  }, p.constraints.filter((x) => x.market === 'RT'), true)
+  s.constraints = [...rtc, ...dac]
+  if (zonesDue(p)) {
+    const actual = await step('CAISO load by utility', async () => parseCaisoZones(await oasis('queryname=SLD_FCST&version=1&market_run_id=ACTUAL', new Date(dayStart.getTime() - 6 * 3600e3), now)), null as Zones | null)
+    const forecast = await step('CAISO forecast by utility', async () => parseCaisoZones(await oasis('queryname=SLD_FCST&version=1&market_run_id=DAM', dayStart, new Date(tomorrow.getTime() + 864e5))), null as Zones | null)
+    if (actual || forecast) s.zones = keepZones(p.zones, actual ?? undefined, forecast ?? undefined, now.getTime())
+  }
   s.updatedAt = iso(now)
   return s
 }
@@ -322,8 +429,11 @@ async function nyiso(): Promise<IsoSnapshot> {
   const c = localDay('America/New_York')
   const day = `${c.y}/${String(c.m).padStart(2, '0')}/${String(c.d).padStart(2, '0')}`
   const rt = await step('NYISO zone prices', async () => parseNyisoRtPrices((nyisoRtCsv = await get(`${op}/RT_LBMP_ZONE/CSV/current.csv`))), [] as PriceRow[])
-  const da = await step('NYISO day-ahead zone prices', async () => parseNyisoDaPrices(await get(`${op}/DAM_LBMP_ZONE/CSV/${day}/damlbmp_zone-${c.ymd}.csv`)), p.series.filter((x) => x.market === 'DA'))
-  s.prices = rt.length ? withDa(rt, da) : p.prices
+  const dam = async (d: { y: number; m: number; d: number; ymd: string }) => parseNyisoDaPrices(await get(`${op}/DAM_LBMP_ZONE/CSV/${d.y}/${String(d.m).padStart(2, '0')}/${String(d.d).padStart(2, '0')}/damlbmp_zone-${d.ymd}.csv`))
+  const daAll = await withTomorrow(p, await step('NYISO day-ahead zone prices', () => dam(c), lastDa(p)), 'America/New_York', dam)
+  s.daTable = daAll
+  const da = daAll.filter((x) => ['New York City', 'Long Island', 'Capital', 'West', 'Hudson Valley'].includes(x.label))
+  s.prices = rt.length ? withDa(rt, daAll) : p.prices
   s.series = [...da, ...rtSeries(p.series, rt.filter((r) => ['N.Y.C.', 'LONGIL', 'CAPITL', 'WEST', 'HUD VL'].includes(r.node.toUpperCase())))]
   let palCsv = ''
   let lfCsv = ''
@@ -376,8 +486,11 @@ async function isone(): Promise<IsoSnapshot> {
   const md = `${String(c.m).padStart(2, '0')}/${String(c.d).padStart(2, '0')}/${c.y}`
   s.load = await step('ISO-NE load + forecasts', async () => parseIsoneLoad(await ws(`_nstmp_startDate=${md}&_nstmp_endDate=${md}&_nstmp_twodays=true&_nstmp_twodaysCheckbox=false&_nstmp_requestType=systemload&_nstmp_forecast=true&_nstmp_actual=true&_nstmp_cleared=true&_nstmp_priorDay=true&_nstmp_inclPumpLoad=true&_nstmp_inclBtmPv=true`)), p.load)
   const rt = await step('ISO-NE hub + zone prices', async () => parseIsoneRtPrices(await get('https://www.iso-ne.com/transform/csv/fiveminlmp/current?type=prelim', { headers: H })), [] as PriceRow[])
-  const da = await step('ISO-NE day-ahead prices', async () => parseIsoneDaLmp(await get(`https://www.iso-ne.com/static-transform/csv/histRpts/da-lmp/WW_DALMP_ISO_${c.ymd}.csv`, { headers: H })), p.series.filter((x) => x.market === 'DA'))
-  s.prices = rt.length ? withDa(rt, da) : p.prices
+  const dam = async (d: string) => parseIsoneDaLmp(await get(`https://www.iso-ne.com/static-transform/csv/histRpts/da-lmp/WW_DALMP_ISO_${d}.csv`, { headers: H }))
+  const daAll = await withTomorrow(p, await step('ISO-NE day-ahead prices', () => dam(c.ymd), lastDa(p)), 'America/New_York', (n) => dam(n.ymd))
+  s.daTable = daAll
+  const da = daAll.filter((x) => ['Internal hub', 'Connecticut', 'NE Mass/Boston', 'Maine'].includes(x.label))
+  s.prices = rt.length ? withDa(rt, daAll) : p.prices
   s.series = [...da, ...rtSeries(p.series, rt.filter((r) => ['4000', '4004', '4008', '4001'].includes(r.node)))]
   s.mix = await mixStep(p, 'ISO-NE fuel mix', 'ISO-NE', async () => {
     const yd = localDay('America/New_York', new Date(now.getTime() - 864e5))
@@ -412,6 +525,18 @@ async function isone(): Promise<IsoSnapshot> {
   if (bc) {
     s.constraints = bc
     s.constraintSource = 'ISO New England'
+  }
+  if (now.getUTCMinutes() < 12 || !p.outages.length) s.outages = await step('ISO-NE transmission outages', async () => parseIsoneOutages(await get(`${NE}/outages?outageType=short-term&start=${c.ymd}`, { headers: H }), now.getTime()), p.outages, true)
+  if (now.getUTCMinutes() < 12 || !p.windForecast?.length || !p.solarForecast?.length) {
+    // the week's forecast is posted during the morning; until then yesterday's carries today
+    const yd = localDay('America/New_York', new Date(now.getTime() - 864e5))
+    const week = async (kind: string) => {
+      const day = async (d: string) => parseIsoneRenewable(await get(`${NE}/${kind}?start=${d}`, { headers: H }))
+      const got = await day(c.ymd).catch(() => [] as Point[])
+      return got.length ? got : day(yd.ymd)
+    }
+    s.windForecast = await step('ISO-NE wind forecast', () => week('wphf'), p.windForecast ?? [])
+    s.solarForecast = await step('ISO-NE solar forecast', () => week('sphf'), p.solarForecast ?? [])
   }
   s.updatedAt = iso(now)
   return s
@@ -501,6 +626,9 @@ async function pjmViewer(p: IsoSnapshot): Promise<{ s: IsoSnapshot; own?: Viewer
   if (res) s.reserves = res
   const mcp = await step('PJM reserve prices (Data Viewer)', async () => parsePjmViewerMcp(await dv('mcp?timeframe=HR4')) ?? null, null as IsoSnapshot['reservePrices'] | null, true)
   if (mcp) s.reservePrices = mcp
+  s.windForecast = await step('PJM wind forecast', async () => parsePjmViewerForecast(await dv('wind')), p.windForecast ?? [])
+  s.solarForecast = await step('PJM solar forecast', async () => parsePjmViewerForecast(await dv('solar')), p.solarForecast ?? [])
+  s.status = await step('PJM emergency procedures', async () => parsePjmEmergency(await get('https://emergencyprocedures.pjm.com/ep/pages/dashboard.jsf'), iso(now)), p.status)
   // binding constraints: the page draws this table itself, so the page is opened and asked for its table the way a browser does
   const cons = await step('PJM binding constraints (Data Viewer)', async () => {
     const url = `${PJM_VIEWER}/pages/public/constraints.jsf`
@@ -775,7 +903,7 @@ if (GS_KEY && GS_RICH) {
   for (const id of ['PJM', 'ERCOT', 'ISONE'] as IsoId[]) {
     const s = isos[id]
     const pickSet = pickGsConstraints(cat.sets, id)
-    if (!s || !pickSet || (id === 'PJM' && pjmViewerOk) || s.constraintSource === 'ISO New England') continue
+    if (!s || !pickSet || (id === 'PJM' && pjmViewerOk) || s.constraintSource === 'ISO New England' || id === 'ERCOT') continue
     // read once an hour: a binding limit rarely comes and goes faster, and every row counts against the plan
     if (seen[id] && seen[id] > iso(new Date(now.getTime() - 55 * 60e3)) && s.constraintSource) continue
     const rows = await step(`${id} binding constraints (Grid Status ${pickSet.id})`, async () => parseGsConstraints(await gs(`datasets/${pickSet.id}/query?${new URLSearchParams({ time: 'latest', return_format: 'json', limit: '30' })}`), pickSet.market), null as Constraint[] | null, true)
@@ -838,7 +966,7 @@ for (const s of Object.values(isos)) {
   // a reserve price read more than three hours ago is no longer "now"
   if (s.reservePrices && s.reservePrices.at < iso(new Date(now.getTime() - 3 * 3600e3))) delete s.reservePrices
   if (s.zones && s.id !== 'PJM') {
-    const z = keepZones(s.zones, undefined, undefined, now.getTime()).filter((x) => x.actual.length)
+    const z = keepZones(s.zones, undefined, undefined, now.getTime(), ZONE_HOURS[s.id]).filter((x) => x.actual.length)
     if (z.length) s.zones = z
     else delete s.zones
   }

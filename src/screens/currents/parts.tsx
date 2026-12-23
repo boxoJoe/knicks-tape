@@ -1,7 +1,7 @@
 // Shared pieces of Currents: the mark, the masthead art, status pills, the
 // time-series chart the Grid tab is built on, and small formatters.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ISOS, isoById, type GridStatus, type IsoId, type Level, type Point } from '../../data/currents'
+import { ISOS, isoById, trackPoints, type GridStatus, type IsoId, type IsoSnapshot, type Level, type Point } from '../../data/currents'
 import type { Story } from '../../data/types'
 import { useApp } from '../../state'
 import { useRegisterStories } from '../register/parts'
@@ -88,6 +88,13 @@ export const nowValue = (pts?: Point[]) => {
 }
 /** The value of a series at a time (nearest earlier point). */
 export const valueAt = (pts: Point[] | undefined, t: string) => (pts?.length ? [...pts].reverse().find((p) => p.t <= t)?.v : undefined)
+
+/** One place's last day of real-time prices and its day-ahead prices, wherever the snapshot keeps them. */
+export function trackSeries(s: IsoSnapshot, label: string): { rt: Point[]; da: Point[] } {
+  const track = s.rtTable?.find((x) => x.label === label)
+  const of = (m: 'RT' | 'DA') => s.series.find((x) => x.market === m && x.label === label)?.points ?? []
+  return { rt: track ? trackPoints(track) : of('RT'), da: s.daTable?.find((x) => x.label === label)?.points ?? of('DA') }
+}
 
 /** The rendered width of an element, so charts draw at real pixels and their text stays readable on a phone. */
 export function useWidth<T extends HTMLElement>(fallback = 640) {
