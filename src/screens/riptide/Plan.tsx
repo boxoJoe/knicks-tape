@@ -3,12 +3,11 @@
 import { useMemo, useState } from 'react'
 import { DAY, HOUR, between, dayStart, isDay, sky, windows, type Hour, type Station, type Tide, type TideTable } from '../../data/riptide'
 import { useMarine, useNow } from '../../data/riptide-state'
-import { icsFile } from '../../lib/ics'
 import { usePersistent } from '../../lib/storage'
 import { tap } from '../../lib/haptics'
 import { useApp } from '../../state'
 import { clock, compass, dayLabel, height, until } from './fmt'
-import { Card, WithTides, saveFile, type Go } from './parts'
+import { Card, WithTides, type Go } from './parts'
 
 type Kind = 'low' | 'high' | 'turn' | 'fish'
 const KINDS: { id: Kind; label: string; what: string }[] = [
@@ -68,18 +67,10 @@ function PlanOf({ s, table }: { s: Station; table: TideTable }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s, list, start, p.kind, p.low, p.high, p.day, p.weekend])
 
-  const kind = KINDS.find((k) => k.id === p.kind)!
   const groups = new Map<number, Slot[]>()
   for (const w of more ? slots : slots.slice(0, 14)) {
     const d = dayStart(s.tz, w.from)
     groups.set(d, [...(groups.get(d) ?? []), w])
-  }
-  const add = (w: Slot) => {
-    tap()
-    saveFile(
-      'riptide.ics',
-      icsFile('Riptide', 'Planned in Riptide', [{ uid: `${s.id}-${w.from}-${p.kind}@riptide-plan`, start: w.from, minutes: Math.round((w.to - w.from) / 60e3), title: `${kind.label} at ${s.name}`, place: s.state ? `${s.name}, ${s.state}` : s.name, notes: w.best ? `${w.best.hi ? 'High' : 'Low'} tide ${clock(s, w.best.t)}, ${height(w.best.v, u)}. Predicted by NOAA; check conditions before you go.` : 'Predicted by NOAA; check conditions before you go.' }], Date.now()),
-    )
   }
   return (
     <div className="rt-main plan">
@@ -136,9 +127,6 @@ function PlanOf({ s, table }: { s: Station; table: TideTable }) {
                         <Weather hours={marine.data?.hours} from={w.from} to={w.to} units={u} />
                       </small>
                     </span>
-                    <button className="rt-more" onClick={() => add(w)} aria-label={`Add ${dayLabel(s, w.from, now)} ${clock(s, w.from)} to calendar`}>
-                      + Calendar
-                    </button>
                   </div>
                 ))}
               </li>

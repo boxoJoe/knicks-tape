@@ -110,15 +110,6 @@ function FavCard({ s, i, n, go }: { s: Station; i: number; n: number; go: Go }) 
         <button className="order-btn" aria-label={`Move ${s.name} down`} disabled={i === n - 1} onClick={() => (tap(), rip.moveFav(s.id, 1))}>
           <Icon name="down" size={18} />
         </button>
-        <button
-          className="rt-more"
-          onClick={() => {
-            rip.pick(s)
-            go('rip-cal')
-          }}
-        >
-          Add to calendar
-        </button>
         <button className="rt-more q" onClick={() => (tap(), rip.toggleFav(s.id))}>
           Remove
         </button>

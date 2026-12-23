@@ -7,6 +7,7 @@ import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EMPTY_CURRENTS, type CurrentsData } from './currents'
 import { firstCopy, published } from './published'
+import { useLastSeen } from '../lib/lastSeen'
 import { load, save, usePersistent } from '../lib/storage'
 
 export const CURRENTS_REFRESH_MS = 5 * 60 * 1000
@@ -48,6 +49,9 @@ export function useCurrentsState(active: boolean) {
   // The operator the Grid tab last showed.
   const [isoPick, setIsoPick] = usePersistent<string>('cur.iso', 'PJM')
 
+  // When the reader last had Currents open, as of the start of this visit.
+  const [since, setSince] = useLastSeen('cur.lastSeen', active)
+
   const refreshCurrents = useCallback(async () => {
     if (busy.current || offline) return
     busy.current = true
@@ -88,5 +92,5 @@ export function useCurrentsState(active: boolean) {
     if (!k) return
     setDockets(dockets.includes(k) ? dockets.filter((x) => x !== k) : [...dockets, k].slice(-20))
   }
-  return { cur, refreshCurrents, followedDockets: dockets, toggleDocket, isoPick, setIsoPick }
+  return { cur, refreshCurrents, followedDockets: dockets, toggleDocket, isoPick, setIsoPick, curSince: since, markCurSeen: () => setSince(new Date().toISOString()) }
 }

@@ -7,6 +7,7 @@ import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EMPTY_REGISTER, fetchLive, type RegisterData } from './register'
 import { firstCopy, published } from './published'
+import { useLastSeen } from '../lib/lastSeen'
 import { load, save, usePersistent } from '../lib/storage'
 
 export const REGISTER_REFRESH_MS = 5 * 60 * 1000
@@ -33,23 +34,7 @@ export function useRegisterState(active: boolean) {
   // Topics, people or bills the reader follows: each gets its own row on the front page.
   const [follows, setFollows] = usePersistent<string[]>('register.follows', [])
   // When the reader last had The Register open, as of the start of this visit.
-  const [since, setSince] = useState<string | null>(null)
-  useEffect(() => {
-    if (!active) return
-    let hiddenAt = 0
-    load<string | null>('register.lastSeen', null).then((v) => {
-      setSince(v)
-      save('register.lastSeen', new Date().toISOString())
-    })
-    const onVis = () => {
-      if (document.visibilityState === 'hidden') {
-        hiddenAt = Date.now()
-        save('register.lastSeen', new Date().toISOString())
-      } else if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3) setSince(new Date(hiddenAt).toISOString()) // back after a while: a new visit
-    }
-    document.addEventListener('visibilitychange', onVis)
-    return () => document.removeEventListener('visibilitychange', onVis)
-  }, [active])
+  const [since, setSince] = useLastSeen('register.lastSeen', active)
 
   const refreshRegister = useCallback(async () => {
     if (busy.current || offline) return

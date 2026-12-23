@@ -152,13 +152,6 @@ function Station_({ s, go }: { s: Station; go: Go }) {
             {surge && n && <SurgeCard s={s} surge={surge} next={list.find((x) => x.hi && x.t > now)} minor={surge.own ? marks.data?.minor : undefined} />}
             <WeatherCard s={s} go={go} />
             <SkyCard s={s} now={now} />
-            <button className="rt-cta" onClick={() => go('rip-cal')}>
-              <Icon name="calplus" size={26} />
-              <span>
-                <strong>Put these tides on your iPhone calendar</strong>
-                Every high and low, always at least 6 months ahead
-              </span>
-            </button>
             {year && <NextBig s={s} list={list} now={now} go={go} />}
             <Share s={s} list={list} now={now} />
           </div>

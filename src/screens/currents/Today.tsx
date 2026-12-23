@@ -32,7 +32,7 @@ export const CUR_DESKS: { id: 'all' | StoryTag; label: string }[] = [
   { id: 'policy', label: 'Policy & states' },
 ]
 
-function useClock(ms = 30000) {
+export function useClock(ms = 30000) {
   const [, set] = useState(0)
   useEffect(() => {
     const id = setInterval(() => set((n) => n + 1), ms)
@@ -85,7 +85,7 @@ function peakAhead(fc?: Point[]) {
  * forecast, load now, the price now against day-ahead, how close load is to the coming peak, and how
  * much of supply is wind and solar. Rows keep a fixed order so the eye learns where each grid sits.
  */
-const usd = (v: number) => `${Math.round(v) < 0 ? '−' : ''}$${Math.abs(Math.round(v))}`
+export const usd = (v: number) => `${Math.round(v) < 0 ? '−' : ''}$${Math.abs(Math.round(v))}`
 
 export function GridBoard({ go, pick, onPick }: { go: (r: string) => void; pick?: IsoId; onPick?: (id: IsoId) => void }) {
   const { cur, setIsoPick } = useApp()
@@ -261,7 +261,7 @@ function Masthead() {
   )
 }
 
-function Breaking({ topics, open }: { topics: Cluster[]; open: (s: Story) => void }) {
+export function Breaking({ topics, open }: { topics: Cluster[]; open: (s: Story) => void }) {
   const { cur } = useApp()
   const emergencies = ISOS.map((i) => ({ i, s: cur.isos[i.id]?.status })).filter((x) => x.s && (x.s.level === 'emergency' || x.s.level === 'alert'))
   if (!topics.length && !emergencies.length) return null
@@ -383,9 +383,9 @@ function Following({ stories, pick }: { stories: Story[]; pick: (q: string) => v
 // The same outlet reaches the app by its own feed and by news searches under slightly different names
 // ("T&D World", "TD World"); count it once, under the first spelling seen.
 const outletNames = new Map<string, string>()
-const oneOutlet = (s: Story) => {
+export const oneOutlet = (s: Story) => {
   const name = outletOf(s)
-  const k = name.replace(/\(.*\)/, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+  const k = name.replace(/\(.*\)/, '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^(theassociatedpress|associatedpress|ap)(news)?$/, 'ap')
   if (!outletNames.has(k)) outletNames.set(k, name)
   return outletNames.get(k)!
 }
