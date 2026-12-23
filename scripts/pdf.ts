@@ -2,7 +2,14 @@
 // on the page, so tables can be read by column. Uses pdf.js, build time only.
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 
-export interface Bit { x: number; y: number; w: number; s: string }
+export interface Bit {
+  x: number
+  y: number
+  w: number
+  s: string
+  /** type size */
+  h: number
+}
 export interface PdfLine { page: number; y: number; bits: Bit[] }
 
 /** The lines of a PDF, top to bottom, each with its text runs left to right. */
@@ -19,7 +26,7 @@ export async function pdfLines(buf: Uint8Array, pages: { from?: number; to?: num
         if (!('str' in it) || !it.str.trim()) continue
         const [x, y] = view.convertToViewportPoint(it.transform[4], it.transform[5])
         // on a page turned sideways the run's length still reads along x
-        bits.push({ x, y, w: it.width, s: it.str })
+        bits.push({ x, y, w: it.width, s: it.str, h: Math.hypot(it.transform[2], it.transform[3]) })
       }
       bits.sort((a, b) => a.y - b.y || a.x - b.x)
       let line: PdfLine | undefined
@@ -45,4 +52,20 @@ export const lineText = (l: PdfLine) => {
     end = b.x + b.w
   }
   return s.replace(/\s+/g, ' ').trim()
+}
+
+/** A letter's body text as one string: footnotes, footnote marks and page numbers left out. */
+export function prose(lines: PdfLine[]): string {
+  const size = new Map<number, number>()
+  for (const l of lines) for (const b of l.bits) size.set(Math.round(b.h), (size.get(Math.round(b.h)) ?? 0) + b.s.length)
+  const body = [...size].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0
+  return lines
+    .map((l) => ({ ...l, bits: l.bits.filter((b) => b.h >= body * 0.87) }))
+    .filter((l) => l.bits.length)
+    .map(lineText)
+    .filter((s) => !/^(page )?\d{1,3}( of \d+)?$/i.test(s.trim()))
+    .join(' ')
+    .replace(/(\w)- (?=[a-z])/g, '$1-')
+    .replace(/\s+/g, ' ')
+    .trim()
 }

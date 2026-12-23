@@ -1,8 +1,7 @@
 // Currents' planning data: the transmission projects each region has planned or
-// under construction, and the utilities filing transmission formula rates at FERC.
+// under construction.
 // Everything here is read from a published source; a field the source leaves out
 // stays undefined and the app says so.
-import type { Filing } from './currents'
 
 // ---------- transmission projects ----------
 export type TxStatus = 'concept' | 'proposed' | 'planned' | 'building'
@@ -337,19 +336,4 @@ export function parseNyisoProjects(lines: Bits[]): TxRead {
   }
   if (out.projects.length < 20) throw new Error(`only ${out.projects.length} rows read`)
   return out
-}
-
-// ---------- transmission formula rates ----------
-export type RateKind = 'update' | 'roe' | 'incentive' | 'revision' | 'challenge'
-export const RATE_KIND: Record<RateKind, string> = { update: 'Annual update', roe: 'Return on equity', incentive: 'Rate incentive', revision: 'Formula change', challenge: 'Challenge or complaint' }
-/** Is a FERC filing about a transmission formula rate, and which kind? Null when it is not. */
-export function rateKind(f: Pick<Filing, 'docket' | 'description'>): RateKind | null {
-  const d = f.description
-  if (/reactive|market.based rate|\bMBR\b/i.test(d) && !/formula/i.test(d)) return null
-  const formula = /formula rate|transmission formula|annual transmission revenue requirement|\bA?TRR\b/i.test(d)
-  if (/return on equity|\bROE\b/i.test(d)) return 'roe'
-  if (/abandon(ed|ment)( plant)?.{0,30}incentive|\bCWIP\b|incentive rate|transmission.{0,40}incentive|request for incentives/i.test(d)) return 'incentive'
-  if (!formula) return null
-  if (/^EL/.test(f.docket) || /formal challenge|complaint/i.test(d)) return 'challenge'
-  return /annual (update|informational)|informational filing|true.?up/i.test(d) ? 'update' : 'revision'
 }
