@@ -381,19 +381,4 @@
 .rt-slots b { font-size: 15.5px; font-variant-numeric: tabular-nums; }
 .rt-slots small { font-size: 12.5px; line-height: 1.45; color: var(--muted); }
 
-/* calendar */
-.rt-calc .h { display: flex; align-items: center; gap: 12px; }
-.rt-calc .h svg { color: var(--accent-ink); flex: none; }
-.rt-calc .h small { font-size: 12.5px; color: var(--muted); }
-.rt-calc .rt-more { text-align: center; }
-.rt-opts { display: grid; gap: 6px; }
-.rt-opts > * { display: grid; place-items: center; min-height: 44px; padding: 4px 12px; border-radius: 12px; background: var(--surface2); font-size: 14.5px; font-weight: 650; text-align: center; text-decoration: none; }
-.rt-opts > :disabled { opacity: 0.55; }
-.rt-steps { margin: 0; padding-inline-start: 20px; display: grid; gap: 8px; font-size: 14.5px; }
-.rt-prev { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.rt-prev li { display: grid; grid-template-columns: 4px 1fr; gap: 10px; }
-.rt-prev li > i { border-radius: 2px; background: #0b8f86; }
-.rt-prev span { display: grid; font-size: 14.5px; }
-.rt-prev small { color: var(--muted); }
-
 @media (prefers-reduced-motion: reduce) { .rt-dial .chev { opacity: 1; } .rt-ping { opacity: 0.2; } }

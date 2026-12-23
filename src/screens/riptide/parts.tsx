@@ -126,15 +126,3 @@ export function Needle({ deg, size = 22 }: { deg: number; size?: number }) {
     </svg>
   )
 }
-
-/** Save a text file from the page (an .ics opens in the calendar). */
-export function saveFile(name: string, text: string, type = 'text/calendar') {
-  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  document.body.append(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 60e3)
-}

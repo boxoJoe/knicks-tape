@@ -316,9 +316,3 @@ Service (`api.weather.gov`) directly, since both allow browsers from any site.
   by `scripts/snapshot-riptide.ts` during the site build.
 - **ZIP codes** (`public/riptide/zips-*.json`): built once by
   `scripts/geo/build-riptide-zips.py`. Locations from GeoNames, CC BY 4.0.
-- **iPhone calendars**: `.github/workflows/tide-calendars.yml` runs
-  `scripts/riptide-calendars.ts` and publishes one `.ics` per station on the
-  `tide-calendars` branch (a single commit, replaced each time). Checked weekly, rebuilt
-  when over 24 days old, 260 days of tides each. Phones subscribe to
-  `raw.githubusercontent.com/.../tide-calendars/<station>.ics`, so don't rename the
-  branch or the files: that breaks every calendar already added.
