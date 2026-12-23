@@ -2,18 +2,18 @@
 // tonight's games refresh every 20 seconds.
 import { useEffect, useState } from 'react'
 import { Crest, Ext } from '../components/sport'
-import type { ScoreGame } from '../data/espn'
+import { etDate, type ScoreGame } from '../data/espn'
 import { ageText, isUs, useScores } from '../data/sports'
 import { gameTime } from '../lib/time'
 import { useApp } from '../state'
 
-const dayLabel = (yyyymmdd: string, i: number) => {
+const dayLabel = (yyyymmdd: string) => {
   const d = new Date(+yyyymmdd.slice(0, 4), +yyyymmdd.slice(4, 6) - 1, +yyyymmdd.slice(6, 8))
   const long = d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })
-  return i === 0 ? `Tonight · ${long}` : i === 1 ? `Tomorrow · ${long}` : long
+  return yyyymmdd === etDate(-1) ? `Last night · ${long}` : yyyymmdd === etDate(0) ? `Tonight · ${long}` : yyyymmdd === etDate(1) ? `Tomorrow · ${long}` : long
 }
-const shortDay = (yyyymmdd: string, i: number) =>
-  i === 0 ? 'Tonight' : new Date(+yyyymmdd.slice(0, 4), +yyyymmdd.slice(4, 6) - 1, +yyyymmdd.slice(6, 8)).toLocaleDateString([], { weekday: 'short', day: 'numeric' })
+const shortDay = (yyyymmdd: string) =>
+  yyyymmdd === etDate(-1) ? 'Last night' : yyyymmdd === etDate(0) ? 'Tonight' : new Date(+yyyymmdd.slice(0, 4), +yyyymmdd.slice(4, 6) - 1, +yyyymmdd.slice(6, 8)).toLocaleDateString([], { weekday: 'short', day: 'numeric' })
 
 export function Scores() {
   const { sports } = useApp()
@@ -24,7 +24,7 @@ export function Scores() {
     return () => clearInterval(id)
   }, [])
   const secs = updated ? Math.max(0, Math.round((Date.now() - updated) / 1000)) : null
-  const liveCount = days[0].games.filter((g) => g.state === 'in').length
+  const liveCount = days.flatMap((d) => d.games).filter((g) => g.state === 'in').length
   return (
     <div className="screen scores">
       <div className="sc-bar">
@@ -32,16 +32,16 @@ export function Scores() {
         {liveCount > 0 && <b>{liveCount} live</b>}
       </div>
       <nav className="chips sc-days" aria-label="Jump to day">
-        {days.map((d, i) => (
+        {days.map((d) => (
           <button key={d.date} className="chip" onClick={() => document.getElementById(`d-${d.date}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>
-            {shortDay(d.date, i)} <small>{d.games.length}</small>
+            {shortDay(d.date)} <small>{d.games.length}</small>
           </button>
         ))}
       </nav>
-      {days.map((d, i) => (
+      {days.map((d) => (
         <section key={d.date} id={`d-${d.date}`} className="sc-day">
           <h3>
-            {dayLabel(d.date, i)} <small>{d.games.length ? `${d.games.length} game${d.games.length > 1 ? 's' : ''}` : ''}</small>
+            {dayLabel(d.date)} <small>{d.games.length ? `${d.games.length} game${d.games.length > 1 ? 's' : ''}` : ''}</small>
           </h3>
           {d.games.length === 0 ? (
             <p className="intro">No games.</p>

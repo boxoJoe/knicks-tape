@@ -5,11 +5,11 @@
 // not Knicks-specific; the gamecast parser here works for any two teams.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Fetcher } from './adapters'
-import { etDate, parseLeaders, parsePlayers, parseScoreApi, parseStandings, type BoxPlayer, type LeagueLeader, type LeagueTeam, type PlayerLine, type ScoreDay, type ScoreGame, type StandRow } from './espn.ts'
+import { etDate, lateGames, lateNight, parseLeaders, parsePlayers, parseScoreApi, parseStandings, type BoxPlayer, type LeagueLeader, type LeagueTeam, type PlayerLine, type ScoreDay, type ScoreGame, type StandRow } from './espn.ts'
 import { pickTv } from './tv.ts'
 import { NBA_TEAMS, nbaTeam } from './nba-teams.ts'
 
-export { etDate }
+export { etDate, lateGames, lateNight }
 export type { BoxPlayer, LeagueLeader, LeagueTeam, PlayerLine, ScoreDay, ScoreGame, StandRow }
 
 const API = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba'

@@ -7,7 +7,7 @@ import { SourceBar } from '../../components/SourceBar'
 import { BreakingBar } from '../../components/Topics'
 import { Crowd } from '../../components/Crowd'
 import { Chips, Empty, Monogram, StoryRow } from '../../components/ui'
-import { etDate } from '../../data/nba'
+import { etDate, lateGames } from '../../data/nba'
 import { NBA_TEAMS, nbaTeam, storyTeams, teamsIn } from '../../data/nba-teams'
 import { useTeamVideos } from '../../data/nba-state'
 import { sourceById } from '../../data/sources'
@@ -63,7 +63,9 @@ function Hero() {
   const { nba } = useApp()
   const pick = usePick()
   const today = nba.days.find((d) => d.date === etDate(0))?.games ?? []
-  const live = today.filter((g) => g.state === 'in').length
+  // Last night's West Coast games still on after midnight count as live too.
+  const on = [...lateGames(nba.days), ...today].filter((g) => g.state === 'in')
+  const live = on.length
   const mine = pick.all ? [] : pick.ids.map((id) => [...nba.standings.east, ...nba.standings.west].find((r) => r.team.id === id)).filter(Boolean)
   const first = mine[0]
   const nextTip = today.filter((g) => g.state === 'pre').sort((a, b) => a.tipoff.localeCompare(b.tipoff))[0]
@@ -83,7 +85,7 @@ function Hero() {
         <div>
           <span>Live</span>
           <b className={live ? 'w' : ''}>{live}</b>
-          <small>{live ? 'on now' : today.some((g) => g.state === 'post') ? `${today.filter((g) => g.state === 'post').length} final` : 'none yet'}</small>
+          <small>{live === 1 ? `${on[0].away.abbr} ${on[0].away.score ?? 0}-${on[0].home.score ?? 0} ${on[0].home.abbr}` : live ? 'on now' : today.some((g) => g.state === 'post') ? `${today.filter((g) => g.state === 'post').length} final` : 'none yet'}</small>
         </div>
         {first ? (
           <div>
@@ -111,7 +113,7 @@ function Tonight() {
   const { nba } = useApp()
   const pick = usePick()
   const d = nba.days.find((x) => x.date === etDate(0))
-  const list = (d?.games ?? []).filter((g) => pick.has(g.away.id, g.home.id))
+  const list = [...lateGames(nba.days), ...(d?.games ?? [])].filter((g) => pick.has(g.away.id, g.home.id))
   if (!list.length) return null
   const rank = (s: string) => (s === 'in' ? 0 : s === 'pre' ? 1 : 2)
   return (

@@ -9,7 +9,7 @@ import { Crowd } from '../../components/Crowd'
 import { Ext, f1, Rank } from '../../components/sport'
 import { Chips, Section } from '../../components/ui'
 import { nbaCrowd } from '../../data/crowd'
-import { etDate, type BoxPlayer, type GameCast, type ScoreGame } from '../../data/nba'
+import { etDate, lateGames, type BoxPlayer, type GameCast, type ScoreGame } from '../../data/nba'
 import { nbaTeam } from '../../data/nba-teams'
 import { useGameCast } from '../../data/nba-state'
 import { countdown, gameDay } from '../../lib/time'
@@ -26,11 +26,10 @@ function useSlate() {
   const pick = usePick()
   return useMemo(() => {
     const today = etDate(0)
-    const yest = nba.days.find((d) => d.date === etDate(-1))?.games ?? []
     const tod = nba.days.find((d) => d.date === today)?.games ?? []
     const tom = nba.days.find((d) => d.date === etDate(1))?.games ?? []
     const rank = (g: ScoreGame) => (pick.has(g.away.id, g.home.id) && !pick.all ? 0 : 1) * 10 + (g.state === 'in' ? 0 : g.state === 'pre' ? 1 : 2)
-    const list = [...yest.filter((g) => g.state === 'in'), ...tod].sort((a, b) => rank(a) - rank(b) || a.tipoff.localeCompare(b.tipoff))
+    const list = [...lateGames(nba.days), ...tod].sort((a, b) => rank(a) - rank(b) || a.tipoff.localeCompare(b.tipoff))
     return { list: list.length ? list : tom, all: [...nba.days.flatMap((d) => d.games)] }
   }, [nba.days, pick])
 }

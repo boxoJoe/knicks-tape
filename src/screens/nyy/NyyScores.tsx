@@ -13,7 +13,8 @@ const day = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.ge
 
 export function NyyScores() {
   const { nyy, nyyGet } = useApp()
-  const [date, setDate] = useState(() => new Date())
+  // Until 6 AM, open on last night: West Coast games run past midnight.
+  const [date, setDate] = useState(() => new Date(Date.now() - 6 * 3600e3))
   const [games, setGames] = useState<ScoreGame[] | null>(null)
   const [err, setErr] = useState(false)
   const key = date.toDateString()
