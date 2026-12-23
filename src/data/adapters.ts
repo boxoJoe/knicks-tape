@@ -365,11 +365,14 @@ export function parsePage(src: Source, html: string): Story[] {
     if (d) found.push({ day: `${d[3]}-${d[1].padStart(2, '0')}-${d[2].padStart(2, '0')}`, title: cells.reduce((a, b) => (b.length > a.length ? b : a), ''), href: attr(row, 'a', 'href') })
   }
   if (!found.length) {
-    // Only dates in the page's text, not those inside a link's address.
-    const marks = [...page.matchAll(/(?<=>[^<]*)\b(20\d\d-[01]\d-[0-3]\d)\b(?=[^>]*<)/g)]
+    // Only dates in the page's text, not those inside a link's address. Each stretch of text is
+    // read once: a pattern that looks back to the last tag from every letter takes minutes on a
+    // page with a picture written into it.
+    const marks: { day: string; at: number }[] = []
+    for (const run of page.matchAll(/>([^<]+)/g)) for (const d of run[1].matchAll(/\b20\d\d-[01]\d-[0-3]\d\b/g)) marks.push({ day: d[0], at: run.index + 1 + d.index })
     marks.forEach((m, i) => {
-      const entry = page.slice(m.index + 10, marks[i + 1]?.index ?? m.index + 1500)
-      found.push({ day: m[1], title: text(entry.replace(/<[^>]*$/, '')).replace(/^[\s·|–-]+/, ''), href: attr(entry, 'a', 'href') })
+      const entry = page.slice(m.at + 10, Math.min(marks[i + 1]?.at ?? Infinity, m.at + 1500))
+      found.push({ day: m.day, title: text(entry.replace(/<[^>]*$/, '')).replace(/^[\s·|–-]+/, ''), href: attr(entry, 'a', 'href') })
     })
   }
   return found

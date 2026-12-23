@@ -66,7 +66,11 @@ try {
 }
 const lastStories = (sourceId: string) => (last.stories ?? []).filter((x) => x.sourceId === sourceId)
 
-const report: string[] = []
+// Printed as it happens, so the log of a run that gets stopped shows which feeds had not answered.
+const report = { push: (line: string) => console.log(line) }
+// Currents reads the most sites and is stopped at four minutes, which loses everything it read.
+// Past this point it keeps the last copy of whatever is left, and saves.
+const outOfTime = () => BRAND === 'currents' && performance.now() > 110e3
 const all: Story[] = []
 // Read the feeds 8 at a time (The Register alone has ~60).
 const queue = SOURCES.filter((x) => x.feed && x.feed.type !== 'youtube')
@@ -96,6 +100,7 @@ const worker = async () => {
     continue
   }
   try {
+    if (outOfTime()) throw new Error('skipped, out of time')
     const stories = (await fetchSource(s, get)).slice(0, s.agg === 'gnews' || BRAND === 'register' || BRAND === 'currents' ? 25 : 15)
     const full = stories.filter((x) => x.full).length
     report.push(`ok   ${s.id.padEnd(12)} ${String(stories.length).padStart(3)} stories, ${full} full text${!s.agg && stories.some((x) => x.url.includes('//news.google.com/')) ? ' (own feed failed, read through news search)' : ''}`)
@@ -187,6 +192,7 @@ await pool(all, 16, async (st) => {
     }
     // a page that gave nothing is asked again after six hours, not every run
     if (kept.miss[st.id] && nowMs - kept.miss[st.id] < 6 * 3600e3) return
+    if (outOfTime()) return
     try {
       const body = await extractText(st.url, get, parse)
       if (!body) kept.miss[st.id] = nowMs
@@ -228,5 +234,4 @@ if (PUBLIC) {
   report.push('public build: stories trimmed to a short excerpt + link')
 }
 writeFileSync(OUT, JSON.stringify({ generatedAt: new Date().toISOString(), stories: all, videos, posts }))
-console.log(report.join('\n'))
 console.log(`\n${all.length} stories written`)
