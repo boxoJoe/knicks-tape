@@ -187,7 +187,7 @@ export function DriverList({ drivers, s }: { drivers: Driver[]; s?: IsoSnapshot 
                   </span>
                 )}
                 <small>{d.why}</small>
-                {s && <span className="cur-sig-more">{on ? 'Hide trend' : 'Trend'}</span>}
+                {s && <span className="cur-sig-more">{on ? 'Hide' : d.id === 'weather' ? 'The warnings' : d.id === 'declared' ? 'What was posted' : 'Trend'}<i aria-hidden="true" /></span>}
               </button>
               {on && s && (
                 <div className="cur-d-trend">

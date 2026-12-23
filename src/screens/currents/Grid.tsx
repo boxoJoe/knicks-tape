@@ -4,22 +4,24 @@
 // real-time, binding transmission constraints, generation and transmission
 // outages, and the operator's own event log. Below: nuclear units below full
 // power, weather straining the grid, and (with a key) the utilities outside the markets.
-import { useMemo, useState, type ReactNode } from 'react'
-import { constraintKey, ISOS, isoById, outageKey, trackPoints, type IsoId, type IsoSnapshot } from '../../data/currents'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { constraintKey, ISOS, isoById, outageKey, trackPoints, type IsoId, type IsoSnapshot, type Reactor, type ZoneLoad } from '../../data/currents'
 import type { GridAsk } from '../../data/currents-search'
 import { handoff } from '../../data/planning-state'
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { ExtLink, Mod } from '../register/parts'
-import { capacityMargin, leadReservePrice, priceColor, sharedBy } from '../../data/currents-grid'
+import { capacityMargin, leadReservePrice, priceColor, sharedBy, STRESS_COLOR } from '../../data/currents-grid'
 import { useArrive } from './arrive'
 import { DriverList, MixArea, MixBars, PriceLadder, RenewablesChart, ReserveGauge, StressBadge, useDiagnosis } from './Diagnosis'
-import { fmtClock, fmtDay, fmtGW, fmtMW, fmtPrice, fmtShadow, IsoChips, KeyNote, nowValue, StatusPill, TimeChart, valueAt, type ChartSeries } from './parts'
+import { WeatherList, WeatherSection } from './Weather'
+import { DropBar, fmtClock, fmtDay, fmtGW, fmtMW, fmtPrice, fmtShadow, Folded, IsoChips, KeyNote, nowValue, StatusPill, TimeChart, valueAt, type ChartSeries } from './parts'
 
 
 /** All seven side by side: price now, load now, how far load is from the forecast. */
-function Compare() {
+function Compare({ onOpen }: { onOpen: (id: IsoId) => void }) {
   const { cur } = useApp()
+  const [open, setOpen] = useState<IsoId | null>(null)
   const diag = useDiagnosis()
   const rows = ISOS.map((i) => {
     const s = cur.isos[i.id]
@@ -50,9 +52,13 @@ function Compare() {
         </thead>
         <tbody>
           {rows.map(({ i, s, load, res, rp, miss, peak, rt, da }) => (
-            <tr key={i.id}>
+            <Fragment key={i.id}>
+            <tr className={open === i.id ? 'open' : undefined}>
               <td>
-                <i className="dot" style={{ background: i.color }} /> {i.short}
+                <button className="cur-rowdrop" onClick={() => setOpen(open === i.id ? null : i.id)} aria-expanded={open === i.id} aria-label={`${i.short}: why it reads ${diag[i.id].score ? 'stressed' : 'normal'}`}>
+                  <i className="dot" style={{ background: i.color }} /> {i.short}
+                  <u aria-hidden="true" />
+                </button>
               </td>
               <td>
                 {s && (s.prices.length > 0 || !!s.load?.actual.length) ? <StressBadge score={diag[i.id].score} /> : <StatusPill s={s?.status} />}
@@ -72,10 +78,59 @@ function Compare() {
                 </td>
               )}
             </tr>
+            {open === i.id && (
+              <tr className="cur-rowmore">
+                <td colSpan={rpShared ? 9 : 8}>
+                  <div>
+                    <ul>
+                      {diag[i.id].drivers.filter((d) => d.group === 'signal').sort((a, b) => b.score - a.score).map((d) => (
+                        <li key={d.id} style={{ ['--c' as string]: STRESS_COLOR[d.score] }}>
+                          <b>{d.label}</b> {d.why}
+                        </li>
+                      ))}
+                    </ul>
+                    <button className="reg-more" onClick={() => onOpen(i.id)}>Everything on {i.short}</button>
+                  </div>
+                </td>
+              </tr>
+            )}
+            </Fragment>
           ))}
         </tbody>
       </table>
     </div>
+  )
+}
+
+/** What an area is using now: its last reading, or its forecast for this hour where load is posted a day late. */
+function areaNow(z: ZoneLoad): { v?: number; forecast: boolean } {
+  const last = z.actual.at(-1)
+  if (last && last.t > new Date(Date.now() - 6 * 3600e3).toISOString()) return { v: last.v, forecast: false }
+  return { v: valueAt(z.forecast, new Date().toISOString()), forecast: true }
+}
+
+/** Every load area of one operator, largest first; a tap opens its chart. */
+function AreaLadder({ zones, onPick }: { zones: ZoneLoad[]; onPick: (name: string) => void }) {
+  const rows = zones.map((z) => ({ z, ...areaNow(z) })).sort((a, b) => (b.v ?? 0) - (a.v ?? 0))
+  const max = Math.max(1, ...rows.map((r) => r.v ?? 0))
+  return (
+    <>
+      <ul className="cur-out">
+        {rows.map(({ z, v, forecast }) => (
+          <li key={z.name}>
+            <button onClick={() => onPick(z.name)}>
+              <span>{z.name}</span>
+              <span className="cur-c-bar">
+                <i style={{ width: `${((v ?? 0) / max) * 100}%`, background: '#22d3ee' }} />
+              </span>
+              <b>{fmtMW(v)}</b>
+              <small>{v === undefined ? '' : forecast ? 'forecast' : 'actual'}</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="cur-note">Tap an area for its chart.</p>
+    </>
   )
 }
 
@@ -84,6 +139,7 @@ function LoadPanel({ s, height, pick }: { s: IsoSnapshot; height?: number; pick?
   const capShared = sharedBy(cur, (x) => !!x.load?.capacity?.length)
   const clearedShared = sharedBy(cur, (x) => !!x.load?.cleared?.length)
   const [zone, setZone] = useState(pick ?? '')
+  const [areas, setAreas] = useState(false)
   const zones = sharedBy(cur, (x) => !!x.zones?.length) ? (s.zones ?? []) : []
   const z = zones.find((x) => x.name === zone)
   const picker = zones.length > 0 && (
@@ -94,7 +150,7 @@ function LoadPanel({ s, height, pick }: { s: IsoSnapshot; height?: number; pick?
         {zones.map((x) => (
           <option key={x.name} value={x.name}>
             {x.name}
-            {x.forecast.length || x.actual.length ? ` · ${fmtMW(x.actual.at(-1) && x.actual.at(-1)!.t > new Date(Date.now() - 6 * 3600e3).toISOString() ? x.actual.at(-1)!.v : valueAt(x.forecast, new Date().toISOString()))}` : ''}
+            {x.forecast.length || x.actual.length ? ` · ${fmtMW(areaNow(x).v)}` : ''}
           </option>
         ))}
       </select>
@@ -187,6 +243,12 @@ function LoadPanel({ s, height, pick }: { s: IsoSnapshot; height?: number; pick?
       </div>
       <TimeChart series={series} unit="GW" fmt={(v) => fmtGW(v).replace(' GW', '')} from={start} to={end} height={height} label={`${s.id} load and forecasts`} />
       <p className="cur-note">GW. Day-ahead forecast is the operator’s forecast made the day before; latest forecast is its newest intraday run.</p>
+      {zones.length > 1 && (
+        <>
+          <DropBar open={areas} onToggle={() => setAreas(!areas)}>{areas ? 'Hide the areas' : `Compare all ${zones.length} areas`}</DropBar>
+          {areas && <AreaLadder zones={zones} onPick={setZone} />}
+        </>
+      )}
     </>
   )
 }
@@ -254,9 +316,9 @@ function PricePanel({ s, height, pick }: { s: IsoSnapshot; height?: number; pick
       </div>
       <TimeChart series={series} unit="$/MWh" fmt={(v) => `$${Math.round(v)}`} from={start} to={end} height={height} label={`${p.label} prices`} />
       <p className="cur-note">Solid: real-time, collected every five minutes{rt === track && rt.length ? ' and kept in 15-minute steps' : ''}. Dashed steps: day-ahead hourly prices{da.length ? ', through tomorrow once that market has cleared' : ' (not posted for this place)'}.</p>
-      <button className="reg-more" onClick={() => setAll(!all)} aria-expanded={all}>
+      <DropBar open={all} onToggle={() => setAll(!all)}>
         {all ? 'Hide the comparison' : `Compare the ${rows.filter((x) => Number.isFinite(x.rt)).length} live locations`}
-      </button>
+      </DropBar>
       {all && <PriceLadder s={s} />}
     </>
   )
@@ -277,8 +339,10 @@ function ConstraintPanel({ s, pick }: { s: IsoSnapshot; pick?: string }) {
           </button>
         ))}
       </div>
+      <Folded key={m} items={list} first={8} what="constraints" asked={(c) => constraintKey(c) === pick}>
+        {(shown) => (
       <ol className="cur-constraints">
-        {list.filter((c, i) => i < 25 || constraintKey(c) === pick).map((c, i) => (
+        {shown.map((c, i) => (
           <li id={constraintKey(c) === pick ? 'cur-asked' : undefined} key={`${c.name}|${c.contingency}|${i}`}>
             <span className="cur-c-name">
               <strong>{c.name}</strong>
@@ -292,6 +356,8 @@ function ConstraintPanel({ s, pick }: { s: IsoSnapshot; pick?: string }) {
           </li>
         ))}
       </ol>
+        )}
+      </Folded>
       <p className="cur-note">{s.constraintSource ? `Read hourly through ${s.constraintSource}. ` : ''}Shadow price ($/MWh): what one more megawatt of room on the facility would be worth. {m === 'DA' ? 'Day-ahead: the highest price across the hours it binds.' : `Real-time: the latest interval${s.id === 'ERCOT' && s.constraints[0]?.at ? `, ${fmtClock(s.constraints[0].at)}; ERCOT posts these once an hour` : ''}.`}</p>
     </>
   )
@@ -356,6 +422,8 @@ function OutagePanel({ s, pick }: { s: IsoSnapshot; pick?: string }) {
       {lines.length > 0 && (
         <>
           <h3 className="reg-h3">Transmission outages, now and next 7 days ({lines.length})</h3>
+          <Folded items={lines} first={8} what="outages" asked={(o) => outageKey(o) === pick}>
+            {(shown) => (
           <div className="cur-table-wrap">
             <table className="cur-table">
               <thead>
@@ -368,18 +436,20 @@ function OutagePanel({ s, pick }: { s: IsoSnapshot; pick?: string }) {
                 </tr>
               </thead>
               <tbody>
-                {lines.filter((o, i) => i < 60 || outageKey(o) === pick).map((o, i) => (
+                {shown.map((o, i) => (
                   <tr key={i} id={outageKey(o) === pick ? 'cur-asked' : undefined} className={o.start && o.start <= new Date().toISOString() ? 'now' : undefined}>
                     <td>{o.name}{o.kv ? ` ${o.kv} kV` : ''}</td>
                     <td>{o.kind}</td>
-                    <td>{o.start ? fmtDay(o.start, { month: 'short', day: 'numeric', hour: 'numeric' }) : ''}</td>
-                    <td>{o.end ? fmtDay(o.end, { month: 'short', day: 'numeric', hour: 'numeric' }) : ''}</td>
+                    <td className="d">{o.start ? fmtDay(o.start, { month: 'short', day: 'numeric', hour: 'numeric' }) : ''}</td>
+                    <td className="d">{o.end ? fmtDay(o.end, { month: 'short', day: 'numeric', hour: 'numeric' }) : ''}</td>
                     <td>{o.owner}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+            )}
+          </Folded>
           {LINE_SOURCE[s.id] && <p className="cur-note">Source: {LINE_SOURCE[s.id]}.</p>}
         </>
       )}
@@ -488,13 +558,17 @@ export function useIsoSections(id: IsoId, height?: number, ask?: GridAsk) {
     ) },
     { key: 'events', label: 'Event log', show: s.events.length > 0 && sharedBy(cur, (x) => x.events.length > 0), node: (
         <Mod title="Operator event log" note="As posted">
-          <ul className="cur-events">
-            {s.events.slice(0, 15).map((e, i) => (
-              <li key={i}>
-                <b>{fmtClock(e.t)}</b> {e.text}
-              </li>
-            ))}
-          </ul>
+          <Folded items={s.events} first={6} what="entries">
+            {(shown) => (
+              <ul className="cur-events">
+                {shown.map((e, i) => (
+                  <li key={i}>
+                    <b>{fmtClock(e.t)}</b> {e.text}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Folded>
         </Mod>
     ) },
   ].filter((x) => x.show)
@@ -525,25 +599,6 @@ function IsoPanel({ id, ask }: { id: IsoId; ask?: GridAsk }) {
         </div>
       ))}
     </div>
-  )
-}
-
-function WeatherList({ alerts, pick }: { pick?: string; alerts: { id: string; event: string; area: string; ends?: string; url: string; isos: string[] }[] }) {
-  return (
-    <ul className="cur-wx">
-      {alerts.filter((a, i) => i < 20 || a.id === pick).map((a) => (
-        <li key={a.id} id={a.id === pick ? 'cur-asked' : undefined}>
-          <span className={/warning/i.test(a.event) ? 'w' : 'a'}>{a.event}</span>
-          <span>
-            {a.area}
-            <small>
-              {a.isos.join(', ')}
-              {a.ends ? ` · until ${fmtDay(a.ends, { weekday: 'short', hour: 'numeric' })}` : ''}
-            </small>
-          </span>
-        </li>
-      ))}
-    </ul>
   )
 }
 
@@ -617,11 +672,30 @@ function OutsideMarkets({ go, pick = '' }: { go: (r: string) => void; pick?: str
   )
 }
 
+function ReactorRows({ units }: { units: Reactor[] }) {
+  return (
+    <ul className="cur-reactors">
+      {units.map((r) => (
+        <li key={r.unit}>
+          <span>
+            {r.unit} {r.iso && <small>{isoById(r.iso)?.short}</small>}
+          </span>
+          <span className="cur-c-bar">
+            <i style={{ width: `${r.power}%`, background: r.power === 0 ? '#ef4444' : r.power < 100 ? '#f59e0b' : '#22c55e' }} />
+          </span>
+          <b>{r.power}%</b>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export function Grid({ go }: { go: (r: string) => void }) {
   const app = useApp()
   const { cur } = app
   const pick = (ISOS.some((i) => i.id === app.isoPick) ? app.isoPick : 'PJM') as IsoId
   const reactorsDown = useMemo(() => cur.reactors.filter((r) => r.power < 100).sort((a, b) => a.power - b.power), [cur.reactors])
+  const [fleet, setFleet] = useState(false)
   const offline = reactorsDown.filter((r) => r.power === 0).length
   const [ask] = useState(() => {
     const g = handoff.grid
@@ -633,7 +707,13 @@ export function Grid({ go }: { go: (r: string) => void }) {
   return (
     <div className="screen cur-grid">
       <Mod title="The grid now" note={cur.updatedAt ? `Updated ${ago(cur.updatedAt)} ago · rebuilt every 5 minutes` : undefined} action={<button className="reg-more" onClick={() => go('cur-map')}>Open the live map</button>}>
-        <Compare />
+        <Compare
+          onOpen={(id) => {
+            setArea('markets')
+            app.setIsoPick(id)
+            setTimeout(() => document.getElementById('cur-iso')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+          }}
+        />
       </Mod>
       <div className="cur-areas cur-sec" id="cur-sec-outside" role="tablist" aria-label="Part of the grid">
         <button role="tab" aria-selected={area === 'markets'} className={area === 'markets' ? 'on' : undefined} onClick={() => setArea('markets')}>
@@ -662,19 +742,9 @@ export function Grid({ go }: { go: (r: string) => void }) {
             <p className="cur-sub">
               <b>{cur.reactors.length - reactorsDown.length}</b> of {cur.reactors.length} units at full power · <b>{reactorsDown.length - offline}</b> reduced · <b>{offline}</b> offline
             </p>
-            <ul className="cur-reactors">
-              {reactorsDown.slice(0, 30).map((r) => (
-                <li key={r.unit}>
-                  <span>
-                    {r.unit} {r.iso && <small>{isoById(r.iso)?.short}</small>}
-                  </span>
-                  <span className="cur-c-bar">
-                    <i style={{ width: `${r.power}%`, background: r.power === 0 ? '#ef4444' : '#f59e0b' }} />
-                  </span>
-                  <b>{r.power}%</b>
-                </li>
-              ))}
-            </ul>
+            <ReactorRows units={reactorsDown} />
+            <DropBar open={fleet} onToggle={() => setFleet(!fleet)}>{fleet ? 'Hide the units at full power' : `Show the ${cur.reactors.length - reactorsDown.length} units at full power`}</DropBar>
+            {fleet && <ReactorRows units={cur.reactors.filter((r) => r.power >= 100)} />}
           </>
         ) : (
           <p className="empty sm">Waiting for the NRC’s daily report.</p>
@@ -683,7 +753,7 @@ export function Grid({ go }: { go: (r: string) => void }) {
       </div>
       <div id="cur-sec-wxall" className="cur-sec">
       <Mod title="Weather straining the grid" note="Heat, cold, winter storms, wind and fire warnings by operator">
-        {cur.alerts.length ? <WeatherList alerts={cur.alerts} pick={ask?.section === 'wxall' ? ask.pick : undefined} /> : <p className="empty sm">No grid-relevant weather warnings right now.</p>}
+        {cur.alerts.length ? <WeatherSection alerts={cur.alerts} pick={ask?.section === 'wxall' ? ask.pick : undefined} /> : <p className="empty sm">No grid-relevant weather warnings right now.</p>}
       </Mod>
       </div>
     </div>

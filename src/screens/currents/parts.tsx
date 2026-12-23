@@ -177,13 +177,17 @@ export function TimeChart({ series, unit, height = 200, fmt, from, to, zero = fa
   // hour ticks every 3 or 6 hours, labelled in local time
   const span = (t1 - t0) / 3600e3
   const every = span > 60 ? 24 : span > 30 || W < 480 ? 6 : 3
-  const xTicks: number[] = []
+  let xTicks: number[] = []
   const first = new Date(t0)
   first.setMinutes(0, 0, 0)
   for (let t = first.getTime(); t <= t1; t += 3600e3) {
     const d = new Date(t)
     if (t >= t0 && d.getHours() % every === 0) xTicks.push(t)
   }
+  // weeks of days: only as many labels as fit, by date, since weekday names would repeat
+  const long = span > 24 * 8
+  const skip = Math.ceil((xTicks.length * 52) / Math.max(1, W - pad.l - pad.r))
+  if (long) xTicks = xTicks.filter((_, i) => i % skip === 0)
   const now = Date.now()
   const hx = hover !== null ? pad.l + hover * (W - pad.l - pad.r) : null
   const ht = hx !== null ? new Date(t0 + hover! * (t1 - t0)).toISOString() : null
@@ -209,7 +213,7 @@ export function TimeChart({ series, unit, height = 200, fmt, from, to, zero = fa
           const d = new Date(t)
           return (
             <text key={t} x={x(t)} y={H - 6} textAnchor="middle" className="tick">
-              {d.getHours() === 0 ? d.toLocaleDateString([], { weekday: 'short' }) : d.toLocaleTimeString([], { hour: 'numeric' })}
+              {d.getHours() === 0 ? d.toLocaleDateString([], long ? { month: 'short', day: 'numeric' } : { weekday: 'short' }) : d.toLocaleTimeString([], { hour: 'numeric' })}
             </text>
           )
         })}
@@ -297,3 +301,33 @@ export function KeyNote({ name, what }: { name: string; what: ReactNode }) {
 }
 
 export const isoIds = ISOS.map((i) => i.id) as IsoId[]
+
+/** The one control on the Grid tab that opens a section further: a full-width bar with an arrow. */
+export function DropBar({ open, onToggle, children }: { open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <button className="cur-drop" onClick={onToggle} aria-expanded={open}>
+      <span>{children}</span>
+      <i aria-hidden="true" />
+    </button>
+  )
+}
+
+/**
+ * A list that shows its first rows and opens into the rest, with the count on the bar. Gets no bar when
+ * everything already fits. `asked` finds a row someone was sent to, which opens the list if it is further down.
+ */
+export function Folded<T>({ items, first, what, asked, children }: { items: T[]; first: number; what: string; asked?: (x: T) => boolean; children: (shown: T[]) => ReactNode }) {
+  const [open, setOpen] = useState(() => !!asked && items.findIndex(asked) >= first)
+  // one or two leftovers are shown outright: a dropdown for them would take the same room
+  const fits = items.length <= first + 2
+  return (
+    <>
+      {children(fits || open ? items : items.slice(0, first))}
+      {!fits && (
+        <DropBar open={open} onToggle={() => setOpen(!open)}>
+          {open ? `Show the first ${first}` : `Show all ${items.length} ${what}`}
+        </DropBar>
+      )}
+    </>
+  )
+}
