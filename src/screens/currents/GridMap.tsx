@@ -8,10 +8,12 @@ import type { GeoJSONSource, Map as MlMap, Marker, StyleSpecification } from 'ma
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { ISOS, isoById, PLANNING_REGIONS, type IsoId } from '../../data/currents'
 import geo from '../../data/currents-geo.json'
-import { placeFacility, priceColor, pricePoint, reactorSite, STATE_CENTER, stationIndex, STRESS_COLOR, STRESS_WORD, type Station } from '../../data/currents-grid'
+import { lineBetween, lineNear, loadAtlas, nearest, plain, placeName, routeOf, shortName, type Atlas, type Facility, type LngLat } from '../../data/currents-atlas'
+import { priceColor, pricePoint, reactorSite, STATE_CENTER, STRESS_COLOR, STRESS_WORD } from '../../data/currents-grid'
 import { useApp } from '../../state'
 import { ExtLink } from '../register/parts'
 import { Diagnosis, StressBadge, useDiagnosis } from './Diagnosis'
+import { FacilityCard, kindOf, MapSearch, titleOf, type LiveItem } from './Facility'
 import { fmtClock, fmtDay, fmtGW, fmtPrice, fmtShadow, nowValue, valueAt } from './parts'
 
 type Mode = 'stress' | 'price' | 'load'
@@ -56,6 +58,8 @@ interface Hit {
   sub?: string
   rows?: [string, string][]
   link?: { href: string; label: string }
+  /** Substations of the atlas it was placed at, so its card can be opened. */
+  at?: number[]
 }
 type Props = Record<string, string | number | boolean | null | undefined>
 const kv = (v: unknown) => {
@@ -103,6 +107,11 @@ function addGridLayers(map: MlMap, dark: boolean, lines: boolean) {
   add({ id: 'limits-halo', type: 'line', source: 'limits', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round' }, paint: { 'line-color': ['match', ['get', 'kind'], 'c', '#ef4444', '#f59e0b'], 'line-width': 11, 'line-opacity': 0.28 } })
   add({ id: 'limits-line', type: 'line', source: 'limits', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round' }, paint: { 'line-color': ['match', ['get', 'kind'], 'c', '#ef4444', '#f59e0b'], 'line-width': 3.2, 'line-dasharray': ['match', ['get', 'kind'], 'c', ['literal', [1, 0]], ['literal', [1.2, 1.6]]] } })
   add({ id: 'limits-pt', type: 'circle', source: 'limits', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 6, 'circle-color': ['match', ['get', 'kind'], 'c', '#ef4444', '#f59e0b'], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.6 } })
+  // the facility picked from search or a tap: a glow under its route, a ring round its ends
+  if (!map.getSource('picked')) map.addSource('picked', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+  add({ id: 'picked-glow', type: 'line', source: 'picked', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#22d3ee', 'line-width': 13, 'line-opacity': 0.42, 'line-blur': 3 } })
+  add({ id: 'picked-line', type: 'line', source: 'picked', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': dark ? '#ecfeff' : '#0e7490', 'line-width': 3.4 } })
+  add({ id: 'picked-pt', type: 'circle', source: 'picked', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': ['case', ['get', 'main'], 11, 7], 'circle-color': '#22d3ee', 'circle-opacity': ['case', ['get', 'main'], 0.3, 0.9], 'circle-stroke-color': dark ? '#ecfeff' : '#0e7490', 'circle-stroke-width': 2.6 } })
   add({ id: 'oim-plant', type: 'circle', source: 'oim', 'source-layer': 'power_plant_point', minzoom: 5, layout: { visibility: vis }, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, ['interpolate', ['linear'], ['to-number', ['coalesce', ['get', 'output'], 0]], 0, 1, 500, 2.5, 3000, 5], 10, ['interpolate', ['linear'], ['to-number', ['coalesce', ['get', 'output'], 0]], 0, 3, 500, 7, 3000, 13]], 'circle-color': PLANT_COLOR, 'circle-opacity': 0.85, 'circle-stroke-color': dark ? '#0b1220' : '#ffffff', 'circle-stroke-width': 0.8 } })
 }
 
@@ -123,8 +132,23 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
   const [base, setBase] = useState<'loading' | 'map' | 'bare'>('loading')
   const [hit, setHit] = useState<Hit | null>(null)
   const say = (title: string) => setHit({ title })
-  const [stations, setStations] = useState<Station[]>([])
+  const [atlas, setAtlas] = useState<Atlas | null>(null)
+  const [atlasFailed, setAtlasFailed] = useState(false)
+  const atlasRef = useRef(atlas)
+  atlasRef.current = atlas
+  const [facility, setFacility] = useState<Facility | null>(null)
+  const card = useRef<HTMLDivElement>(null)
+  const col = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    let alive = true
+    loadAtlas().then((a) => alive && setAtlas(a), () => alive && setAtlasFailed(true))
+    return () => {
+      alive = false
+    }
+  }, [])
   const [limitsOn, setLimitsOn] = useState(true)
+  const picked = useRef<Facility | null>(null)
+  const drawn = useRef<unknown[]>([])
   const focusRef = useRef(focus)
   focusRef.current = focus
 
@@ -171,7 +195,8 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
       })
       map.on('click', 'region-fill', (e) => {
         const id = e.features?.[0]?.properties?.id as string | undefined
-        if (id) pick(id, true)
+        // close in, a tap is for what is under the finger, not for the whole footprint
+        if (id && map!.getZoom() < 4.6) pick(id, true)
       })
       // one tap handler with a finger-sized target: limits first, then plants, substations and lines
       map.on('click', (e) => {
@@ -182,24 +207,25 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
         const f = layers.map((id) => found.find((x) => x.layer.id === id)).find(Boolean)
         if (!f) return
         const p = (f.properties ?? {}) as Props
-        if (f.layer.id.startsWith('limits')) setHit(JSON.parse(String(p.hit)) as Hit)
-        else setHit(describe(f.layer.id === 'oim-line' ? 'line' : f.layer.id === 'oim-sub' ? 'sub' : 'plant', p))
-      })
-      // the named substations in view, for placing constraints and outages
-      map.on('idle', () => {
-        if (!map || map.getZoom() < 5 || !map.getSource('oim')) return
-        const seen = new Set<string>()
-        const list: Station[] = []
-        for (const f of map.querySourceFeatures('oim', { sourceLayer: 'power_substation_point' })) {
-          const name = f.properties?.name as string | undefined
-          if (!name || f.geometry.type !== 'Point') continue
-          const at = f.geometry.coordinates as [number, number]
-          const k = `${name}|${at[0].toFixed(2)}|${at[1].toFixed(2)}`
-          if (seen.has(k)) continue
-          seen.add(k)
-          list.push({ name, at })
+        if (f.layer.id.startsWith('limits')) return setHit(JSON.parse(String(p.hit)) as Hit)
+        // the atlas knows more than the map tile does: open its card when it has this facility
+        const kind = f.layer.id === 'oim-line' ? 'line' : f.layer.id === 'oim-sub' ? 'sub' : 'plant'
+        const fallback = () => setHit(describe(kind, p))
+        const a = atlasRef.current
+        if (!a) return fallback()
+        const at: LngLat = [e.lngLat.lng, e.lngLat.lat]
+        // how far a fingertip reaches at this zoom, in miles
+        const reach = Math.max(0.15, (69.17 * 360 * 14) / (512 * 2 ** map!.getZoom()))
+        if (kind === 'line') {
+          const v = Number(p.voltage) || 0
+          setHit({ title: 'Finding this line…' })
+          lineNear(a, at, reach, v >= 1000 ? v / 1000 : v || undefined).then((l) => (l ? open(l, false) : fallback()), fallback)
+          return
         }
-        setStations((old) => (old.length === list.length && old[0]?.name === list[0]?.name ? old : list))
+        const near = nearest<Facility>(kind === 'sub' ? a.subs : a.plants, at, reach + 1.5, 6)
+        const same = near.find((x) => p.name && plain(x.x.name) === plain(String(p.name))) ?? (p.name ? undefined : near.find((x) => x.d < reach))
+        if (same) open(same.x, false)
+        else fallback()
       })
       const z = () => {
         const el = box.current?.parentElement
@@ -243,6 +269,44 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  /** Show a facility: draw it, open its card and, when it came from a list, go to it. */
+  function open(f: Facility, fly = true) {
+    setHit(null)
+    setFacility(f)
+    const map = mapRef.current
+    const point = (at: LngLat, main: boolean) => ({ type: 'Feature', properties: { main }, geometry: { type: 'Point', coordinates: at } })
+    const draw = (features: unknown[]) => (map?.getSource('picked') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features } as unknown as Parameters<GeoJSONSource['setData']>[0])
+    const ends = f.kind === 'line' ? f.ends.flatMap((e) => (atlasRef.current ? [point(atlasRef.current.subs[e].at, false)] : [])) : []
+    drawn.current = f.kind === 'line' ? ends : [point(f.at, true)]
+    draw(drawn.current)
+    if (f.kind !== 'line') {
+      if (fly) map?.flyTo({ center: f.at, zoom: Math.max(map.getZoom(), 11), duration: 900 })
+    } else
+      routeOf(f).then((parts) => {
+        if (picked.current !== f) return
+        drawn.current = [...parts.map((c) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } })), ...ends]
+        draw(drawn.current)
+        const all = parts.flat()
+        if (!fly || !all.length) return
+        const [x, y] = [all.map((c) => c[0]), all.map((c) => c[1])]
+        map?.fitBounds([[Math.min(...x), Math.min(...y)], [Math.max(...x), Math.max(...y)]], { padding: 46, duration: 900, maxZoom: 12 })
+      }, () => {})
+    picked.current = f
+    // side by side, the card starts from its top; stacked, the search box and map stay in view with the card beneath
+    if (card.current) card.current.scrollTop = 0
+    if (fly) requestAnimationFrame(() => col.current?.scrollIntoView({ block: 'start' }))
+  }
+  const close = () => {
+    picked.current = null
+    drawn.current = []
+    setFacility(null)
+    ;(mapRef.current?.getSource('picked') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: [] })
+  }
+  // a new base style drops every layer's data, so put the picked facility back
+  useEffect(() => {
+    if (drawn.current.length) (mapRef.current?.getSource('picked') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: drawn.current } as unknown as Parameters<GeoJSONSource['setData']>[0])
+  }, [ready])
 
   function pick(id: string, fly: boolean) {
     setFocus(id)
@@ -336,27 +400,37 @@ const daTxt = p.da !== undefined && Number.isFinite(p.da) ? `<em>DA ${fmtPrice(p
 
   // ----- constraints and transmission outages, placed by the substations their names mention -----
   const placed = useMemo(() => {
-    const out: { kind: 'c' | 'o'; pts: [number, number][]; hit: Hit; label: string }[] = []
-    if (!stations.length) return out
+    const out: { kind: 'c' | 'o'; pts: LngLat[]; hit: Hit; live: LiveItem }[] = []
+    if (!atlas) return out
     const nowIso = new Date().toISOString()
     for (const i of ISOS) {
       const s = cur.isos[i.id]
-      if (!s || (!s.constraints.length && !s.outages.length)) continue
-      const f = REGIONS.find((x) => x.properties.id === i.id)
-      const b = f?.properties.bbox
-      const index = stationIndex(b ? stations.filter((x) => x.at[0] >= b[0] - 0.5 && x.at[0] <= b[2] + 0.5 && x.at[1] >= b[1] - 0.5 && x.at[1] <= b[3] + 0.5) : stations)
-      if (!index.length) continue
-      for (const c of [...s.constraints].sort((a, z) => Math.abs(z.shadow) - Math.abs(a.shadow)).slice(0, 40)) {
-        const at = placeFacility(c.name, index)
-        if (at) out.push({ kind: 'c', pts: at.pts, label: fmtShadow(Math.abs(c.shadow)), hit: { title: c.name, sub: `${i.short} binding constraint, ${c.market === 'RT' ? 'real-time' : 'day-ahead'}`, rows: [['Shadow price', `${fmtShadow(c.shadow)} per MWh`], ...(c.contingency ? ([['For loss of', c.contingency]] as [string, string][]) : []), ...(c.at ? ([['As of', fmtClock(c.at)]] as [string, string][]) : []), ...(c.hours ? ([['Hours binding today', String(c.hours)]] as [string, string][]) : []), ['Placed at', at.names.join(' and ')], ['Source', s.constraintSource ?? i.short]] } })
+      if (!s) continue
+      const where = (at: NonNullable<ReturnType<typeof placeName>>): [string, string][] => [['Placed at', `${at.subs.map((x) => shortName(x.name)).join(' and ')}${at.guess ? ' (read from a shortened station code)' : ''}`]]
+      const when = (t: string) => fmtDay(t, { month: 'short', day: 'numeric', hour: 'numeric' })
+      for (const c of [...s.constraints].filter((x) => Math.abs(x.shadow) >= 0.01).sort((a, z) => Math.abs(z.shadow) - Math.abs(a.shadow)).slice(0, 60)) {
+        const at = placeName(atlas, c.name, i.id)
+        if (!at) continue
+        const sub = `${i.short} binding constraint, ${c.market === 'RT' ? 'real-time' : 'day-ahead'}`
+        out.push({
+          kind: 'c', pts: at.pts,
+          live: { kind: 'c', iso: i.id, name: c.name, value: fmtShadow(Math.abs(c.shadow)), note: [sub, c.contingency ? `for loss of ${c.contingency}` : '', c.at ? `as of ${fmtClock(c.at)}` : ''].filter(Boolean).join(' · '), subs: at.subs.map((x) => x.i), guess: at.guess },
+          hit: { title: c.name, sub, rows: [['Shadow price', `${fmtShadow(c.shadow)} per MWh`], ...(c.contingency ? ([['For loss of', c.contingency]] as [string, string][]) : []), ...(c.at ? ([['As of', fmtClock(c.at)]] as [string, string][]) : []), ...(c.hours ? ([['Hours binding today', String(c.hours)]] as [string, string][]) : []), ...where(at), ['Source', s.constraintSource ?? i.short]], at: at.subs.map((x) => x.i) },
+        })
       }
-      for (const o of s.outages.filter((x) => (!x.start || x.start <= nowIso) && (!x.end || x.end >= nowIso)).slice(0, 250)) {
-        const at = placeFacility(o.name, index)
-        if (at) out.push({ kind: 'o', pts: at.pts, label: 'out', hit: { title: o.name, sub: `${i.short} transmission outage`, rows: [['Equipment', o.kind || '—'], ...(o.start ? ([['Out since', fmtDay(o.start, { month: 'short', day: 'numeric', hour: 'numeric' })]] as [string, string][]) : []), ...(o.end ? ([['Due back', fmtDay(o.end, { month: 'short', day: 'numeric', hour: 'numeric' })]] as [string, string][]) : []), ...(o.owner ? ([['Owner', o.owner]] as [string, string][]) : []), ['Placed at', at.names.join(' and ')]] } })
+      for (const o of s.outages.filter((x) => (!x.start || x.start <= nowIso) && (!x.end || x.end >= nowIso)).slice(0, 400)) {
+        const at = placeName(atlas, o.name, i.id, o.kv)
+        if (!at) continue
+        out.push({
+          kind: 'o', pts: at.pts,
+          live: { kind: 'o', iso: i.id, name: o.name, value: o.kind, note: [o.start ? `out since ${when(o.start)}` : '', o.end ? `due back ${when(o.end)}` : ''].filter(Boolean).join(' · '), subs: at.subs.map((x) => x.i), guess: at.guess },
+          hit: { title: o.name, sub: `${i.short} transmission outage`, rows: [['Equipment', o.kind || '—'], ...(o.kv ? ([['Voltage', `${o.kv} kV`]] as [string, string][]) : []), ...(o.start ? ([['Out since', when(o.start)]] as [string, string][]) : []), ...(o.end ? ([['Due back', when(o.end)]] as [string, string][]) : []), ...(o.owner ? ([['Owner', o.owner]] as [string, string][]) : []), ...where(at)], at: at.subs.map((x) => x.i) },
+        })
       }
     }
     return out
-  }, [cur, stations])
+  }, [cur, atlas])
+  const live = useMemo(() => placed.map((x) => x.live), [placed])
   useEffect(() => {
     const map = mapRef.current
     const src = map?.getSource('limits') as GeoJSONSource | undefined
@@ -382,8 +456,9 @@ const daTxt = p.da !== undefined && Number.isFinite(p.da) ? `<em>DA ${fmtPrice(p
         : [{ l: 'under', c: missColor(-5) }, { l: 'on forecast', c: missColor(0) }, { l: '+2%', c: missColor(2) }, { l: '+4%', c: missColor(5) }, { l: '+8%', c: missColor(9) }]
 
   return (
-    <div className="screen cur-mapscreen">
-      <div className="cur-mapcol">
+    <div className={`screen cur-mapscreen${facility && atlas ? ' reading' : ''}`}>
+      <div className="cur-mapcol" ref={col}>
+        <MapSearch atlas={atlas} failed={atlasFailed} near={() => { const m = mapRef.current; return m && m.getZoom() > 5 ? [m.getCenter().lng, m.getCenter().lat] : undefined }} onPick={(f) => open(f)} />
         <div className="cur-maptools">
           <div className="chips sm" role="tablist" aria-label="Color the grids by">
             {MODES.map((m) => (
@@ -429,18 +504,25 @@ const daTxt = p.da !== undefined && Number.isFinite(p.da) ? `<em>DA ${fmtPrice(p
                   ))}
                 </dl>
               )}
+              {hit.at && atlas && (
+                <p className="cur-hit-go">
+                  {[...(hit.at.length > 1 ? [lineBetween(atlas, atlas.subs[hit.at[0]], atlas.subs[hit.at[1]])] : []), ...hit.at.map((n) => atlas.subs[n])].map((f) => f && <button key={`${f.kind}${f.i}`} onClick={() => open(f)}>{f.kind === 'line' ? `The ${kindOf(f).toLowerCase()}` : titleOf(f)}</button>)}
+                </p>
+              )}
               {hit.link && <ExtLink href={hit.link.href}>{hit.link.label}</ExtLink>}
             </div>
           )}
         </div>
         <p className="cur-note">
           {base === 'bare' ? 'The street map did not load here, so only the grid layers are drawn. ' : ''}
-          Zoom in for prices (real-time and day-ahead), lines, substations and plants, and tap any of them for what is on file. Constraints (red) and transmission outages (amber) are drawn where the substations in their names are on the map{limitsOn && stations.length ? `: ${placed.filter((x) => x.kind === 'c').length} constraints, ${placed.filter((x) => x.kind === 'o').length} outages in view` : ''}. Footprints are approximate. Base map: OpenFreeMap and OpenStreetMap. Network: Open Infrastructure Map. Updated {cur.updatedAt ? fmtClock(cur.updatedAt) : '—'}.
+          Search any substation, line or plant by name, or zoom in for prices (real-time and day-ahead), lines, substations and plants, and tap any of them for what is on file. Constraints (red) and transmission outages (amber) are drawn at the substations in their names{limitsOn && atlas ? `: ${placed.filter((x) => x.kind === 'c').length} constraints, ${placed.filter((x) => x.kind === 'o').length} outages placed now` : ''}. Footprints are approximate. Base map: OpenFreeMap and OpenStreetMap. Network: Open Infrastructure Map. Updated {cur.updatedAt ? fmtClock(cur.updatedAt) : '—'}.
         </p>
       </div>
 
-      <aside className="cur-mapside">
-        {iso ? (
+      <aside className="cur-mapside" ref={card}>
+        {facility && atlas ? (
+          <FacilityCard atlas={atlas} f={facility} live={live} onPick={(f) => open(f)} onClose={close} go={go} />
+        ) : iso ? (
           <>
             <header className="cur-side-h" style={{ ['--iso' as string]: isoById(iso)!.color }}>
               <h2>{isoById(iso)!.name}</h2>

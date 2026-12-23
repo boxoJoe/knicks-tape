@@ -733,9 +733,9 @@ export function parseGsZones(json: string, set: GsZoneSet, iso: IsoId): Map<stri
   return new Map([...by].map(([name, m]) => [name, [...m].map(([t, v]) => ({ t, v })).sort((a, b) => a.t.localeCompare(b.t))]))
 }
 /** Fold this run's zone readings into what is on file: 26 hours of actuals, the forecast from an hour ago onward, the 24 largest zones. */
-export function keepZones(prev: ZoneLoad[] | undefined, actual: Map<string, Point[]> | undefined, forecast: Map<string, Point[]> | undefined, nowMs: number): ZoneLoad[] {
-  const cut = new Date(nowMs - 26 * 3600e3).toISOString()
-  const from = new Date(nowMs - 3600e3).toISOString()
+export function keepZones(prev: ZoneLoad[] | undefined, actual: Map<string, Point[]> | undefined, forecast: Map<string, Point[]> | undefined, nowMs: number, hoursKept = 26): ZoneLoad[] {
+  const cut = new Date(nowMs - hoursKept * 3600e3).toISOString()
+  const until = new Date(nowMs + 40 * 3600e3).toISOString()
   const names = new Set([...(prev ?? []).map((z) => z.name), ...(actual?.keys() ?? []), ...(forecast?.keys() ?? [])])
   const out: ZoneLoad[] = []
   for (const name of names) {
@@ -743,7 +743,10 @@ export function keepZones(prev: ZoneLoad[] | undefined, actual: Map<string, Poin
     const a = new Map((old?.actual ?? []).map((p) => [p.t, p.v]))
     for (const p of actual?.get(name) ?? []) a.set(p.t, p.v)
     const f = forecast?.get(name)?.length ? forecast.get(name)! : (old?.forecast ?? [])
-    const z = { name, actual: [...a].map(([t, v]) => ({ t, v })).filter((p) => p.t >= cut).sort((x, y) => x.t.localeCompare(y.t)), forecast: f.filter((p) => p.t >= from) }
+    const seen = [...a].map(([t, v]) => ({ t, v })).filter((p) => p.t >= cut).sort((x, y) => x.t.localeCompare(y.t))
+    // the forecast picks up where the readings stop, which is a day back for the operators that post load the day after
+    const from = [new Date(nowMs - 3600e3).toISOString(), seen.at(-1)?.t ?? ''].filter(Boolean).sort()[0]
+    const z = { name, actual: seen, forecast: f.filter((p) => p.t >= from && p.t <= until) }
     if (z.actual.length || z.forecast.length) out.push(z)
   }
   const size = (z: ZoneLoad) => z.actual.at(-1)?.v ?? z.forecast[0]?.v ?? 0
@@ -957,6 +960,8 @@ export function parseSppResourceForecast(text: string): { wind: Point[]; solar: 
   const wind: Point[] = []
   const solar: Point[] = []
   for (const r of table(text)) {
+    // SPP's western area (SWPW) sits in the same file, row by row; the fuel mix and load shown are the main area's
+    if (r.BAA && r.BAA !== 'SPP') continue
     const end = gmt(pick(r, /^GMTInterval/i) ?? '')
     if (!end) continue
     const t = new Date(new Date(end).getTime() - 3600e3).toISOString()
@@ -966,7 +971,7 @@ export function parseSppResourceForecast(text: string): { wind: Point[]; solar: 
     if (Number.isFinite(s)) solar.push({ t, v: s })
   }
   if (!wind.length && !solar.length) throw new Error('no forecast rows')
-  return { wind: clean(wind, 96), solar: clean(solar, 96) }
+  return { wind: clean(wind, 200), solar: clean(solar, 200) }
 }
 /** CAISO OASIS SLD_REN_FCST (day-ahead): one row per hub, type and hour; summed across hubs. */
 export function parseCaisoRenewables(text: string): { wind: Point[]; solar: Point[] } {
@@ -1030,6 +1035,13 @@ export const PRICE_POINTS: Record<string, [number, number]> = {
   'PJM:WESTERN HUB': [-79.0, 39.9], 'PJM:EASTERN HUB': [-75.4, 39.7], 'PJM:AEP-DAYTON HUB': [-83.5, 39.9], 'PJM:N ILLINOIS HUB': [-88.4, 41.7], 'PJM:DOMINION HUB': [-77.8, 37.7], 'PJM:NEW JERSEY HUB': [-74.5, 40.2], 'PJM:OHIO HUB': [-82.0, 40.9], 'PJM:WEST INT HUB': [-81.3, 38.4],
 }
 export const pricePoint = (iso: string, p: PriceRow): [number, number] | undefined => PRICE_POINTS[`${iso}:${p.node}`] ?? PRICE_POINTS[`${iso}:${p.node.toUpperCase()}`] ?? PRICE_POINTS[`${iso}:${p.label}`]
+
+/** The place each grid's price is quoted at when one number has to stand for the grid: its most traded hub. */
+const LEAD_HUB: Record<IsoId, string> = { PJM: 'Western hub', MISO: 'Indiana', ERCOT: 'North hub', SPP: 'South hub', CAISO: 'SP15', NYISO: 'New York City', ISONE: 'Internal hub' }
+export function leadHub(s?: IsoSnapshot): PriceRow | undefined {
+  const live = (s?.prices ?? []).filter((p) => Number.isFinite(p.rt))
+  return live.find((p) => p.label === LEAD_HUB[s!.id]) ?? live.find((p) => Number.isFinite(p.da)) ?? live[0]
+}
 
 /** Nuclear plants as the NRC names them, [lon, lat]. */
 export const REACTOR_SITES: [RegExp, [number, number]][] = [
@@ -1135,7 +1147,7 @@ export function diagnose(s: IsoSnapshot | undefined, cur: CurrentsData): Driver[
   }
   if (res && Number.isFinite(res.mw)) {
     const share = last ? (res.mw / last.v) * 100 : undefined
-    const score = res.floor !== undefined && res.floor > 0 ? (res.mw < res.floor * 0.85 ? 3 : res.mw < res.floor ? 2 : res.mw < res.floor * 1.5 ? 1 : 0) : res.mw < 0 ? 3 : share !== undefined ? (share < 3 ? 2 : share < 6 ? 1 : 0) : 0
+    const score = res.required ? (res.mw < res.required * 0.9 ? 2 : res.mw < res.required ? 1 : 0) : res.floor !== undefined && res.floor > 0 ? (res.mw < res.floor * 0.85 ? 3 : res.mw < res.floor ? 2 : res.mw < res.floor * 1.5 ? 1 : 0) : res.mw < 0 ? 3 : share !== undefined ? (share < 3 ? 2 : share < 6 ? 1 : 0) : 0
     // the thinnest hour in the next day: available capacity less forecast load
     const fcst = s.load?.latest.length ? s.load.latest : (s.load?.dayAhead ?? [])
     let thin: { t: string; v: number } | undefined
@@ -1144,11 +1156,12 @@ export function diagnose(s: IsoSnapshot | undefined, cur: CurrentsData): Driver[
       const f = at(fcst, c.t)
       if (f !== undefined && (!thin || c.v - f < thin.v)) thin = { t: c.t, v: c.v - f }
     }
-    const scale = res.floor && res.floor > 0 ? res.floor * 3 : last ? last.v * 0.25 : Math.max(1, Math.abs(res.mw) * 2)
+    const mark = res.required ?? res.floor
+    const scale = mark && mark > 0 ? mark * 3 : last ? last.v * 0.25 : Math.max(1, Math.abs(res.mw) * 2)
     out.push({
       id: 'reserves', group: 'signal', label: 'Reserves', question: 'Is there enough in reserve?', score: Math.max(score, rpScore) as 0 | 1 | 2 | 3, value: mw(res.mw),
-      why: `${res.label}${res.floor ? `, against a ${mw(res.floor)} floor where emergency steps begin` : share !== undefined ? `: ${share.toFixed(0)}% of load` : ''}.${thin ? ` Thinnest hour ahead: ${mw(thin.v)} spare around ${hourLabel(thin.t)}.` : ''}${rpNote}`,
-      bar: { at: clamp(res.mw / scale), mark: res.floor && res.floor > 0 ? clamp(res.floor / scale) : undefined, markLabel: res.floor ? 'floor' : undefined },
+      why: `${res.label}${res.required ? `, against ${mw(res.required)} required right now` : res.floor ? `, against a ${mw(res.floor)} floor where emergency steps begin` : share !== undefined ? `: ${share.toFixed(0)}% of load` : ''}.${thin ? ` Thinnest hour ahead: ${mw(thin.v)} spare around ${hourLabel(thin.t)}.` : ''}${rpNote}`,
+      bar: { at: clamp(res.mw / scale), mark: mark && mark > 0 ? clamp(mark / scale) : undefined, markLabel: res.required ? 'required' : res.floor ? 'floor' : undefined },
     })
   }
 
