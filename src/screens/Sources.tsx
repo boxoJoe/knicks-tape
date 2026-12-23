@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Monogram, Section } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { tap } from '../lib/haptics'
@@ -54,7 +54,7 @@ function SectionOrder({ sections, tabCount, onOrder, onReset }: { sections: Sect
   )
 }
 
-export function Sources({ sections, tabCount, onOrder, onReset }: { sections: SectionItem[]; tabCount: number; onOrder: (ids: string[]) => void; onReset: () => void }) {
+export function Sources({ sections, tabCount, onOrder, onReset, children }: { sections: SectionItem[]; tabCount: number; onOrder: (ids: string[]) => void; onReset: () => void; children?: ReactNode }) {
   const app = useApp()
   const [draft, setDraft] = useState('')
   const groups = app.sources.reduce<Record<string, Source[]>>((acc, s) => {
@@ -63,6 +63,7 @@ export function Sources({ sections, tabCount, onOrder, onReset }: { sections: Se
   }, {})
   return (
     <div className="screen prefs">
+      {children}
       <SectionOrder sections={sections} tabCount={tabCount} onOrder={onOrder} onReset={onReset} />
       {app.vaultState !== 'off' && (
         <Section title="Private reader">
@@ -98,7 +99,7 @@ export function Sources({ sections, tabCount, onOrder, onReset }: { sections: Se
           )}
         </Section>
       )}
-      <Section title="Paywalls">
+      {app.sources.length > 0 && <Section title="Paywalls">
         <ul className="settings">
           <li>
             <div>
@@ -136,7 +137,7 @@ export function Sources({ sections, tabCount, onOrder, onReset }: { sections: Se
             )}
           </>
         )}
-      </Section>
+      </Section>}
       {Object.entries(groups).map(([kind, list]) => (
         <Section key={kind} title={KIND_LABEL[kind as Source['kind']]}>
           <ul className="settings">

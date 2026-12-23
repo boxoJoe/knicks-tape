@@ -14,6 +14,7 @@ import { useStripState } from './data/strip-state'
 import { useCurrentsState } from './data/currents-state'
 import { useSnapState } from './data/snap-state'
 import { useNbaState } from './data/nba-state'
+import { useRiptideState } from './data/riptide-state'
 import { stripDay } from './data/strip-catalog'
 import type { Post, SavedItem, Story, Video } from './data/types'
 import { READ_ON_KEY, type ReadOnRoute } from './lib/readOn'
@@ -56,6 +57,7 @@ function useAppState(brand: Brand) {
   const currentsState = useCurrentsState(brand === 'currents')
   const snapState = useSnapState(brand === 'snap')
   const nbaState = useNbaState(brand === 'nba')
+  const riptideState = useRiptideState(brand === 'riptide')
   const feeds = useFeeds(enabled, cfg)
   const vault = useVault(feeds.feed.updatedAt, cfg)
 
@@ -120,12 +122,13 @@ function useAppState(brand: Brand) {
     ...currentsState,
     ...snapState,
     ...nbaState,
+    ...riptideState,
     ...feeds,
     ...vault,
     refresh: async () => {
       if (vault.vaultState === 'failed') vault.refreshVault()
       if (brand === 'giants') window.dispatchEvent(new Event('nyg-fantasy-refresh')) // temporary fantasy viewer
-      await Promise.all([feeds.refresh(), brand === 'ufc' ? ufcState.refreshUfc() : brand === 'golf' ? golfState.refreshGolf() : brand === 'giants' ? giantsState.refreshGiants() : brand === 'nyy' ? nyyState.refreshNyy() : brand === 'register' ? registerState.refreshRegister() : brand === 'strip' ? stripState.refreshStrip() : brand === 'currents' ? currentsState.refreshCurrents() : brand === 'snap' ? snapState.refreshSnap() : brand === 'nba' ? nbaState.refreshNba() : sportsState.refreshSports()])
+      await Promise.all([feeds.refresh(), brand === 'ufc' ? ufcState.refreshUfc() : brand === 'golf' ? golfState.refreshGolf() : brand === 'giants' ? giantsState.refreshGiants() : brand === 'nyy' ? nyyState.refreshNyy() : brand === 'register' ? registerState.refreshRegister() : brand === 'strip' ? stripState.refreshStrip() : brand === 'currents' ? currentsState.refreshCurrents() : brand === 'snap' ? snapState.refreshSnap() : brand === 'nba' ? nbaState.refreshNba() : brand === 'riptide' ? riptideState.refreshRiptide() : sportsState.refreshSports()])
     },
   }
 }
@@ -231,7 +234,7 @@ function useVault(stamp: string | null, cfg: BrandConfig) {
   const [nudge, setNudge] = useState(0)
   const nudged = useRef(0)
   useEffect(() => {
-    if (!ready || Capacitor.isNativePlatform() || import.meta.env.DEV || import.meta.env.MODE === 'preview') return
+    if (!file || !ready || Capacitor.isNativePlatform() || import.meta.env.DEV || import.meta.env.MODE === 'preview') return
     let alive = true
     if (!pass) {
       unlocked.clear()

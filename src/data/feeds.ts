@@ -70,6 +70,7 @@ export function dedupe(list: Story[]) {
 
 type Snap = { generatedAt: string | null; stories: Story[]; videos?: Video[]; posts?: Post[] }
 export const snapshotResult = (b: BrandConfig): FeedResult | null => {
+  if (!b.dataFile) return null
   const snap = (b.id === 'ufc' ? ufcSnapshot : b.id === 'golf' ? golfSnapshot : b.id === 'giants' ? giantsSnapshot : b.id === 'nyy' ? nyySnapshot : b.id === 'register' ? registerSnapshot : b.id === 'strip' ? stripSnapshot : b.id === 'currents' ? currentsSnapshot : b.id === 'snap' ? snapSnapshot : b.id === 'nba' ? nbaSnapshot : snapshot) as Snap
   return snap.stories.length ? { stories: dedupe(snap.stories), videos: snap.videos ?? [], posts: snap.posts ?? [], mode: 'snapshot', updatedAt: snap.generatedAt, failed: [] } : null
 }
@@ -111,6 +112,7 @@ export async function fetchMore(b: BrandConfig, stamp: string): Promise<{ storie
 
 /** Fetch every enabled source in parallel. Never throws. */
 export async function refreshFeeds(enabled: Set<string>, b: BrandConfig): Promise<FeedResult | null> {
+  if (!b.dataFile) return null
   const get = fetcher()
   if (!get) return webResult(b)
   const SOURCES = b.sources

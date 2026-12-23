@@ -93,6 +93,17 @@ import { NbaGame } from './screens/nba/NbaGame'
 import { NbaSchedule } from './screens/nba/NbaSchedule'
 import { NbaInjuries, NbaStandings, NbaStats } from './screens/nba/NbaLeague'
 import { NbaPlayers } from './screens/nba/NbaPlayers'
+import { RiptideMark } from './components/RiptideArt'
+import { Tides } from './screens/riptide/Tides'
+import { Mine } from './screens/riptide/Mine'
+import { Find } from './screens/riptide/Find'
+import { Month } from './screens/riptide/Month'
+import { Live } from './screens/riptide/Live'
+import { Flow } from './screens/riptide/Flow'
+import { Plan } from './screens/riptide/Plan'
+import { Cal } from './screens/riptide/Cal'
+import { RiptidePrefs } from './screens/riptide/Prefs'
+import './riptide.css'
 
 type Route =
   | 'search' | 'ufc-search' | 'golf-search' | 'nyg-search' | 'nyy-search' | 'reg-search' | 'cur-search'
@@ -106,6 +117,7 @@ type Route =
   | 'snap' | 'snap-search' | 'snap-scores' | 'snap-game' | 'snap-schedule' | 'snap-standings' | 'snap-teams' | 'snap-stats' | 'snap-watch' | 'snap-fans' | 'snap-moves' | 'snap-saved' | 'snap-sources'
   | 'nba' | 'nba-search' | 'nba-scores' | 'nba-game' | 'nba-schedule' | 'nba-standings' | 'nba-players' | 'nba-stats' | 'nba-injuries' | 'nba-watch' | 'nba-beat' | 'nba-rumors' | 'nba-saved' | 'nba-sources'
   | 'nyy' | 'nyy-game' | 'nyy-scores' | 'nyy-schedule' | 'nyy-standings' | 'nyy-stats' | 'nyy-stove' | 'nyy-beat' | 'nyy-watch' | 'nyy-saved' | 'nyy-sources'
+  | 'rip' | 'rip-mine' | 'rip-find' | 'rip-live' | 'rip-month' | 'rip-cal' | 'rip-plan' | 'rip-flow' | 'rip-sources'
 type NavItem = { id: Route; label: string; icon: string; title: string; short?: string } // short: label in the phone tab bar
 
 const KNICKS_NAV: NavItem[] = [
@@ -254,6 +266,18 @@ const STRIP_NAV: NavItem[] = [
   { id: 'strip-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
   { id: 'strip-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
 ]
+// Riptide: tides, gauges and currents for every NOAA station, around the reader's favorites.
+const RIPTIDE_NAV: NavItem[] = [
+  { id: 'rip', label: 'Tides', icon: 'wave', title: 'Tides' },
+  { id: 'rip-mine', label: 'My stations', short: 'Mine', icon: 'star', title: 'My stations' },
+  { id: 'rip-find', label: 'Find', icon: 'pin', title: 'Find a station' },
+  { id: 'rip-live', label: 'Conditions', short: 'Live', icon: 'wind', title: 'Conditions' },
+  { id: 'rip-month', label: 'Month', icon: 'schedule', title: 'Month & king tides' },
+  { id: 'rip-cal', label: 'iPhone calendar', short: 'Calendar', icon: 'calplus', title: 'iPhone calendar' },
+  { id: 'rip-plan', label: 'Best times', icon: 'clock', title: 'Best times' },
+  { id: 'rip-flow', label: 'Currents', icon: 'swirl', title: 'Tidal currents' },
+  { id: 'rip-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
+]
 const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; home: Route }> = {
   knicks: { nav: KNICKS_NAV, tabs: ['today', 'search', 'wire', 'scores', 'beat', 'watch'], reader: ['today', 'search', 'wire', 'saved', 'rumors'], home: 'today' },
   ufc: { nav: UFC_NAV, tabs: ['ufc', 'ufc-search', 'ufc-fight', 'ufc-events', 'ufc-beat', 'ufc-watch'], reader: ['ufc', 'ufc-search', 'ufc-saved', 'ufc-rumors'], home: 'ufc' },
@@ -265,6 +289,7 @@ const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; ho
   golf: { nav: GOLF_NAV, tabs: ['golf', 'golf-search', 'golf-board', 'golf-gear', 'golf-watch', 'golf-standings'], reader: ['golf', 'golf-search', 'golf-saved', 'golf-gear'], home: 'golf' },
   snap: { nav: SNAP_NAV, tabs: ['snap', 'snap-search', 'snap-scores', 'snap-game', 'snap-schedule', 'snap-standings'], reader: ['snap', 'snap-search', 'snap-saved', 'snap-moves'], home: 'snap' },
   giants: { nav: GIANTS_NAV, tabs: ['nyg', 'nyg-search', 'nyg-game', 'nyg-scores', 'nyg-standings', 'nyg-schedule'], reader: ['nyg', 'nyg-search', 'nyg-saved', 'nyg-rumors'], home: 'nyg' },
+  riptide: { nav: RIPTIDE_NAV, tabs: ['rip', 'rip-mine', 'rip-find', 'rip-live', 'rip-month', 'rip-cal'], reader: [], home: 'rip' },
 }
 
 
@@ -274,7 +299,7 @@ const FULL_UNTIL_READ: Route[] = ['cur', 'cur-dockets', 'cur-meetings', 'cur-pla
 const sideKind = (r: Route): SideKind => (/search$/.test(r) ? 'search' : /wire$/.test(r) ? 'wire' : /saved$/.test(r) ? 'saved' : /(rumors|moves|stove)$/.test(r) ? 'rumors' : 'news')
 
 // Order of the apps in the logo switcher (Joe, 2026-12-20).
-const SWITCH_ORDER: Brand[] = ['knicks', 'nba', 'register', 'currents', 'golf', 'giants', 'snap', 'nyy', 'ufc', 'strip']
+const SWITCH_ORDER: Brand[] = ['knicks', 'nba', 'register', 'currents', 'golf', 'giants', 'snap', 'nyy', 'ufc', 'strip', 'riptide']
 
 const fromHash = (brand: Brand): Route => {
   const h = location.hash.slice(1) as Route
@@ -290,7 +315,7 @@ function orderNav(nav: NavItem[], tabs: Route[], saved: Route[]): NavItem[] {
 }
 
 function BrandMark({ brand, size }: { brand: Brand; size: number }) {
-  return brand === 'ufc' ? <OctagonMark size={size} /> : brand === 'golf' ? <GripMark size={size} /> : brand === 'giants' ? <RoyalMark size={size} /> : brand === 'nyy' ? <PinstripeMark size={size} /> : brand === 'register' ? <RegisterMark size={size} /> : brand === 'strip' ? <StripMark size={size} /> : brand === 'currents' ? <CurrentsMark size={size} /> : brand === 'snap' ? <SnapMark size={size} /> : brand === 'nba' ? <HandleMark size={size} /> : <ParadeMark size={size} />
+  return brand === 'ufc' ? <OctagonMark size={size} /> : brand === 'golf' ? <GripMark size={size} /> : brand === 'giants' ? <RoyalMark size={size} /> : brand === 'nyy' ? <PinstripeMark size={size} /> : brand === 'register' ? <RegisterMark size={size} /> : brand === 'strip' ? <StripMark size={size} /> : brand === 'currents' ? <CurrentsMark size={size} /> : brand === 'snap' ? <SnapMark size={size} /> : brand === 'nba' ? <HandleMark size={size} /> : brand === 'riptide' ? <RiptideMark size={size} /> : <ParadeMark size={size} />
 }
 
 // "Bing bong" – two notes, high then low. Only ever runs from a tap.
@@ -344,7 +369,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   const pullRefresh = useCallback(() => Promise.all([refresh(), refreshCrowd()]), [refresh])
   useBackToClose(story !== null, () => setStory(null))
   const contentEl = useCallback(() => document.querySelector<HTMLElement>('.content'), [])
-  const ptr = usePullToRefresh(contentEl, pullRefresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'nyy-saved', 'nyy-sources', 'nyg-saved', 'nyg-sources', 'reg-saved', 'reg-sources', 'strip-saved', 'strip-sources', 'strip-all', 'cur-saved', 'cur-sources', 'cur-map', 'snap-saved', 'snap-sources', 'nba-saved', 'nba-sources'].includes(route), tap)
+  const ptr = usePullToRefresh(contentEl, pullRefresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'nyy-saved', 'nyy-sources', 'nyg-saved', 'nyg-sources', 'reg-saved', 'reg-sources', 'strip-saved', 'strip-sources', 'strip-all', 'cur-saved', 'cur-sources', 'cur-map', 'snap-saved', 'snap-sources', 'nba-saved', 'nba-sources', 'rip-find', 'rip-sources'].includes(route), tap)
   // The logo: bing bong, then the app switcher.
   const onLogo = () => {
     bingBong()
@@ -451,7 +476,12 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'cur-sources':
       case 'snap-sources':
       case 'nba-sources':
-        return <Sources sections={NAV} tabCount={L.tabs.length} onOrder={(ids) => setOrder(ids as Route[])} onReset={() => setOrder([])} />
+      case 'rip-sources':
+        return (
+          <Sources sections={NAV} tabCount={L.tabs.length} onOrder={(ids) => setOrder(ids as Route[])} onReset={() => setOrder([])}>
+            {brand === 'riptide' && <RiptidePrefs />}
+          </Sources>
+        )
       case 'nba':
         return <NbaToday open={open} activeId={story?.id} wide={posture === 'wide'} />
       case 'nba-scores':
@@ -476,6 +506,22 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         return <Rumors open={open} activeId={story?.id} />
       case 'nba-saved':
         return <Saved open={open} activeId={story?.id} />
+      case 'rip':
+        return <Tides go={(r) => go(r as Route)} />
+      case 'rip-mine':
+        return <Mine go={(r) => go(r as Route)} />
+      case 'rip-find':
+        return <Find go={(r) => go(r as Route)} />
+      case 'rip-live':
+        return <Live go={(r) => go(r as Route)} />
+      case 'rip-month':
+        return <Month go={(r) => go(r as Route)} />
+      case 'rip-cal':
+        return <Cal go={(r) => go(r as Route)} />
+      case 'rip-plan':
+        return <Plan go={(r) => go(r as Route)} />
+      case 'rip-flow':
+        return <Flow go={(r) => go(r as Route)} />
       case 'cur':
         return <CurrentsToday open={open} activeId={story?.id} wide={posture === 'wide'} go={(r) => go(r as Route)} />
       case 'cur-map':
