@@ -13,6 +13,7 @@ import { ExtLink, Mod, outletOf, StoryList } from '../register/parts'
 import { useHot } from '../../data/currents-hot-state'
 import { hotOf, type HotData } from '../../data/currents-hot'
 import { HotBadge, HotFilings } from './HotFilings'
+import { RateWatch } from './RateCases'
 import { fmtClock, fmtDay, isoColor, untilLabel, useCurrentsStories } from './parts'
 
 type Scope = 'rto' | 'rules' | 'hot' | 'all'
@@ -316,7 +317,7 @@ function RtoFilings({ followed, hot }: { followed: Set<string>; hot: HotData }) 
   )
 }
 
-export function Dockets({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
+export function Dockets({ open, activeId, go }: { open: (s: Story) => void; activeId?: string; go: (r: string) => void }) {
   const { followedDockets } = useApp()
   const followed = useMemo(() => new Set(followedDockets), [followedDockets])
   const stories = useCurrentsStories()
@@ -326,6 +327,7 @@ export function Dockets({ open, activeId }: { open: (s: Story) => void; activeId
     <div className="screen cur-dockets-screen">
       <HotFilings hot={hot} />
       <OpenMeeting />
+      <RateWatch go={go} />
       <Deadlines followed={followed} hot={hot} />
       <DocketCards stories={stories} open={open} hot={hot} />
       <Rules open={open} />

@@ -1,0 +1,63 @@
+// Loads the planning desk's files: regions and lists, the project list (about 430 KB over
+// the wire, so only when a screen shows it) and the formula rate cases. Each is the
+// website's published copy; nothing is shown until it arrives.
+import { Capacitor, CapacitorHttp } from '@capacitor/core'
+import { useEffect, useState } from 'react'
+import { EMPTY_RATES, type RatesData } from './currents-rates'
+import { EMPTY_PLANNING, unpackProjects, type PlacedProject, type PlanningData, type ProjectsFile } from './planning'
+
+const SITE = 'https://boxojoe.github.io/knicks-tape/'
+async function published<T>(name: string): Promise<T | null> {
+  if (Capacitor.isNativePlatform()) {
+    const r = await CapacitorHttp.get({ url: `${SITE}${name}?t=${Date.now()}`, responseType: 'json', connectTimeout: 10000, readTimeout: 30000 }).catch(() => null)
+    if (!r || r.status >= 400) return null
+    return (typeof r.data === 'string' ? JSON.parse(r.data) : r.data) as T
+  }
+  const r = await fetch(`${new URL('./', location.href)}${name}`, { cache: 'no-cache' }).catch(() => null)
+  return r?.ok ? ((await r.json().catch(() => null)) as T | null) : null
+}
+/** One copy per visit, shared by every screen that asks and read again after half an hour. */
+function shared<T>(load: () => Promise<T | null>) {
+  let at = 0
+  let had: T | null = null
+  let going: Promise<T | null> | null = null
+  return () => {
+    if (had && Date.now() - at < 30 * 60e3) return Promise.resolve(had)
+    going ??= load().then((r) => {
+      going = null
+      if (r) {
+        had = r
+        at = Date.now()
+      }
+      return had
+    }, () => ((going = null), had))
+    return going
+  }
+}
+const planning = shared<PlanningData>(async () => (import.meta.env.DEV ? ((await import('./currents-planning.json')).default as unknown as PlanningData) : published<PlanningData>('currents-planning.json')))
+const rates = shared<RatesData>(async () => (import.meta.env.DEV ? ((await import('./currents-rates.json')).default as unknown as RatesData) : published<RatesData>('currents-rates.json')))
+const projects = shared<{ at: string; list: PlacedProject[] }>(async () => {
+  const f = import.meta.env.DEV ? ((await import('./currents-projects.json')).default as unknown as ProjectsFile) : await published<ProjectsFile>('currents-projects.json')
+  return f?.rows?.length ? { at: f.updatedAt, list: unpackProjects(f) } : null
+})
+
+function useShared<T>(get: () => Promise<T | null>, on = true): { data: T | null; failed: boolean } {
+  const [s, set] = useState<{ data: T | null; failed: boolean }>({ data: null, failed: false })
+  useEffect(() => {
+    if (!on) return
+    let alive = true
+    get().then((data) => alive && set({ data, failed: !data }))
+    return () => {
+      alive = false
+    }
+  }, [get, on])
+  return s
+}
+export const usePlanning = () => useShared(planning).data ?? EMPTY_PLANNING
+export const useRates = () => useShared(rates).data ?? EMPTY_RATES
+export const useProjects = (on = true) => useShared(projects, on)
+
+// ---------- one screen handing another a place to start ----------
+export type PlanView = 'regions' | 'projects' | 'rates' | 'news'
+/** Set just before going to the planning screen or the map, and read once when it opens. */
+export const handoff: { view?: PlanView; region?: string; docket?: string; project?: PlacedProject } = {}

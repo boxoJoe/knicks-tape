@@ -694,3 +694,86 @@
   .cur-mapscreen.reading .cur-maptools, .cur-mapscreen.reading .cur-mapcol > .cur-note { display: none; }
   .cur-mapscreen.reading .cur-mapbox { height: 38vh; min-height: 210px; }
 }
+
+/* ---------- planning desk: projects, rate cases, the map's planned layer ---------- */
+.cur-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.cur-pick select { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 7px 8px; max-width: 150px; }
+.cur-txpill { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+.cur-txpill i { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+.cur-tx-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(142px, 1fr)); gap: 8px; }
+.cur-tx-stats > * { display: grid; gap: 3px; align-content: start; text-align: start; padding: 9px 10px; border-radius: 10px; background: var(--surface); }
+.cur-tx-stats button.on { box-shadow: inset 0 0 0 2px var(--accent-ink); }
+.cur-tx-stats b { font: 800 21px/1.1 var(--text); font-variant-numeric: tabular-nums; }
+.cur-tx-stats small { color: var(--muted); font-size: 12px; line-height: 1.3; }
+.cur-bars, .cur-years, .cur-roe { margin: 0; display: grid; gap: 4px; align-content: start; min-width: 0; }
+.cur-bars figcaption, .cur-years figcaption, .cur-roe figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; min-height: 34px; font-weight: 700; font-size: 14px; }
+.cur-bars .chips { margin: 0; padding: 0; }
+.cur-bars > button, .cur-bars > div { display: grid; grid-template-columns: 92px minmax(0, 1fr) 58px; gap: 8px; align-items: center; min-height: 26px; text-align: start; font-size: 13.5px; border-radius: 6px; }
+.cur-bars.one > div { grid-template-columns: minmax(110px, 38%) minmax(0, 1fr) 54px; min-height: 30px; }
+.cur-bars > button.on { background: var(--surface2); font-weight: 700; }
+.cur-bars > * > span:first-child { overflow-wrap: anywhere; line-height: 1.2; }
+.cur-bars b { text-align: end; font-variant-numeric: tabular-nums; }
+.cur-bars .fill { display: flex; gap: 2px; height: 14px; min-width: 3px; border-radius: 0 4px 4px 0; overflow: hidden; }
+.cur-bars .track, .cur-bars .fill i { display: block; min-width: 0; }
+.cur-bars .fill { display: flex; }
+.cur-bars .fill i { flex-basis: 0; }
+.cur-years .plot { display: flex; gap: 6px; height: 210px; align-items: stretch; border-bottom: 0; }
+.cur-years .plot button { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; font-size: 12px; border-radius: 6px; }
+.cur-years .plot button.on { background: var(--surface2); }
+.cur-years .plot b { font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.cur-years .plot span { color: var(--muted); }
+.cur-years .plot .col { display: flex; flex-direction: column; gap: 2px; width: 72%; max-width: 30px; border-radius: 4px 4px 0 0; overflow: hidden; flex-shrink: 1; }
+.cur-years .plot .col i { flex-basis: 0; }
+.cur-txs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); column-gap: 20px; }
+.cur-txs li { display: grid; gap: 4px; justify-items: start; align-content: start; padding: 11px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.cur-txs .hd { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
+.cur-txs strong { font-weight: 650; font-size: 14.5px; line-height: 1.3; overflow-wrap: anywhere; }
+.cur-txs .fx { font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cur-txs small { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.cur-rates { list-style: none; margin: 0; padding: 0; display: grid; }
+.cur-rates.two { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); column-gap: 22px; }
+.cur-rates > li { border-bottom: 1px solid var(--line); min-width: 0; }
+.cur-rate { display: grid; gap: 5px; width: 100%; padding: 11px 0; text-align: start; }
+.cur-rate .hd { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.cur-rate .hd b { font-size: 15px; line-height: 1.25; }
+.cur-rate .t { font-size: 13.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.cur-rate > small { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.cur-rate .asks { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 7px 10px; border-radius: 8px; background: var(--surface); }
+.cur-rate .asks > span { display: grid; font-size: 13px; line-height: 1.3; }
+.cur-rate .asks small { color: var(--muted); font-size: 11.5px; }
+.cur-rate .asks b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.cur-rate .asks .wide { flex: 1 1 100%; }
+.cur-rpill { display: inline-flex; align-items: center; gap: 4px; flex: none; max-width: 48%; font-size: 12px; font-weight: 700; line-height: 1.2; padding: 4px 8px; border-radius: 10px; background: var(--surface2); }
+.cur-rpill i { font-style: normal; font-weight: 900; }
+.cur-rpill.ok { background: light-dark(#dcfce7, #0f3a25); color: light-dark(#14532d, #bbf7d0); }
+.cur-rpill.warn { background: light-dark(#ffedd5, #46250b); color: light-dark(#7c2d12, #fed7aa); }
+.cur-rpill.bad { background: light-dark(#fee2e2, #451a1a); color: light-dark(#7f1d1d, #fecaca); }
+.cur-rpill.wait { background: light-dark(#e0f2fe, #0c3145); color: light-dark(#0c4a6e, #bae6fd); }
+.cur-rate-open { display: grid; gap: 10px; padding: 0 0 14px; font-size: 13.5px; line-height: 1.45; }
+.cur-rate-open p { margin: 0; }
+.cur-rate-open blockquote { margin: 0; padding-inline-start: 11px; border-inline-start: 3px solid var(--line); overflow-wrap: anywhere; }
+.cur-rate-open cite { display: block; margin-top: 3px; font-style: normal; font-size: 12.5px; color: var(--muted); }
+.cur-rate-picked { padding: 0 12px 10px; border-radius: 12px; box-shadow: inset 0 0 0 2px var(--accent-ink); scroll-margin-top: 70px; }
+.cur-rate-picked .cur-rates > li { border: 0; }
+.cur-roe > button, .cur-roe .axis { display: grid; grid-template-columns: minmax(96px, 34%) minmax(0, 1fr) 56px; gap: 14px; align-items: center; min-height: 28px; text-align: start; font-size: 13.5px; line-height: 1.2; }
+.cur-roe > button b { text-align: end; font-variant-numeric: tabular-nums; }
+.cur-roe .track { position: relative; height: 1px; background: var(--line); }
+.cur-roe .track i { position: absolute; top: 0; transform: translate(-50%, -50%); }
+.cur-roe .track .bar { height: 2px; background: light-dark(#0891b2, #0e9bbd); transform: translateY(-50%); }
+.cur-roe i.ring, .cur-roe i.dot { width: 11px !important; height: 11px !important; border-radius: 50% !important; border: 2.5px solid light-dark(#0891b2, #0e9bbd); background: var(--bg); box-sizing: border-box; }
+.cur-roe i.dot { background: light-dark(#0891b2, #0e9bbd); }
+.cur-roe .axis { min-height: 0; }
+.cur-roe .axis > span { display: flex; justify-content: space-between; color: var(--muted); }
+.cur-plan-now { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--bg); }
+.cur-plan-now small, .cur-plan-docs small { color: var(--muted); font-size: 12px; }
+.cur-plan-now a { font-weight: 750; font-size: 15px; }
+.cur-plan-docs { display: grid; gap: 9px; justify-items: start; }
+.cur-plan-docs > div { display: grid; gap: 3px; min-width: 0; }
+.cur-plan-docs a { font-size: 13.5px; line-height: 1.35; overflow-wrap: anywhere; color: inherit; }
+.cur-dl:has(.wide) { grid-template-columns: 1fr; }
+.cur-planned { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-top: 8px; }
+.cur-planned .key { display: inline-flex; flex-wrap: wrap; }
+.cur-planned .key button { display: inline-flex; align-items: center; gap: 5px; padding: 6px 7px; font-size: 12px; font-weight: 650; }
+.cur-planned .key button.off { opacity: 0.45; }
+.cur-planned .key i { width: 12px; height: 4px; border-radius: 2px; }
+.cur-planned small { flex-basis: 100%; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
