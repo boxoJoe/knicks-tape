@@ -14,6 +14,7 @@ import { useApp } from '../../state'
 import { ExtLink } from '../register/parts'
 import { Diagnosis, StressBadge, useDiagnosis } from './Diagnosis'
 import { FacilityCard, kindOf, MapSearch, titleOf, type LiveItem } from './Facility'
+import { PlannedLayer } from './PlannedLayer'
 import { fmtClock, fmtDay, fmtGW, fmtPrice, fmtShadow, nowValue, valueAt } from './parts'
 
 type Mode = 'stress' | 'price' | 'load'
@@ -200,7 +201,7 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
       })
       // one tap handler with a finger-sized target: limits first, then plants, substations and lines
       map.on('click', (e) => {
-        const layers = ['limits-pt', 'limits-line', 'oim-plant', 'oim-sub', 'oim-line'].filter((id) => map!.getLayer(id))
+        const layers = ['limits-pt', 'limits-line', 'limits-planned-pt', 'limits-planned-line', 'oim-plant', 'oim-sub', 'oim-line'].filter((id) => map!.getLayer(id))
         if (!layers.length) return
         const box: [[number, number], [number, number]] = [[e.point.x - 9, e.point.y - 9], [e.point.x + 9, e.point.y + 9]]
         const found = map!.queryRenderedFeatures(box, { layers })
@@ -513,6 +514,7 @@ const daTxt = p.da !== undefined && Number.isFinite(p.da) ? `<em>DA ${fmtPrice(p
             </div>
           )}
         </div>
+        <PlannedLayer map={mapRef} ready={ready} onHit={setHit} go={go} />
         <p className="cur-note">
           {base === 'bare' ? 'The street map did not load here, so only the grid layers are drawn. ' : ''}
           Search any substation, line or plant by name, or zoom in for prices (real-time and day-ahead), lines, substations and plants, and tap any of them for what is on file. Constraints (red) and transmission outages (amber) are drawn at the substations in their names{limitsOn && atlas ? `: ${placed.filter((x) => x.kind === 'c').length} constraints, ${placed.filter((x) => x.kind === 'o').length} outages placed now` : ''}. Footprints are approximate. Base map: OpenFreeMap and OpenStreetMap. Network: Open Infrastructure Map. Updated {cur.updatedAt ? fmtClock(cur.updatedAt) : '—'}.

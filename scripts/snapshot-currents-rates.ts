@@ -11,10 +11,10 @@
 // last published entry.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { localDay } from '../src/data/currents.ts'
-import { dayAdd, docKind, librarySearch } from '../src/data/currents-hot.ts'
-import { caseStatus, openCase, RATE_SEARCH, RATE_TERMS, rateKind, rateSearch, rateTitle, readAsks, readRuling, regionOf, utilityOf, type Ask, type RateCase, type RateEvent, type RatesData } from '../src/data/currents-rates.ts'
-import { lineText, pdfLines, prose } from './pdf.ts'
-import { unzip } from './xlsx.ts'
+import { dayAdd, librarySearch } from '../src/data/currents-hot.ts'
+import { caseStatus, openCase, RATE_TERMS, rateKind, rateSearch, rateTitle, readAsks, readRuling, regionOf, settledBy, utilityOf, type Ask, type RateCase, type RateEvent, type RatesData } from '../src/data/currents-rates.ts'
+import { ask, letterOf, parallel, readable, textOf, UA, type Hit } from './elibrary.ts'
+import { lineText, pdfLines } from './pdf.ts'
 
 const OUT = new URL('../src/data/currents-rates.json', import.meta.url).pathname
 const CACHE = new URL('../.cache/', import.meta.url).pathname
@@ -30,65 +30,7 @@ const FILL = !!process.env.FILL
 const RUN_MS = FILL ? 3600e3 : 100e3
 const started = Date.now()
 const spent = () => Date.now() - started > RUN_MS
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const UA = 'Currents/0.1 (grid monitor; https://github.com/boxoJoe/knicks-tape)'
 let trouble = ''
-
-interface File { id: string; name: string; type: string; size: number }
-interface Hit { id: string; d: string; k: ReturnType<typeof docKind>; cls: string; t: string; dockets: string[]; by: string[]; files: File[] }
-interface Raw {
-  acesssionNumber?: string
-  description?: string
-  category?: string
-  filedDate?: string
-  classTypes?: { documentClass?: string; documentType?: string }[]
-  docketNumbers?: string[]
-  affiliations?: { afType?: string; affiliation?: string }[]
-  transmittals?: { fileId?: string; fileType?: string; fileName?: string; fileDesc?: string; fileSize?: number }[]
-}
-const toHit = (h: Raw): Hit | null => {
-  const m = h.filedDate?.match(/^(\d\d)\/(\d\d)\/(\d{4})/)
-  if (!h.acesssionNumber || !m) return null
-  const t = (h.description ?? '').replace(/&#39;|&apos;/g, '’').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
-  const cls = (h.classTypes ?? []).map((c) => `${c.documentClass ?? ''}: ${c.documentType ?? ''}`).join('; ')
-  return {
-    id: h.acesssionNumber, d: `${m[3]}-${m[1]}-${m[2]}`, k: docKind(h.category ?? '', cls, t), cls, t,
-    dockets: [...new Set((h.docketNumbers ?? []).map((d) => d.trim().match(/^[A-Z]{2}\d{2}-\d+/)?.[0]).filter((d): d is string => !!d))],
-    by: [...new Set((h.affiliations ?? []).filter((a) => a.afType === 'AUTHOR').map((a) => a.affiliation ?? ''))].slice(0, 6),
-    files: (h.transmittals ?? []).slice(0, 12).map((f) => ({ id: f.fileId ?? '', name: `${f.fileName ?? ''} ${f.fileDesc ?? ''}`, type: (f.fileType ?? '').toUpperCase(), size: f.fileSize ?? 0 })),
-  }
-}
-async function ask(body: unknown): Promise<{ total: number; hits: Hit[] }> {
-  for (let tries = 0; ; tries++) {
-    try {
-      const r = await fetch(RATE_SEARCH, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': UA }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) })
-      if (!r.ok) throw new Error(`eLibrary HTTP ${r.status}`)
-      const j = (await r.json()) as { searchHits?: Raw[]; totalHits?: number; success?: boolean; errorMessage?: string }
-      if (j.success === false || !Array.isArray(j.searchHits)) throw new Error(j.errorMessage || 'eLibrary sent no result list')
-      return { total: j.totalHits ?? 0, hits: j.searchHits.map(toHit).filter((h): h is Hit => !!h) }
-    } catch (e) {
-      if (tries >= 2) throw e
-      await sleep(1500 * (tries + 1))
-    }
-  }
-}
-/** Runs jobs a few at a time; one that fails is reported and skipped. */
-async function each<T>(list: T[], job: (x: T) => Promise<void>, n = 5) {
-  const q = [...list]
-  let done = 0
-  await Promise.all(
-    Array.from({ length: n }, async () => {
-      for (let x = q.shift(); x !== undefined && !spent(); x = q.shift())
-        try {
-          await job(x)
-          // a run cut short keeps what it has read
-          if (++done % 25 === 0) save()
-        } catch (e) {
-          trouble ||= (e as Error).message.slice(0, 160)
-        }
-    }),
-  )
-}
 
 // ---------- which dockets ----------
 interface Store {
@@ -102,6 +44,9 @@ interface Store {
 }
 const store: Store = { year: '', recent: '', found: {}, dockets: {}, letters: {}, rulings: {}, ...read<Partial<Store>>(`${CACHE}currents-rates.json`, {}) }
 const save = () => writeFileSync(`${CACHE}currents-rates.json`, JSON.stringify(store))
+const each = <T,>(list: T[], job: (x: T) => Promise<void>) =>
+  // a run cut short keeps what it has read
+  parallel(list, job, { stop: spent, tick: save, fail: (m) => (trouble ||= m) })
 const hours = (at?: string) => (at ? (Date.now() - Date.parse(at)) / 3600e3 : 1e9)
 const today = localDay('America/New_York').ymd.replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3')
 const from = dayAdd(today, -395)
@@ -148,21 +93,6 @@ await each(due, async ([d]) => {
 })
 for (const d of Object.keys(store.dockets)) if (!wanted.has(d)) delete store.dockets[d]
 
-// ---------- reading a letter or an order ----------
-async function textOf(f: File): Promise<string> {
-  const r = await fetch('https://elibrary.ferc.gov/eLibraryWebAPI/api/File/DownloadP8File', { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': UA }, body: JSON.stringify({ FileType: '', accession: '', fileid: 0, FileIDAll: '', fileidLst: [f.id] }), signal: AbortSignal.timeout(60000) })
-  if (!r.ok) throw new Error(`eLibrary file HTTP ${r.status}`)
-  const buf = Buffer.from(await r.arrayBuffer())
-  if (buf.subarray(0, 4).toString('latin1') === '%PDF') return prose((await pdfLines(buf, { from: 1, to: 22 })).filter((l) => lineText(l)))
-  if (buf.subarray(0, 2).toString('latin1') === 'PK') {
-    const xml = unzip(buf).get('word/document.xml')?.toString('utf8')
-    if (xml) return xml.replace(/<\/w:p>|<w:tab\/>|<w:br\/>/g, ' ').replace(/<w:instrText[^>]*>.*?<\/w:instrText>/g, '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#8217;|&apos;/g, '’').replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim()
-  }
-  return ''
-}
-const readable = (h: Hit) => h.files.filter((f) => /PDF|DOCX/.test(f.type) && f.size < 16e6 && !/generated tariff|redline|marked|clean|exhibit|testimony|template|protocol|affidavit|service list/i.test(f.name))
-const letterOf = (h: Hit) => readable(h).find((f) => /transmittal|cover|letter|\bltr\b/i.test(f.name) && !/^spp cover/i.test(f.name)) ?? readable(h)[0]
-
 // ---------- the cases ----------
 const isMain = (h: Hit) => h.k === 'filing' && /application|report\/form|tariff|petition|complaint/i.test(h.cls) && !/^(motion|request for (extension|rehearing)|errata|notice of|certificate|answer|status report)/i.test(h.t)
 const plan: { c: RateCase; main: Hit }[] = []
@@ -199,6 +129,7 @@ await each(plan.filter((p) => p.c.by?.k === 'order' && p.c.status !== 'deficient
 for (const { c } of plan) {
   c.asks = store.letters[c.id] ?? (before.get(c.docket)?.id === c.id ? before.get(c.docket)!.asks : [])
   c.ruling = (c.by && store.rulings[c.by.id]) || (c.by && before.get(c.docket)?.by?.id === c.by.id ? before.get(c.docket)!.ruling : undefined) || undefined
+  c.status = settledBy(c.status, c.ruling)
 }
 const have = new Set(plan.map((p) => p.c.docket))
 const cases = [...plan.map((p) => p.c), ...[...before.values()].filter((c) => !have.has(c.docket) && c.filed >= from && !store.dockets[c.docket])].sort((a, b) => b.filed.localeCompare(a.filed) || a.docket.localeCompare(b.docket))
@@ -226,9 +157,14 @@ async function nits(): Promise<RatesData['pjm']> {
     const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(30000) }).catch(() => null)
     const buf = r?.ok ? Buffer.from(await r.arrayBuffer()) : null
     if (buf?.subarray(0, 4).toString('latin1') !== '%PDF') continue
-    const rows = (await pdfLines(buf)).map(lineText).flatMap((s) => {
-      const m = s.match(/^(.+?) \$ ?([\d,]{7,}(?:\.\d+)?)(?: \$ ?([\d,]+\.\d+))?/)
-      return m && !/total/i.test(m[1]) ? [{ owner: m[1].replace(/[*\d()]+$/, '').trim(), atrr: Math.round(Number(m[2].replace(/,/g, ''))), rate: m[3] ? Number(m[3].replace(/,/g, '')) : undefined }] : []
+    // one page per effective date, the newest last; the owner's own figure is the first dollar column
+    const lines = await pdfLines(buf)
+    const page = lines.at(-1)!.page
+    const rows = lines.filter((l) => l.page === page).flatMap((l) => {
+      const at = l.bits.findIndex((b) => b.s.trim() === '$' && b.x < 330)
+      const owner = l.bits.filter((b) => b.x > 90 && b.x < 295).map((b) => b.s).join(' ').replace(/[*\s]+$/, '').replace(/\s+/g, ' ').trim()
+      const atrr = at < 0 ? 0 : Math.round(Number(l.bits[at + 1]?.s.replace(/[,\s]/g, '')))
+      return atrr > 0 && owner && !/^total/i.test(owner) ? [{ owner, atrr }] : []
     })
     if (rows.length > 10) return { title: `PJM network transmission rates, ${month} ${d.getUTCFullYear()}`, url, rows: rows.sort((a, b) => b.atrr - a.atrr) }
   }

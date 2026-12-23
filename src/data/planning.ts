@@ -337,3 +337,141 @@ export function parseNyisoProjects(lines: Bits[]): TxRead {
   if (out.projects.length < 20) throw new Error(`only ${out.projects.length} rows read`)
   return out
 }
+
+/** South Carolina's list of planned projects of $2 million and up: one project a page, each under fixed headings. */
+export function parseScrtpProjects(lines: Bits[]): TxRead {
+  const out: TxRead = { projects: [], done: 0, cancelled: 0 }
+  const text = (l: Bits) => l.bits.map((b) => b.s).join(' ').replace(/\s+/g, ' ').trim()
+  const HEADS = /^(Project ID|Project Description|Project Need|Project Status|Planned In-Service Date|Estimated Project Cost)$/
+  for (const page of new Set(lines.map((l) => l.page))) {
+    const ls = lines.filter((l) => l.page === page).map(text).filter(Boolean)
+    const i = ls.indexOf('Project ID')
+    if (i < 1) continue
+    const part = (h: string) => {
+      const a = ls.indexOf(h)
+      if (a < 0) return ''
+      const b = ls.findIndex((x, k) => k > a && HEADS.test(x))
+      return ls.slice(a + 1, b < 0 ? undefined : b).join(' ')
+    }
+    // the name runs from below the page's own title down to the first heading
+    const t = ls.findIndex((x) => /5 Year Budget/i.test(x))
+    const name = ls.slice(t + 1, i).join(' ')
+    const st = txStatus(part('Project Status'))
+    if (st === 'done' || st === 'cancelled') {
+      out[st]++
+      continue
+    }
+    if (!name) continue
+    const due = part('Planned In-Service Date').match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/)
+    const cost = part('Estimated Project Cost').match(/\$ ?[\d,]+/g)?.at(-1)
+    const raw = part('Project Status')
+    out.projects.push({
+      id: `SCRTP ${part('Project ID')}`,
+      region: 'SCRTP',
+      name: tidy(name),
+      owner: /santee cooper/i.test(ls.slice(0, t).join(' ')) ? 'Santee Cooper' : 'Dominion Energy South Carolina',
+      states: ['SC'],
+      // "In Progress" covers design as well as building, so it is not called construction
+      status: st ?? 'planned',
+      // the list has a "4/31": a day that does not exist leaves the month
+      due: due ? `20${due[3].slice(-2)}-${due[1].padStart(2, '0')}${+due[2] > new Date(2000 + +due[3].slice(-2), +due[1], 0).getDate() ? '' : `-${due[2].padStart(2, '0')}`}` : undefined,
+      cost: dollars(cost?.replace('$', '')),
+      kv: topKv(name) ?? topKv(part('Project Description')),
+      driver: tidy(part('Project Need'), 140) || undefined,
+      progress: raw || undefined,
+    })
+  }
+  if (out.projects.length < 10) throw new Error(`only ${out.projects.length} projects read`)
+  return out
+}
+
+/** The owners NorthernGrid's study scope abbreviates. */
+const NG_OWNER: Record<string, string> = { IPCO: 'Idaho Power', PGN: 'Portland General Electric', AVA: 'Avista', NEVP: 'NV Energy', BPA: 'Bonneville Power Administration', PSEI: 'Puget Sound Energy', NWMT: 'NorthWestern Energy', PACE: 'PacifiCorp', PACW: 'PacifiCorp', PAC: 'PacifiCorp' }
+/** NorthernGrid's study scope: the members' committed and uncommitted projects, and those other developers submitted. */
+export function parseNorthernGridProjects(lines: Bits[]): TxRead {
+  const out: TxRead = { projects: [], done: 0, cancelled: 0 }
+  let on: 'planned' | 'proposed' | 'other' | null = null
+  let last: TxProject | null = null
+  for (const l of lines) {
+    const s = l.bits.map((b) => b.s).join(' ').replace(/\s+/g, ' ').trim()
+    if (/^Committed Projects$/i.test(s)) on = 'planned'
+    else if (/^Uncommitted Projects$/i.test(s)) on = 'proposed'
+    else if (/^Non-Incumbent Transmission Projects$/i.test(s)) on = 'other'
+    else if (on && /^[A-Z][A-Za-z -]{6,60}$/.test(s) && !/^\d/.test(s) && l.bits[0].x < 80 && !/Study Scope/.test(s) && s.split(' ').length < 7) {
+      if (on !== 'other') on = null
+      last = null
+      continue
+    }
+    if (!on) continue
+    const m = s.match(/^(\d{1,2})\. ?(.+)$/)
+    if (!m) {
+      if (last && on === 'proposed' && l.bits[0].x > 100 && !/Study Scope/.test(s) && !/^\d+$/.test(s)) last.name = tidy(`${last.name} ${s}`)
+      last = null
+      continue
+    }
+    const own = on === 'other' ? null : m[2].match(/^((?:[A-Z]{3,4}(?:, )?)+) (.+)$/)
+    if (on !== 'other' && !own) continue
+    const name = own ? own[2] : m[2]
+    last = {
+      id: `NG ${on === 'other' ? 'N' : on === 'planned' ? 'C' : 'U'}${m[1]}`,
+      region: 'NorthernGrid',
+      name: tidy(name),
+      owner: own ? own[1].split(', ').map((c) => NG_OWNER[c] ?? c).join(' and ') : undefined,
+      states: [],
+      status: on === 'planned' ? 'planned' : 'proposed',
+      kv: topKv(name),
+      progress: on === 'planned' ? 'Committed by the member' : on === 'proposed' ? 'Not yet committed' : 'Submitted by an outside developer',
+    }
+    out.projects.push(last)
+  }
+  for (const p of out.projects) p.kv ??= topKv(p.name)
+  if (out.projects.length < 15) throw new Error(`only ${out.projects.length} projects read`)
+  return out
+}
+
+// ---------- the planning process ----------
+export interface PlanDoc { d: string; t: string; u: string; /** the study or committee it belongs to */ g?: string }
+export interface PlanCase { docket: string; utility: string; title: string; filed: string; id: string; status: string; on?: string; by?: string }
+export interface PlanRegion {
+  /** the study cycles its newest documents name, e.g. "2026-2027 Study Scope" */
+  studies?: { t: string; d: string; u: string }[]
+  docs: PlanDoc[]
+  source?: { title: string; url: string; checked: string }
+  /** Order No. 1920 filings at FERC */
+  cases: PlanCase[]
+}
+export interface PlanningData {
+  updatedAt: string
+  regions: Record<string, PlanRegion>
+  lists: TxSource[]
+}
+export const EMPTY_PLANNING: PlanningData = { updatedAt: '', regions: {}, lists: [] }
+
+// ---------- the project list as published ----------
+export type Pt = [number, number]
+/** A project with where it sits: one station, or both ends of a line. */
+export interface PlacedProject extends TxProject { at?: Pt[] }
+type Packed = [string, number, string, number, number, string, number, string | 0, number, number, number, number | string[], string | 0, number, number, number[] | 0]
+export interface ProjectsFile { updatedAt: string; words: string[]; rows: Packed[] }
+const ST: TxStatus[] = ['building', 'planned', 'proposed', 'concept']
+/** Rows of plain values with repeated words kept once: a third of the size of one object per project. */
+export function packProjects(list: PlacedProject[], updatedAt: string): ProjectsFile {
+  const words: string[] = ['']
+  const at = new Map<string, number>([['', 0]])
+  const w = (s?: string) => {
+    if (!s) return 0
+    let n = at.get(s)
+    if (n === undefined) at.set(s, (n = words.push(s) - 1))
+    return n
+  }
+  const rows = list.map((p): Packed => [p.id, w(p.region), p.name, w(p.group), w(p.owner), p.states.join(' '), ST.indexOf(p.status), p.due ?? 0, p.cost ?? 0, p.kv ?? 0, w(p.driver), p.ends?.length ? p.ends : 0, p.place ?? 0, p.miles ?? 0, w(p.progress ?? (p.costNote ? `Cost: ${p.costNote}` : undefined)), p.at ? p.at.flat() : 0])
+  return { updatedAt, words, rows }
+}
+export function unpackProjects(f: ProjectsFile): PlacedProject[] {
+  const w = (n: number) => f.words[n] || undefined
+  return f.rows.map((r) => ({
+    id: r[0], region: f.words[r[1]], name: r[2], group: w(r[3]), owner: w(r[4]), states: r[5] ? r[5].split(' ') : [], status: ST[r[6]], due: r[7] || undefined, cost: r[8] || undefined, kv: r[9] || undefined, driver: w(r[10]),
+    ends: Array.isArray(r[11]) ? r[11] : undefined, place: r[12] || undefined, miles: r[13] || undefined, progress: w(r[14]),
+    at: Array.isArray(r[15]) ? Array.from({ length: r[15].length / 2 }, (_, i) => [(r[15] as number[])[i * 2], (r[15] as number[])[i * 2 + 1]] as Pt) : undefined,
+  }))
+}

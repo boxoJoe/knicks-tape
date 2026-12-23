@@ -14,7 +14,7 @@ export interface PdfLine { page: number; y: number; bits: Bit[] }
 
 /** The lines of a PDF, top to bottom, each with its text runs left to right. */
 export async function pdfLines(buf: Uint8Array, pages: { from?: number; to?: number } = {}): Promise<PdfLine[]> {
-  const task = getDocument({ data: new Uint8Array(buf), verbosity: 0, isEvalSupported: false, useSystemFonts: true })
+  const task = getDocument({ data: new Uint8Array(buf), verbosity: 0, useSystemFonts: true })
   const doc = await task.promise
   const out: PdfLine[] = []
   try {

@@ -533,11 +533,11 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'cur-grid':
         return <Grid go={(r) => go(r as Route)} />
       case 'cur-dockets':
-        return <Dockets open={open} activeId={story?.id} />
+        return <Dockets open={open} activeId={story?.id} go={(r) => go(r as Route)} />
       case 'cur-meetings':
         return <Meetings open={open} activeId={story?.id} />
       case 'cur-planning':
-        return <Planning open={open} activeId={story?.id} />
+        return <Planning open={open} activeId={story?.id} go={(r) => go(r as Route)} />
       case 'cur-brattle':
         return <Brattle open={open} activeId={story?.id} />
       case 'cur-news':
