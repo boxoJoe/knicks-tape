@@ -387,7 +387,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'cur-search':
       case 'snap-search':
       case 'nba-search':
-        return <Search open={open} activeId={story?.id} />
+        return <Search open={open} activeId={story?.id} go={(r) => go(r as Route)} />
       case 'today':
         return <Today open={open} activeId={story?.id} wide={posture === 'wide'} />
       case 'wire':

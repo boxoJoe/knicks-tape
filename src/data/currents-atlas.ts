@@ -154,7 +154,7 @@ export function nearest<T extends { at: LngLat }>(list: T[], p: LngLat, reach: n
 }
 
 // ---------- search ----------
-const STATES: Record<string, string> = Object.fromEntries('Alabama:AL,Arizona:AZ,Arkansas:AR,California:CA,Colorado:CO,Connecticut:CT,Delaware:DE,Florida:FL,Georgia:GA,Idaho:ID,Illinois:IL,Indiana:IN,Iowa:IA,Kansas:KS,Kentucky:KY,Louisiana:LA,Maine:ME,Maryland:MD,Massachusetts:MA,Michigan:MI,Minnesota:MN,Mississippi:MS,Missouri:MO,Montana:MT,Nebraska:NE,Nevada:NV,Ohio:OH,Oklahoma:OK,Oregon:OR,Pennsylvania:PA,Tennessee:TN,Texas:TX,Utah:UT,Vermont:VT,Virginia:VA,Washington:WA,Wisconsin:WI,Wyoming:WY'.split(',').map((x) => [x.split(':')[0].toLowerCase(), x.split(':')[1]]))
+export const STATES: Record<string, string> = Object.fromEntries('Alabama:AL,Arizona:AZ,Arkansas:AR,California:CA,Colorado:CO,Connecticut:CT,Delaware:DE,Florida:FL,Georgia:GA,Idaho:ID,Illinois:IL,Indiana:IN,Iowa:IA,Kansas:KS,Kentucky:KY,Louisiana:LA,Maine:ME,Maryland:MD,Massachusetts:MA,Michigan:MI,Minnesota:MN,Mississippi:MS,Missouri:MO,Montana:MT,Nebraska:NE,Nevada:NV,Ohio:OH,Oklahoma:OK,Oregon:OR,Pennsylvania:PA,Tennessee:TN,Texas:TX,Utah:UT,Vermont:VT,Virginia:VA,Washington:WA,Wisconsin:WI,Wyoming:WY'.split(',').map((x) => [x.split(':')[0].toLowerCase(), x.split(':')[1]]))
 export const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’.]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
 const SKIP = new Set(['substation', 'sub', 'station', 'line', 'transmission', 'kv', 'to', 'the', 'and', 'power', 'plant', 'switchyard'])
 

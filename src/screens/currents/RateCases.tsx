@@ -9,6 +9,7 @@ import { handoff, useRates } from '../../data/planning-state'
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { ExtLink, Mod } from '../register/parts'
+import { useArrive } from './arrive'
 import { dayText, moneyShort, regionName } from './planning-parts'
 
 const TONE: Record<RateStatus, string> = { pending: 'wait', answered: 'wait', deficient: 'warn', hearing: 'warn', ruled: 'done', accepted: 'ok', settled: 'ok', denied: 'bad', withdrawn: 'bad', info: 'done' }
@@ -24,7 +25,7 @@ export function RatePill({ s }: { s: RateStatus }) {
 const strip = (t: string) => t.replace(/ under (ER|EL)\d.*$/, '')
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
-function CaseRow({ c, start = false }: { c: RateCase; start?: boolean }) {
+export function CaseRow({ c, start = false }: { c: RateCase; start?: boolean }) {
   const { followedDockets, toggleDocket } = useApp()
   const [open, setOpen] = useState(start)
   const mine = followedDockets.includes(c.docket)
@@ -114,8 +115,8 @@ function RoeChart({ cases, pick }: { cases: RateCase[]; pick: (docket: string) =
   )
 }
 
-function PjmTable({ pjm }: { pjm: NonNullable<RatesData['pjm']> }) {
-  const [all, setAll] = useState(false)
+function PjmTable({ pjm, start = false }: { pjm: NonNullable<RatesData['pjm']>; start?: boolean }) {
+  const [all, setAll] = useState(start)
   const rows = all ? pjm.rows : pjm.rows.slice(0, 10)
   const max = pjm.rows[0].atrr
   return (
@@ -148,6 +149,7 @@ export function RateDesk() {
     return d
   })
   const [focus, setFocus] = useState(asked ?? '')
+  useArrive(asked && (asked === 'atrr' ? 'cur-atrr' : 'cur-rate-picked'))
   const [tab, setTab] = useState<Tab>('open')
   const [region, setRegion] = useState(() => {
     const r = handoff.region ?? ''
@@ -207,7 +209,7 @@ export function RateDesk() {
       <Mod title="Returns utilities are asking for" note="Cases active in the past year whose cover letter states a figure">
         <RoeChart cases={rates.cases} pick={pick} />
       </Mod>
-      {rates.pjm && <PjmTable pjm={rates.pjm} />}
+      {rates.pjm && <div id="cur-atrr" className="cur-sec"><PjmTable pjm={rates.pjm} start={asked === 'atrr'} /></div>}
       <p className="cur-note">
         Figures come only from a sentence in the filing’s cover letter that states them; open a case to read it. Many annual updates put their numbers in attached spreadsheets, so those show the filing without a figure. Annual updates are filed for information and FERC does not normally rule on them.
       </p>

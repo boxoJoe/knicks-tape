@@ -1,7 +1,7 @@
 // Search: its own tab in every app (Joe, 2026-12-20), so Today and the Briefing open
 // straight to the news. Looks through every story on file (about two days), newest first.
 // Follow turns a search into a row on Today / the Briefing and at the top of this tab.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { StoryRow, Empty } from '../components/ui'
 import { SourceBar } from '../components/SourceBar'
 import { matcher as sportsMatcher, outletName } from '../data/storytools'
@@ -13,6 +13,9 @@ import { Trending } from '../components/SidePane'
 import { useRanked } from './Today'
 import { matcher as registerMatcher, outletOf as registerOutlet, useRegisterStories } from './register/parts'
 
+// Currents also searches its own data: prices, facilities, dockets, projects and the rest.
+const CurrentsSearch = lazy(() => import('./currents/CurrentsSearch'))
+
 const HINT: Record<string, string> = {
   knicks: 'A player, a trade, a rival',
   ufc: 'A fighter, a card, a division',
@@ -20,7 +23,7 @@ const HINT: Record<string, string> = {
   giants: 'A player, a coach, a pick',
   nyy: 'A player, a free agent, a prospect',
   register: 'A topic, a person, a bill',
-  currents: 'A docket, an RTO, a utility',
+  currents: 'Price, line, docket, project, news',
   snap: 'A player, a team, a coach',
   nba: 'A player, a team, a trade',
 }
@@ -34,11 +37,12 @@ export function searchFor(brand: string, q: string, setQ: (q: string) => void) {
   location.hash = SEARCH_ROUTE[brand]
 }
 
-export function Search({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
+export function Search({ open, activeId, go }: { open: (s: Story) => void; activeId?: string; go: (r: string) => void }) {
   const app = useApp()
   const reg = app.brand === 'register'
+  const currents = app.brand === 'currents'
   // Currents ranks and matches like The Register; its follows are kept per app like the sports apps'.
-  const regLike = reg || app.brand === 'currents'
+  const regLike = reg || currents
   const sports = useRanked().list
   const regStories = useRegisterStories()
   const all = regLike ? regStories : sports
@@ -78,13 +82,27 @@ export function Search({ open, activeId }: { open: (s: Story) => void; activeId?
   )
   const followed = follows.some((f) => f.toLowerCase() === query.toLowerCase())
 
+  const news = (
+    <>
+      {sourceOpts.length > 1 && <SourceBar value={src} options={sourceOpts} total={hits.length} onChange={setSrc} />}
+      <div className="feed">
+        {list.length === 0 && <Empty>Nothing on file mentions “{query}”. Follow it and its row fills in when a story does.</Empty>}
+        <Cols>
+          {list.slice(0, 200).map((s) => (
+            <StoryRow key={s.id} noDek story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s)} />
+          ))}
+        </Cols>
+      </div>
+    </>
+  )
+
   return (
     <div className="screen search-screen">
       <div className="story-search">
-        <input ref={input} type="search" value={q} onChange={(e) => { setQ(e.target.value); setSrc('all') }} placeholder={`Search every story: ${(HINT[app.brand] ?? '').toLowerCase()}`} aria-label="Search stories" enterKeyHint="search" />
+        <input ref={input} type="search" value={q} onChange={(e) => { setQ(e.target.value); setSrc('all') }} placeholder={currents ? HINT.currents : `Search every story: ${(HINT[app.brand] ?? '').toLowerCase()}`} aria-label={currents ? 'Search Currents' : 'Search stories'} enterKeyHint="search" />
         {searching && (
           <>
-            <small>{hits.length} found</small>
+            {!currents && <small>{hits.length} found</small>}
             <button className={followed ? 'on' : undefined} onClick={() => toggle(query)} aria-pressed={followed}>
               {followed ? 'Following' : 'Follow'}
             </button>
@@ -94,7 +112,6 @@ export function Search({ open, activeId }: { open: (s: Story) => void; activeId?
           </>
         )}
       </div>
-      {searching && sourceOpts.length > 1 && <SourceBar value={src} options={sourceOpts} total={hits.length} onChange={setSrc} />}
       {!searching && (
         <section className="module following">
           <h2 className="h2">Following</h2>
@@ -121,16 +138,14 @@ export function Search({ open, activeId }: { open: (s: Story) => void; activeId?
         </section>
       )}
       {!searching && <Trending pick={setQ} limit={10} />}
-      {searching && (
-        <div className="feed">
-          {list.length === 0 && <Empty>Nothing on file mentions “{query}”. Follow it and its row fills in when a story does.</Empty>}
-          <Cols>
-          {list.slice(0, 200).map((s) => (
-            <StoryRow key={s.id} noDek story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s)} />
-          ))}
-          </Cols>
-        </div>
-      )}
+      {searching &&
+        (currents ? (
+          <Suspense fallback={news}>
+            <CurrentsSearch q={query} stories={hits.length} news={news} open={open} go={go} />
+          </Suspense>
+        ) : (
+          news
+        ))}
     </div>
   )
 }

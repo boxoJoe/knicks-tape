@@ -11,6 +11,7 @@ import geo from '../../data/currents-geo.json'
 import { lineBetween, lineNear, loadAtlas, nearest, plain, placeName, routeOf, shortName, type Atlas, type Facility, type LngLat } from '../../data/currents-atlas'
 import { priceColor, pricePoint, reactorSite, STATE_CENTER, STRESS_COLOR, STRESS_WORD } from '../../data/currents-grid'
 import { useApp } from '../../state'
+import { handoff } from '../../data/planning-state'
 import { ExtLink } from '../register/parts'
 import { Diagnosis, StressBadge, useDiagnosis } from './Diagnosis'
 import { FacilityCard, kindOf, MapSearch, titleOf, type LiveItem } from './Facility'
@@ -304,6 +305,26 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
     setFacility(null)
     ;(mapRef.current?.getSource('picked') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: [] })
   }
+  // arriving from search: open the facility asked for, and go to it again once the street map has loaded and reset the view
+  const [asked] = useState(() => {
+    const { facility: f, reactor } = handoff
+    delete handoff.facility
+    delete handoff.reactor
+    return { f, reactor }
+  })
+  useEffect(() => {
+    if (!atlas || !ready || (!asked.f && !asked.reactor)) return
+    const site = asked.reactor ? reactorSite(asked.reactor) : undefined
+    const list: Facility[] = asked.f?.kind === 'sub' ? atlas.subs : asked.f?.kind === 'line' ? atlas.lines : atlas.plants
+    const f = asked.f ? list.find((x) => x.osm === asked.f!.osm && x.name === asked.f!.name) : site && nearest(atlas.plants.filter((p) => p.fuel === 'nuclear'), site, 8)[0]?.x
+    if (!f) return say(`${asked.f?.name ?? asked.reactor} is not on the map`)
+    const t = setTimeout(() => {
+      // unless something else has been picked meanwhile
+      if (!picked.current || picked.current === f) open(f)
+    }, base === 'loading' ? 0 : 700)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [atlas, ready > 0, base])
   // a new base style drops every layer's data, so put the picked facility back
   useEffect(() => {
     if (drawn.current.length) (mapRef.current?.getSource('picked') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: drawn.current } as unknown as Parameters<GeoJSONSource['setData']>[0])
