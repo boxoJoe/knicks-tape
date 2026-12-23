@@ -76,7 +76,7 @@ import { Dockets } from './screens/currents/Dockets'
 import { Meetings } from './screens/currents/Meetings'
 import { Planning } from './screens/currents/Planning'
 import { Brattle } from './screens/currents/Brattle'
-import { News } from './screens/currents/News'
+import { News, NewsRail } from './screens/currents/News'
 import { SnapMark } from './components/SnapArt'
 import { SnapGame } from './screens/snap/SnapGame'
 import { SnapScores } from './screens/snap/SnapScores'
@@ -101,7 +101,6 @@ import { Month } from './screens/riptide/Month'
 import { Live } from './screens/riptide/Live'
 import { Flow } from './screens/riptide/Flow'
 import { Plan } from './screens/riptide/Plan'
-import { Cal } from './screens/riptide/Cal'
 import { RiptidePrefs } from './screens/riptide/Prefs'
 import './riptide.css'
 
@@ -117,7 +116,7 @@ type Route =
   | 'snap' | 'snap-search' | 'snap-scores' | 'snap-game' | 'snap-schedule' | 'snap-standings' | 'snap-teams' | 'snap-stats' | 'snap-watch' | 'snap-fans' | 'snap-moves' | 'snap-saved' | 'snap-sources'
   | 'nba' | 'nba-search' | 'nba-scores' | 'nba-game' | 'nba-schedule' | 'nba-standings' | 'nba-players' | 'nba-stats' | 'nba-injuries' | 'nba-watch' | 'nba-beat' | 'nba-rumors' | 'nba-saved' | 'nba-sources'
   | 'nyy' | 'nyy-game' | 'nyy-scores' | 'nyy-schedule' | 'nyy-standings' | 'nyy-stats' | 'nyy-stove' | 'nyy-beat' | 'nyy-watch' | 'nyy-saved' | 'nyy-sources'
-  | 'rip' | 'rip-mine' | 'rip-find' | 'rip-live' | 'rip-month' | 'rip-cal' | 'rip-plan' | 'rip-flow' | 'rip-sources'
+  | 'rip' | 'rip-mine' | 'rip-find' | 'rip-live' | 'rip-month' | 'rip-plan' | 'rip-flow' | 'rip-sources'
 type NavItem = { id: Route; label: string; icon: string; title: string; short?: string } // short: label in the phone tab bar
 
 const KNICKS_NAV: NavItem[] = [
@@ -273,7 +272,6 @@ const RIPTIDE_NAV: NavItem[] = [
   { id: 'rip-find', label: 'Find', icon: 'pin', title: 'Find a station' },
   { id: 'rip-live', label: 'Conditions', short: 'Live', icon: 'wind', title: 'Conditions' },
   { id: 'rip-month', label: 'Month', icon: 'schedule', title: 'Month & king tides' },
-  { id: 'rip-cal', label: 'iPhone calendar', short: 'Calendar', icon: 'calplus', title: 'iPhone calendar' },
   { id: 'rip-plan', label: 'Best times', icon: 'clock', title: 'Best times' },
   { id: 'rip-flow', label: 'Currents', icon: 'swirl', title: 'Tidal currents' },
   { id: 'rip-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
@@ -289,7 +287,7 @@ const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; ho
   golf: { nav: GOLF_NAV, tabs: ['golf', 'golf-search', 'golf-board', 'golf-gear', 'golf-watch', 'golf-standings'], reader: ['golf', 'golf-search', 'golf-saved', 'golf-gear'], home: 'golf' },
   snap: { nav: SNAP_NAV, tabs: ['snap', 'snap-search', 'snap-scores', 'snap-game', 'snap-schedule', 'snap-standings'], reader: ['snap', 'snap-search', 'snap-saved', 'snap-moves'], home: 'snap' },
   giants: { nav: GIANTS_NAV, tabs: ['nyg', 'nyg-search', 'nyg-game', 'nyg-scores', 'nyg-standings', 'nyg-schedule'], reader: ['nyg', 'nyg-search', 'nyg-saved', 'nyg-rumors'], home: 'nyg' },
-  riptide: { nav: RIPTIDE_NAV, tabs: ['rip', 'rip-mine', 'rip-find', 'rip-live', 'rip-month', 'rip-cal'], reader: [], home: 'rip' },
+  riptide: { nav: RIPTIDE_NAV, tabs: ['rip', 'rip-mine', 'rip-find', 'rip-live', 'rip-month', 'rip-plan'], reader: [], home: 'rip' },
 }
 
 
@@ -431,6 +429,8 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [split])
   const nav = NAV.find((n) => n.id === route)!
+  // Pages that open on their own masthead: the logo floats over it.
+  const masthead = route === L.home || route === 'cur-news'
 
   const screen = (() => {
     switch (route) {
@@ -516,8 +516,6 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         return <Live go={(r) => go(r as Route)} />
       case 'rip-month':
         return <Month go={(r) => go(r as Route)} />
-      case 'rip-cal':
-        return <Cal go={(r) => go(r as Route)} />
       case 'rip-plan':
         return <Plan go={(r) => go(r as Route)} />
       case 'rip-flow':
@@ -541,7 +539,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'cur-brattle':
         return <Brattle open={open} activeId={story?.id} />
       case 'cur-news':
-        return <News open={open} activeId={story?.id} />
+        return <News open={open} activeId={story?.id} wide={posture === 'wide'} go={(r) => go(r as Route)} />
       case 'cur-beat':
         return <Beat open={open} activeId={story?.id} />
       case 'cur-saved':
@@ -691,6 +689,8 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   const aside =
     brand === 'strip' ? (
       <StripRail />
+    ) : route === 'cur-news' ? (
+      <NewsRail go={goAny} open={open} />
     ) : route !== L.home ? (
       <SidePane kind={sideKind(route)} open={open} pick={pick} />
     ) : brand === 'register' ? (
@@ -719,8 +719,8 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
           <span>{ptr.busy ? 'Refreshing…' : ptr.armed ? 'Release to refresh' : 'Pull to refresh'}</span>
           {feed.updatedAt && !ptr.busy && <small>Updated {new Date(feed.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</small>}
         </div>
-        <header className={route === L.home ? 'top floating' : 'top'}>
-          <h1>{route === L.home ? '' : nav.title}</h1>
+        <header className={masthead ? 'top floating' : 'top'}>
+          <h1>{masthead ? '' : nav.title}</h1>
           <button className="bb" aria-label="Bing bong, switch apps" aria-haspopup="dialog" onClick={onLogo}>
             <BrandMark brand={brand} size={36} />
           </button>
