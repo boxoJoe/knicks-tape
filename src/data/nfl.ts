@@ -713,7 +713,7 @@ const LIVE_AFTER = 4.5 * 3600e3
 /** The Giants game that's on now (or kicks off within 45 minutes). */
 export const currentGame = (g: Giants, now = Date.now()) =>
   g.schedule.find((x) => x.state === 'in') ?? g.schedule.find((x) => x.state !== 'post' && new Date(x.date).getTime() - LIVE_BEFORE < now && now < new Date(x.date).getTime() + LIVE_AFTER)
-export const nextGame = (g: Giants, now = Date.now()) => g.schedule.find((x) => x.state !== 'post' && new Date(x.date).getTime() + LIVE_AFTER > now)
+export const nextGame = (g: Giants, now = Date.now()) => g.schedule.find((x) => x.state === 'in') ?? g.schedule.find((x) => x.state !== 'post' && new Date(x.date).getTime() + LIVE_AFTER > now)
 export const lastGame = (g: Giants) => g.schedule.filter((x) => x.state === 'post' && x.us !== undefined).at(-1)
 export const myStanding = (g: Giants) => g.standings.find((r) => r.team.id === NYG.id)
 export const recordText = (r: { w: number; l: number; t: number }) => `${r.w}-${r.l}${r.t ? `-${r.t}` : ''}`

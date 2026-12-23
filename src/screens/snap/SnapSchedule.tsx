@@ -118,7 +118,7 @@ function ComingUp({ go }: { go: (r: string) => void }) {
   }, [cur, next.w, snapTeams])
   const days = useMemo(() => {
     const m = new Map<string, ScoreGame[]>()
-    for (const g of list) m.set(gameDay(g.date), [...(m.get(gameDay(g.date)) ?? []), g])
+    for (const g of list) m.set(gameDay(g.date, g.state === 'in'), [...(m.get(gameDay(g.date, g.state === 'in')) ?? []), g])
     return [...m.entries()]
   }, [list])
   if (!cur) return <p className="empty">Loading the schedule…</p>

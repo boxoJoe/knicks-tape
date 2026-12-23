@@ -211,6 +211,19 @@ export function etDate(plus = 0, now = Date.now()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now + plus * 864e5)).replace(/-/g, '')
 }
 
+/** Hour of the day (0-23) in US Eastern time. */
+export const etHour = (now = Date.now()) => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date(now)))
+/** Before 6 AM Eastern, last night's late games are still tonight's games to a fan. */
+export const lateNight = (now = Date.now()) => etHour(now) < 6
+
+/** Is this game being played (or due to have tipped)? The time limits stop an old saved copy from looking live. */
+export const stillOn = (g: { state: string; tipoff: string }, now = Date.now()) => {
+  const since = now - new Date(g.tipoff).getTime()
+  return (g.state === 'in' && since < 8 * 3600e3) || (g.state === 'pre' && since > 0 && since < 4 * 3600e3)
+}
+/** Games filed under yesterday's date that haven't finished: West Coast games after midnight Eastern. */
+export const lateGames = (days: ScoreDay[], now = Date.now()) => (days.find((d) => d.date === etDate(-1, now))?.games ?? []).filter((g) => stillOn(g, now))
+
 // ---------- parsers ----------
 export function parseSchedule(j: any): SchedGame[] {
   return ((j.events ?? []) as any[])

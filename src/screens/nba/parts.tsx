@@ -9,78 +9,115 @@ function rand(seed: number) {
   return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
 }
 
-/** Masthead: an arena at night. Hardwood with the lane and the arc, rafters of all 30 teams' colors, a ball on a dribble. */
+/**
+ * Masthead: courtside at night. A big ball on the bounce, the hoop behind it, a
+ * full house and a light ribbon in all 30 teams' colors. Drawn wide and anchored
+ * right, so a phone shows the ball and hoop and the unfolded screen the whole bowl.
+ */
 export function HandleArt({ height = 150 }: { height?: number }) {
-  const banners = useMemo(() => NBA_TEAMS.map((t, i) => ({ x: 6 + i * 13.1, c: t.color, a: t.alt, h: 14 + ((i * 7) % 9) })), [])
   const crowd = useMemo(() => {
-    const r = rand(11)
-    return Array.from({ length: 140 }, () => ({ x: r() * 400, y: 58 + r() * 30, o: 0.15 + r() * 0.35 }))
+    const r = rand(23)
+    const tint = ['#8fa6d6', '#c9d5f0', '#5f78b0', '#ee6730', '#d8b48c', '#c9082a']
+    // Rows of fans follow the bowl: higher at the sides, dimmer toward the top.
+    return Array.from({ length: 11 }, (_, row) =>
+      Array.from({ length: 96 }, (_, i) => {
+        const x = i * 8.4 + r() * 5
+        const dip = ((x - 600) / 600) ** 2 * (26 - row * 1.4)
+        return { x, y: 12 + row * 4.7 - dip + r() * 1.6, r: 1 + row * 0.07, c: tint[Math.floor(r() ** 1.6 * tint.length)], o: (0.12 + row * 0.05) * (0.5 + r() * 0.8) }
+      }),
+    ).flat()
+  }, [])
+  const flashes = useMemo(() => {
+    const r = rand(5)
+    return Array.from({ length: 14 }, () => ({ x: 20 + r() * 760, y: 14 + r() * 40, d: 2.5 + r() * 4, at: -r() * 6 }))
   }, [])
   return (
-    <svg className="skyline handle-art" viewBox="0 0 400 150" preserveAspectRatio="xMidYMax slice" style={{ height }} aria-hidden="true">
+    <svg className="skyline handle-art" viewBox="0 0 800 110" preserveAspectRatio="xMaxYMax slice" style={{ height }} aria-hidden="true">
       <defs>
         <linearGradient id="hd-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#05070d" />
-          <stop offset="0.6" stopColor="#0d1830" />
-          <stop offset="1" stopColor="#16264a" />
+          <stop offset="0" stopColor="#03050b" />
+          <stop offset="1" stopColor="#142650" />
         </linearGradient>
         <linearGradient id="hd-wood" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#7a4a22" />
-          <stop offset="1" stopColor="#c98a4b" />
+          <stop offset="0" stopColor="#6d3d18" />
+          <stop offset="1" stopColor="#d9964f" />
         </linearGradient>
-        <radialGradient id="hd-light" cx="0.5" cy="0" r="0.8">
-          <stop offset="0" stopColor="#fff6d8" stopOpacity="0.38" />
-          <stop offset="1" stopColor="#fff6d8" stopOpacity="0" />
+        <linearGradient id="hd-beam" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#dfe9ff" stopOpacity="0.34" />
+          <stop offset="1" stopColor="#dfe9ff" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id="hd-dark" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#03050b" stopOpacity="0.85" />
+          <stop offset="0.72" stopColor="#03050b" stopOpacity="0" />
+        </linearGradient>
+        <radialGradient id="hd-glow">
+          <stop offset="0" stopColor="#ffe2b8" stopOpacity="0.75" />
+          <stop offset="1" stopColor="#ffe2b8" stopOpacity="0" />
         </radialGradient>
-        <radialGradient id="hd-ball" cx="0.35" cy="0.3" r="0.75">
-          <stop offset="0" stopColor="#ffa25a" />
-          <stop offset="1" stopColor="#d4501b" />
+        <radialGradient id="hd-ball" cx="0.36" cy="0.26" r="0.82">
+          <stop offset="0" stopColor="#ffc48a" />
+          <stop offset="0.35" stopColor="#f47a34" />
+          <stop offset="0.8" stopColor="#b9410f" />
+          <stop offset="1" stopColor="#5e1d05" />
         </radialGradient>
+        <clipPath id="hd-round">
+          <circle r="23" />
+        </clipPath>
       </defs>
-      <rect width="400" height="150" fill="url(#hd-sky)" />
-      {/* rafters: a banner for every team */}
-      <g>
-        {banners.map((b, i) => (
-          <g key={i}>
-            <path d={`M${b.x} 0 h9 v${b.h} l-4.5 4 l-4.5 -4 z`} fill={b.c} opacity="0.85" />
-            <rect x={b.x + 1.5} y={b.h - 6} width="6" height="1.3" fill={b.a} opacity="0.8" />
-          </g>
+      <rect width="800" height="110" fill="url(#hd-sky)" />
+      {crowd.map((c, i) => (
+        <circle key={i} cx={c.x} cy={c.y} r={c.r} fill={c.c} opacity={c.o} />
+      ))}
+      {flashes.map((f, i) => (
+        <circle key={i} className="hd-flash" cx={f.x} cy={f.y} r="1.5" fill="#fff" style={{ animationDuration: `${f.d}s`, animationDelay: `${f.at}s` }} />
+      ))}
+      {[90, 270, 450, 560, 680].map((x, i) => (
+        <path key={x} d={`M${x - 3} 0 h6 L${x + 46 + i * 4} 82 h-90 z`} fill="url(#hd-beam)" />
+      ))}
+      {/* the light ribbon: every team's color */}
+      <rect y="64" width="800" height="12" fill="#060a14" />
+      {NBA_TEAMS.map((t, i) => (
+        <g key={t.id}>
+          <rect x={(i * 800) / 30} y="67" width={800 / 30 - 1.5} height="4" fill={t.color} />
+          <rect x={(i * 800) / 30} y="67" width={800 / 30 - 1.5} height="1.1" fill="#fff" opacity="0.4" />
+        </g>
+      ))}
+      {/* hardwood, polished enough to hold the lights */}
+      <rect y="76" width="800" height="34" fill="url(#hd-wood)" />
+      <g stroke="#4a260c" strokeOpacity="0.4" strokeWidth="0.6">
+        {Array.from({ length: 41 }, (_, i) => (
+          <line key={i} x1={600 + (i - 20) * 26} y1="76" x2={600 + (i - 20) * 62} y2="110" />
         ))}
       </g>
-      {/* the stands */}
-      {crowd.map((c, i) => (
-        <circle key={i} cx={c.x} cy={c.y} r="1.1" fill="#9fb3d9" opacity={c.o} />
-      ))}
-      <rect y="86" width="400" height="6" fill="#0a0f1c" />
-      <rect y="88" width="400" height="2" fill="#ee6730" opacity="0.9" />
-      {/* hardwood in perspective */}
-      <path d="M-40 150 L60 92 H340 L440 150 Z" fill="url(#hd-wood)" />
-      <g stroke="#5c3416" strokeOpacity="0.35" strokeWidth="0.6">
-        {Array.from({ length: 16 }, (_, i) => {
-          const t = i / 15
-          return <line key={i} x1={60 + 280 * t} y1="92" x2={-40 + 480 * t} y2="150" />
-        })}
+      <path d="M572 76 H628 L664 110 H536 Z" fill="#17408b" opacity="0.88" />
+      <g fill="none" stroke="#fff" strokeOpacity="0.9" strokeWidth="1.3">
+        <path d="M0 76.7 H800" />
+        <path d="M572 76 L536 110 M628 76 L664 110" />
+        <path d="M478 76 Q452 98 410 110 M722 76 Q748 98 790 110" />
       </g>
-      <g fill="none" stroke="#fff" strokeOpacity="0.85" strokeWidth="1.1">
-        <path d="M150 92 L132 150 M250 92 L268 150" />
-        <path d="M156 92 H244" />
-        <path d="M150 112 Q200 126 250 112" strokeOpacity="0.6" />
-        <path d="M88 92 Q200 168 312 92" />
+      <ellipse cx="600" cy="84" rx="60" ry="7" fill="url(#hd-glow)" opacity="0.5" />
+      {/* the hoop */}
+      <path d="M594 48 h12 l3 28 h-18 z" fill="#0a1020" />
+      <rect x="569" y="16" width="62" height="37" rx="1.5" fill="#cfe0ff" fillOpacity="0.2" stroke="#fff" strokeWidth="1.8" />
+      <rect x="588" y="31" width="24" height="16" fill="none" stroke="#fff" strokeWidth="1.4" />
+      <rect x="569" y="52" width="62" height="2.6" rx="1" fill="#c9082a" />
+      <g fill="none" stroke="#fff" strokeOpacity="0.85" strokeWidth="0.8">
+        <path d="M588 49 L593 67 M593.5 50.5 L589.8 58 M593.5 50.5 L598 67 M600 51 L592 63 M600 51 L608 63 M606.5 50.5 L602 67 M606.5 50.5 L610.2 58 M612 49 L607 67" />
+        <path d="M591 58 Q600 61.5 609 58 M592.6 65 Q600 68 607.4 65" />
       </g>
-      <rect width="400" height="150" fill="url(#hd-light)" />
-      {/* the handle: a dribble, low and quick */}
-      <g fill="none" stroke="#ee6730" strokeLinecap="round">
-        <path d="M248 70 Q262 122 276 122 Q292 122 302 82" strokeWidth="1.4" strokeDasharray="2 4" opacity="0.7" />
-        <path d="M216 68 Q232 118 248 118" strokeWidth="1.2" strokeDasharray="2 4" opacity="0.4" />
-      </g>
-      <ellipse cx="276" cy="134" rx="10" ry="2.4" fill="#000" opacity="0.35" />
-      <g className="hd-ball">
-        <circle cx="304" cy="76" r="9.5" fill="url(#hd-ball)" />
-        <g fill="none" stroke="#3a1606" strokeWidth="0.9">
-          <path d="M294.5 76 H313.5" />
-          <path d="M304 66.5 V85.5" />
-          <path d="M297.5 69 Q302 76 297.5 83" />
-          <path d="M310.5 69 Q306 76 310.5 83" />
+      <ellipse cx="600" cy="48.5" rx="12.5" ry="2.7" fill="none" stroke="#ff6a2a" strokeWidth="2.2" />
+      <rect width="800" height="110" fill="url(#hd-dark)" />
+      {/* the handle: one hard dribble */}
+      <path d="M640 60 Q664 66 676 98 Q684 70 702 62" fill="none" stroke="#ffb27a" strokeWidth="2" strokeLinecap="round" strokeDasharray="1 5" opacity="0.85" />
+      <ellipse className="hd-shadow" cx="716" cy="103" rx="21" ry="3.6" fill="#1c0a02" opacity="0.6" />
+      <g transform="translate(716 74)">
+        <g className="hd-ball">
+          <circle r="23" fill="url(#hd-ball)" />
+          <g clipPath="url(#hd-round)" fill="none" stroke="#2a0d02" strokeWidth="1.5" transform="rotate(-24)">
+            <path d="M-23 0 Q0 7 23 0 M0 -23 Q7 0 0 23" />
+            <path d="M-17 -20 Q-3 0 -15 21 M17 -20 Q12 0 18 18" />
+          </g>
+          <path d="M-20.5 -7 A21.7 21.7 0 0 1 3 -21.5" fill="none" stroke="#fff" strokeOpacity="0.55" strokeWidth="1.4" strokeLinecap="round" />
         </g>
       </g>
     </svg>

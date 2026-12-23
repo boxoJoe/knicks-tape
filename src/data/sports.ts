@@ -5,7 +5,7 @@
 import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import snapshot from './sports.json'
-import { etDate, fetchGame, fetchScoreDay, fetchSports, TEAM, type GameDetail, type SchedGame, type ScoreDay, type Sports, type StandRow } from './espn'
+import { etDate, lateGames, lateNight, fetchGame, fetchScoreDay, fetchSports, TEAM, type GameDetail, type SchedGame, type ScoreDay, type Sports, type StandRow } from './espn'
 import { load, save } from '../lib/storage'
 
 export type { Sports, SchedGame, StandRow, GameDetail, ScoreDay }
@@ -29,7 +29,7 @@ const WINDOW_AFTER = 3.5 * 3600e3
 export const currentGame = (s: Sports, now = Date.now()) =>
   s.schedule.find((g) => g.state === 'in') ??
   s.schedule.find((g) => g.state !== 'post' && new Date(g.tipoff).getTime() - WINDOW_BEFORE < now && now < new Date(g.tipoff).getTime() + WINDOW_AFTER)
-export const nextGame = (s: Sports, now = Date.now()) => s.schedule.find((g) => g.state !== 'post' && new Date(g.tipoff).getTime() + WINDOW_AFTER > now)
+export const nextGame = (s: Sports, now = Date.now()) => s.schedule.find((g) => g.state === 'in') ?? s.schedule.find((g) => g.state !== 'post' && new Date(g.tipoff).getTime() + WINDOW_AFTER > now)
 export const lastGame = (s: Sports) => s.schedule.filter((g) => g.state === 'post' && g.us !== undefined).at(-1)
 export const ordinal = (n: number) => n + (['th', 'st', 'nd', 'rd'][(n % 100 >> 3) ^ 1 && n % 10] || 'th')
 export const teamRow = (s: Sports, id: string) => [...s.standings.east, ...s.standings.west].find((r) => r.team.id === id)
@@ -159,6 +159,7 @@ async function loadDay(date: string): Promise<ScoreDay | null> {
 /**
  * Starts from the bundled/rebuilt week, then keeps it fresh while the Scores
  * page is open: today's games every 20 seconds, the other days every 10 minutes.
+ * Until 6 AM Eastern last night's games come first, so late West Coast games stay live.
  */
 export function useScores(base: ScoreDay[]) {
   const today = etDate(0)
@@ -166,6 +167,10 @@ export function useScores(base: ScoreDay[]) {
   const [days, setDays] = useState<Record<string, ScoreDay>>({})
   const [updated, setUpdated] = useState<number | null>(null)
   const [live, setLive] = useState(false)
+  const lastNight = days[etDate(-1)]
+  const showLast = !!lastNight?.games.length && (lateNight() || lateGames([lastNight]).length > 0)
+  const pollLast = useRef(false)
+  pollLast.current = lateNight() || showLast
 
   useEffect(() => {
     let stop = false
@@ -176,6 +181,7 @@ export function useScores(base: ScoreDay[]) {
     }
     const tick = async () => {
       if (document.visibilityState !== 'visible') return
+      if (pollLast.current) loadDay(etDate(-1)).then(put).catch(() => {})
       try {
         if (put(await loadDay(etDate(0)))) {
           setUpdated(Date.now())
@@ -201,5 +207,6 @@ export function useScores(base: ScoreDay[]) {
   }, [today])
 
   const fromBase = Object.fromEntries(base.map((d) => [d.date, d]))
-  return { days: dates.map((d) => days[d] ?? fromBase[d] ?? { date: d, games: [] }), updated, live }
+  const ahead = dates.map((d) => days[d] ?? fromBase[d] ?? { date: d, games: [] })
+  return { days: showLast ? [lastNight, ...ahead] : ahead, updated, live }
 }
