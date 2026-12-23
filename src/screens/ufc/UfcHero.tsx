@@ -22,7 +22,7 @@ export function UfcHero() {
             <span>{next.state === 'in' ? 'Live' : 'Next'}</span>
             <b>{next.short.replace('UFC Fight Night', 'Fight Night')}</b>
             <small>
-              {gameDay(next.date)} {gameTime(next.date)}
+              {gameDay(next.date, next.state === 'in')} {gameTime(next.date)}
               {next.tv ? ` · ${next.tv}` : ''}
             </small>
           </div>

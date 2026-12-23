@@ -648,9 +648,9 @@ export const compactDetail = (d: GameDetail): GameDetail => ({ ...d, atBats: d.a
 // ---------- derived views ----------
 export const byDate = (a: MGame, b: MGame) => a.date.localeCompare(b.date)
 export function currentGame(y: Yanks, now = Date.now()): MGame | undefined {
-  return y.games.find((g) => g.state === 'in') ?? y.games.find((g) => g.state === 'pre' && !g.postponed && Math.abs(new Date(g.date).getTime() - now) < 30 * 60e3)
+  return y.games.find((g) => g.state === 'in') ?? y.games.find((g) => g.state === 'pre' && !g.postponed && new Date(g.date).getTime() - 30 * 60e3 < now && now < new Date(g.date).getTime() + 5 * 3600e3)
 }
-export const nextGame = (y: Yanks, now = Date.now()) => y.games.filter((g) => g.state !== 'post' && !g.postponed && new Date(g.date).getTime() > now - 5 * 3600e3).sort(byDate)[0]
+export const nextGame = (y: Yanks, now = Date.now()) => y.games.find((g) => g.state === 'in') ?? y.games.filter((g) => g.state !== 'post' && !g.postponed && new Date(g.date).getTime() > now - 5 * 3600e3).sort(byDate)[0]
 export const lastGame = (y: Yanks) =>
   y.games
     .filter((g) => g.state === 'post' && !g.postponed && g.us !== undefined)

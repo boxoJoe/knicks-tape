@@ -7,7 +7,7 @@
 // Gamecasts poll their own game (see useGameCast).
 import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { etDate, fetchDay, fetchGameCast, fetchNba, fetchNbaTeams, fetchTeamPlayers, fetchTeamSchedule, slimFromScore, type GameCast, type Nba, type NbaTeams, type ScoreDay, type SlimGame } from './nba'
+import { etDate, fetchDay, fetchGameCast, fetchNba, fetchNbaTeams, fetchTeamPlayers, fetchTeamSchedule, lateGames, lateNight, slimFromScore, type GameCast, type Nba, type NbaTeams, type ScoreDay, type SlimGame } from './nba'
 import { load, save, usePersistent } from '../lib/storage'
 import type { Video } from './types'
 import { nbaTeam } from './nba-teams'
@@ -118,8 +118,7 @@ export function useNbaState(active: boolean) {
     const tick = async () => {
       if (document.visibilityState === 'visible') {
         const days = [etDate(0)]
-        const hourEt = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date()))
-        if (hourEt < 6) days.push(etDate(-1))
+        if (lateNight() || lateGames(latest.current.days).length) days.push(etDate(-1))
         const got = await Promise.all(days.map((d) => fetchDay(apiGet, d).catch(() => null)))
         if (stop) return
         const ok = got.filter(Boolean) as ScoreDay[]

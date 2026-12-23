@@ -30,7 +30,7 @@ export function SnapScores({ go }: { go: (r: string) => void }) {
   const days = useMemo(() => {
     const m = new Map<string, ScoreGame[]>()
     for (const g of [...games].sort((a, b) => a.date.localeCompare(b.date))) {
-      const k = gameDay(g.date)
+      const k = gameDay(g.date, g.state === 'in')
       m.set(k, [...(m.get(k) ?? []), g])
     }
     return [...m.entries()]

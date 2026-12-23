@@ -12,13 +12,14 @@ export function gameTime(iso: string) {
   return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
-export function gameDay(iso: string) {
+/** "Tonight", "Tomorrow", or the date. A game still being played (`live`) stays "Tonight" after midnight. */
+export function gameDay(iso: string, live = false) {
   const d = new Date(iso)
   const today = new Date()
   const diff = Math.round((new Date(d.toDateString()).getTime() - new Date(today.toDateString()).getTime()) / 864e5)
   if (diff === 0) return 'Tonight'
   if (diff === 1) return 'Tomorrow'
-  if (diff === -1) return 'Yesterday'
+  if (diff === -1) return live ? 'Tonight' : 'Yesterday'
   return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
 }
 

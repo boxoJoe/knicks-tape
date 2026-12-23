@@ -204,7 +204,7 @@ export function RateDesk() {
         {!rows.length ? <p className="empty sm">No case matches.</p> : <ul className="cur-rates two">{rows.slice(0, limit).map((c) => <CaseRow key={c.docket} c={c} />)}</ul>}
         {rows.length > limit && <button className="reg-more" onClick={() => setLimit(limit + 40)}>Show more ({rows.length - limit} left)</button>}
       </Mod>
-      <Mod title="Returns utilities are asking for" note="Filings in the past year whose cover letter states a figure">
+      <Mod title="Returns utilities are asking for" note="Cases active in the past year whose cover letter states a figure">
         <RoeChart cases={rates.cases} pick={pick} />
       </Mod>
       {rates.pjm && <PjmTable pjm={rates.pjm} />}

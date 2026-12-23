@@ -56,7 +56,7 @@ export function Schedule() {
             {next.home ? 'vs' : '@'} {next.opp.name}
           </h2>
           <p>
-            {gameDay(next.tipoff)} · {gameTime(next.tipoff)}
+            {gameDay(next.tipoff, next.state === 'in')} · {gameTime(next.tipoff)}
             {` · ${next.tv || 'TV TBA'}`}
           </p>
           <div className="cd">{next.state === 'in' ? `Live · ${next.us ?? 0}-${next.them ?? 0}` : countdown(next.tipoff).s > 0 ? countdown(next.tipoff).label : 'Tip-off'}</div>
