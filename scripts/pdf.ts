@@ -1,0 +1,48 @@
+// Text out of a PDF for the build scripts: every run of characters with its place
+// on the page, so tables can be read by column. Uses pdf.js, build time only.
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+
+export interface Bit { x: number; y: number; w: number; s: string }
+export interface PdfLine { page: number; y: number; bits: Bit[] }
+
+/** The lines of a PDF, top to bottom, each with its text runs left to right. */
+export async function pdfLines(buf: Uint8Array, pages: { from?: number; to?: number } = {}): Promise<PdfLine[]> {
+  const task = getDocument({ data: new Uint8Array(buf), verbosity: 0, isEvalSupported: false, useSystemFonts: true })
+  const doc = await task.promise
+  const out: PdfLine[] = []
+  try {
+    for (let n = pages.from ?? 1; n <= Math.min(doc.numPages, pages.to ?? doc.numPages); n++) {
+      const page = await doc.getPage(n)
+      const view = page.getViewport({ scale: 1 })
+      const bits: Bit[] = []
+      for (const it of (await page.getTextContent()).items) {
+        if (!('str' in it) || !it.str.trim()) continue
+        const [x, y] = view.convertToViewportPoint(it.transform[4], it.transform[5])
+        // on a page turned sideways the run's length still reads along x
+        bits.push({ x, y, w: it.width, s: it.str })
+      }
+      bits.sort((a, b) => a.y - b.y || a.x - b.x)
+      let line: PdfLine | undefined
+      for (const b of bits) {
+        if (!line || Math.abs(b.y - line.y) > 2.5) out.push((line = { page: n, y: b.y, bits: [] }))
+        line.bits.push(b)
+      }
+      page.cleanup()
+    }
+  } finally {
+    await task.destroy()
+  }
+  for (const l of out) l.bits.sort((a, b) => a.x - b.x)
+  return out
+}
+/** One line as plain text, with a space wherever there is a gap. */
+export const lineText = (l: PdfLine) => {
+  let s = ''
+  let end = -1
+  for (const b of l.bits) {
+    if (s && b.x - end > 1 && !s.endsWith(' ')) s += ' '
+    s += b.s
+    end = b.x + b.w
+  }
+  return s.replace(/\s+/g, ' ').trim()
+}
