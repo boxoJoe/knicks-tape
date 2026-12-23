@@ -24,8 +24,10 @@ import {
 } from '../src/data/currents.ts'
 import { parseCaisoReserves, parseCaisoRtConstraints, parseCaisoStatus, parseCaisoZones, parseErcotConstraints, parseErcotZones, parseIsoneOutages, parseIsoneRenewable, parseMisoRenewable, parseMisoZones, parsePjmEmergency, parsePjmViewerForecast, parseSppDaPrices, parseSppStatus, parseSppZones } from '../src/data/currents-feeds.ts'
 import { parseErcotMcpDayAhead, parseErcotMcpRealTime, parseMisoMcpDayAhead, csvShape, parseCaisoReservePrices, parseSppReservePrices, parseCaisoOutages, parseMisoOutages, parseSppOutages, type OutageRead, parseNyisoReservePrices, parseNyisoZonalForecast, parseNyisoZonalLoad, parseIsoneConstraints, parseIsoneReservePrices, parseIsoneZonalForecast, parseIsoneZonalLoad, PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmViewerFuel, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerMcp, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
+import { parseZone, zoneUrl, type WxShapes, type WxZone } from '../src/data/currents-wx.ts'
 
 const OUT = new URL('../src/data/currents.json', import.meta.url).pathname
+const WX_OUT = new URL('../src/data/currents-wx.json', import.meta.url).pathname
 const CACHE = new URL('../.cache/', import.meta.url).pathname
 mkdirSync(CACHE, { recursive: true })
 const cache = <T,>(name: string, fallback: T): T => {
@@ -996,6 +998,38 @@ for (const s of Object.values(isos)) {
 // ---------- nuclear units and weather ----------
 const reactorsRaw = await step('NRC reactor status', async () => parseReactors(await get('https://www.nrc.gov/reading-rm/doc-collections/event-status/reactor-status/powerreactorstatusforlast365days.txt')), { date: prev.reactorDate ?? '', units: prev.reactors })
 const alerts = await step('NWS grid weather alerts', async () => parseGridWeather(await get('https://api.weather.gov/alerts/active?status=actual&message_type=alert,update', { headers: { Accept: 'application/geo+json' } })), prev.alerts, true)
+
+// The outlines of the zones under warning, for the weather map. A zone's shape hardly ever changes, so
+// each is read once and kept; a storm that lights up hundreds at once is filled in over a few runs.
+{
+  const wanted = [...new Set(alerts.flatMap((a) => a.zones ?? []))]
+  const shapes = cache<Record<string, WxZone & { read: number }>>('currents-wx-zones.json', {})
+  const month = 30 * 864e5
+  const old = (k: string) => !shapes[k] || now.getTime() - shapes[k].read > month
+  const need = wanted.filter(old)
+  const stopAt = Date.now() + 45e3
+  let got = 0
+  let miss = ''
+  await Promise.all(
+    Array.from({ length: 8 }, async () => {
+      for (let k = need.shift(); k && Date.now() < stopAt; k = need.shift()) {
+        try {
+          const z = parseZone(await get(zoneUrl(k), { headers: { Accept: 'application/geo+json' } }, 10000))
+          if (!z) throw new Error('no outline')
+          shapes[k] = { ...z, read: now.getTime() }
+          got++
+        } catch (e) {
+          miss = `${k}: ${(e as Error).message.slice(0, 60)}`
+        }
+      }
+    }),
+  )
+  // zones not under warning for three months are dropped
+  keep('currents-wx-zones.json', Object.fromEntries(Object.entries(shapes).filter(([k, z]) => wanted.includes(k) || now.getTime() - z.read < 3 * month)))
+  const have = wanted.filter((k) => shapes[k])
+  writeFileSync(WX_OUT, JSON.stringify({ updatedAt: iso(now), zones: Object.fromEntries(have.map((k) => [k, { name: shapes[k].name, rings: shapes[k].rings }])) } satisfies WxShapes))
+  report.push(`${wanted.length && !have.length ? 'FAIL' : 'ok  '} ${'NWS warning outlines'.padEnd(30)} ${have.length} of ${wanted.length} zones, ${got} read this run${miss ? ` (last miss ${miss})` : ''}`)
+}
 
 // ---------- FERC in the Federal Register ----------
 // Combined notices of filings: immutable once published, so each is read once and kept.

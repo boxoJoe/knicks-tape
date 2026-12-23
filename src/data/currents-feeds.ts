@@ -250,7 +250,7 @@ export function parseIsoneOutages(text: string, now: number): Outage[] {
     const name = `${pick(r, /^Station$/i) ?? ''} ${(pick(r, /^Equipment Description$/i) ?? '').replace(/:\s*/, ' to ')}`.trim()
     by.set(`${name}|${start}`, { name, kind: kind.toUpperCase(), start, end: end ?? undefined, status, owner: COMPANY[code] ?? code, kv: Number.isFinite(kv) && kv > 0 ? kv : undefined })
   }
-  return [...by.values()].sort((a, b) => (b.kv ?? 0) - (a.kv ?? 0) || (a.start ?? '').localeCompare(b.start ?? '')).slice(0, 120)
+  return [...by.values()].sort((a, b) => (b.kv ?? 0) - (a.kv ?? 0) || (a.start ?? '').localeCompare(b.start ?? '')).slice(0, 400)
 }
 /** Seven-day wind (wphf) and solar (sphf) power forecasts: hours down, days across. */
 export function parseIsoneRenewable(text: string): Point[] {
