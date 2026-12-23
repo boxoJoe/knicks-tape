@@ -6,6 +6,7 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EMPTY_CURRENTS, type CurrentsData } from './currents'
+import { firstCopy, published } from './published'
 import { useLastSeen } from '../lib/lastSeen'
 import { load, save, usePersistent } from '../lib/storage'
 
@@ -19,9 +20,7 @@ async function fetchBuilt(): Promise<CurrentsData | null> {
     if (!r || r.status >= 400) return null
     return (typeof r.data === 'string' ? JSON.parse(r.data) : r.data) as CurrentsData
   }
-  if (import.meta.env.DEV) return null
-  const r = await fetch(`${new URL('./', location.href)}currents.json?t=${Date.now()}`, { cache: 'no-store' }).catch(() => null)
-  return r?.ok ? ((await r.json()) as CurrentsData) : null
+  return published<CurrentsData>('currents.json')
 }
 
 let fercText: Promise<Record<string, string[]>> | null = null
@@ -72,8 +71,8 @@ export function useCurrentsState(active: boolean) {
     if (!active) return
     let alive = true
     ;(async () => {
-      const bundled = (await import('./currents.json')).default as unknown as CurrentsData
-      if (alive && bundled.updatedAt) setCur((c) => (c.updatedAt ? c : { ...EMPTY_CURRENTS, ...bundled }))
+      const bundled = import.meta.env.MODE === 'web' ? await firstCopy<CurrentsData>('currents.json') : ((await import('./currents.json')).default as unknown as CurrentsData)
+      if (alive && bundled?.updatedAt) setCur((c) => (c.updatedAt ? c : { ...EMPTY_CURRENTS, ...bundled }))
       const cached = await load<CurrentsData | null>('currentsCache', null)
       if (alive && cached?.updatedAt && cached.updatedAt > latest.current.updatedAt) setCur({ ...EMPTY_CURRENTS, ...cached })
       refreshCurrents()

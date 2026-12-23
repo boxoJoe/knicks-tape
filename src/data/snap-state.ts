@@ -8,6 +8,7 @@ import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EMPTY_SNAP, fetchGamecast, fetchScoreboard, fetchSnap, fetchTeamPage, isLiveish, type SnapData, type TeamPage } from './snap'
 import type { GameDetail, ScoreWeek } from './nfl'
+import { firstCopy, published } from './published'
 import { load, save } from '../lib/storage'
 import { usePersistent } from '../lib/storage'
 
@@ -34,11 +35,8 @@ export function useSnapState(active: boolean) {
     busy.current = true
     try {
       let base = latest.current
-      if (!Capacitor.isNativePlatform() && !import.meta.env.DEV) {
-        const r = await fetch(`${new URL('./', location.href)}snap.json?t=${Date.now()}`, { cache: 'no-store' }).catch(() => null)
-        const built = r?.ok ? ((await r.json().catch(() => null)) as SnapData | null) : null
-        if (built?.standings?.length && built.updatedAt > base.updatedAt) base = { ...EMPTY_SNAP, ...built }
-      }
+      const built = await published<SnapData>('snap.json')
+      if (built?.standings?.length && built.updatedAt > base.updatedAt) base = { ...EMPTY_SNAP, ...built }
       // The iOS app and dev server fetch the slow parts themselves every 6 hours; the website only the live parts.
       const full = (Capacitor.isNativePlatform() || import.meta.env.DEV) && (!base.leagueAt || Date.now() - new Date(base.leagueAt).getTime() > 6 * 3600e3)
       const next = await fetchSnap(apiGet, base, undefined, full).catch(() => base)
@@ -53,7 +51,7 @@ export function useSnapState(active: boolean) {
     if (!active) return
     let alive = true
     ;(async () => {
-      const bundled = { ...EMPTY_SNAP, ...(((await import('./snap.json')).default as unknown) as SnapData) }
+      const bundled = { ...EMPTY_SNAP, ...(import.meta.env.MODE === 'web' ? await firstCopy<SnapData>('snap.json') : ((await import('./snap.json')).default as unknown as SnapData)) }
       const cached = await load<SnapData | null>(CACHE, null)
       if (!alive) return
       const best = cached && cached.updatedAt > bundled.updatedAt ? { ...bundled, ...cached } : bundled

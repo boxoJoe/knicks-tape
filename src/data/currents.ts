@@ -2,6 +2,7 @@
 // parsers the scheduled GitHub build uses to read the grid operators' public
 // data, FERC's Federal Register notices and stakeholder calendars.
 // Framework-free, so a native port or another backend can reuse it.
+import { zoneDay, zoneFormat } from '../lib/dates.ts'
 
 // ---------- grid operators ----------
 export type IsoId = 'PJM' | 'MISO' | 'ERCOT' | 'SPP' | 'CAISO' | 'NYISO' | 'ISONE'
@@ -349,7 +350,7 @@ export const round = (v: number, d = 2) => Math.round(v * 10 ** d) / 10 ** d
 
 /** Minutes east of UTC for a zone at an instant (e.g. -300 for New York in winter). */
 function offsetMin(tz: string, at: Date) {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(at)
+  const parts = zoneFormat('en-US', tz, { hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(at)
   const g = (t: string) => +parts.find((p) => p.type === t)!.value
   const asUtc = Date.UTC(g('year'), g('month') - 1, g('day'), g('hour') % 24, g('minute'), g('second'))
   return Math.round((asUtc - at.getTime()) / 60000)
@@ -365,7 +366,7 @@ export function zoned(y: number, mo: number, d: number, h: number, mi: number, t
 }
 /** Today's date (y, m, d) in a zone. */
 export function localDay(tz: string, at = new Date()) {
-  const p = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at).split('-').map(Number)
+  const p = zoneDay(tz, at).split('-').map(Number)
   return { y: p[0], m: p[1], d: p[2], ymd: `${p[0]}${String(p[1]).padStart(2, '0')}${String(p[2]).padStart(2, '0')}` }
 }
 /** "12/20/2026 13:25:00" or "12/20/2026 13:25" in a zone. */

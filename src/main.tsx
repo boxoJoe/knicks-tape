@@ -1,10 +1,9 @@
 import './lib/net'
+import './styles'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import { Guard } from './components/Guard'
-import './theme.css'
-import './panes.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -9,6 +9,7 @@ import { outletName } from '../data/storytools'
 import type { Post, Story, Video } from '../data/types'
 import { useApp } from '../state'
 import { useRanked } from './Today'
+import { clockText, dateText } from '../lib/dates'
 
 export type WireItem = { t: string; story?: Story; post?: Post; video?: Video }
 export type WireFilter = 'all' | 'breaking' | 'stories' | 'posts' | 'videos'
@@ -52,7 +53,7 @@ export function useLiveWire(f: WireFilter = 'all', limit = 250, source = '') {
   }, [stories, posts, videos, f, limit, source])
 }
 
-const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+const fmtTime = (iso: string) => clockText(iso)
 
 /** The wire's rows: an hour heading, then the time and the story, post or video. */
 export function LiveWireList({ items, open, activeId }: { items: WireItem[]; open: (s: Story) => void; activeId?: string }) {
@@ -61,7 +62,7 @@ export function LiveWireList({ items, open, activeId }: { items: WireItem[]; ope
   return (
     <ol className="lw">
       {items.map((i) => {
-        const hour = new Date(i.t).toLocaleString([], { weekday: 'short', hour: 'numeric' })
+        const hour = dateText(i.t, { weekday: 'short', hour: 'numeric' })
         const head = hour !== lastHour
         lastHour = hour
         const s = i.story

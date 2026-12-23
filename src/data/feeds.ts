@@ -4,18 +4,9 @@
 //   static preview       -> no live fetch; uses the bundled snapshot.json
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { fetchSource, type Fetcher } from './adapters'
-import snapshot from './snapshot.json'
-import ufcSnapshot from './ufc-snapshot.json'
-import golfSnapshot from './golf-snapshot.json'
-import giantsSnapshot from './giants-snapshot.json'
-import nyySnapshot from './nyy-snapshot.json'
-import registerSnapshot from './register-snapshot.json'
-import stripSnapshot from './strip-snapshot.json'
-import currentsSnapshot from './currents-snapshot.json'
-import snapSnapshot from './snap-snapshot.json'
-import nbaSnapshot from './nba-snapshot.json'
+import { firstCopy, onSite, published } from './published'
 import { sourceById } from './sources'
-import type { BrandConfig } from '../brand'
+import type { Brand, BrandConfig } from '../brand'
 import { fetchAuthorPosts, fetchVideos } from './social'
 import type { Post, Story, Video } from './types'
 import { load, save } from '../lib/storage'
@@ -69,45 +60,61 @@ export function dedupe(list: Story[]) {
 }
 
 type Snap = { generatedAt: string | null; stories: Story[]; videos?: Video[]; posts?: Post[] }
-export const snapshotResult = (b: BrandConfig): FeedResult | null => {
-  if (!b.dataFile) return null
-  const snap = (b.id === 'ufc' ? ufcSnapshot : b.id === 'golf' ? golfSnapshot : b.id === 'giants' ? giantsSnapshot : b.id === 'nyy' ? nyySnapshot : b.id === 'register' ? registerSnapshot : b.id === 'strip' ? stripSnapshot : b.id === 'currents' ? currentsSnapshot : b.id === 'snap' ? snapSnapshot : b.id === 'nba' ? nbaSnapshot : snapshot) as Snap
-  return snap.stories.length ? { stories: dedupe(snap.stories), videos: snap.videos ?? [], posts: snap.posts ?? [], mode: 'snapshot', updatedAt: snap.generatedAt, failed: [] } : null
+
+// The copy of each app's news that shipped with the build. The website reads its own published
+// file instead (published.ts), so there these are never part of the code people download.
+const BUNDLED: Partial<Record<Brand, () => Promise<{ default: unknown }>>> =
+  import.meta.env.MODE === 'web'
+    ? {}
+    : {
+        knicks: () => import('./snapshot.json'),
+        ufc: () => import('./ufc-snapshot.json'),
+        golf: () => import('./golf-snapshot.json'),
+        giants: () => import('./giants-snapshot.json'),
+        nyy: () => import('./nyy-snapshot.json'),
+        register: () => import('./register-snapshot.json'),
+        strip: () => import('./strip-snapshot.json'),
+        currents: () => import('./currents-snapshot.json'),
+        snap: () => import('./snap-snapshot.json'),
+        nba: () => import('./nba-snapshot.json'),
+      }
+
+const asResult = (j: Snap | null): FeedResult | null =>
+  j?.stories?.length ? { stories: dedupe(j.stories), videos: j.videos ?? [], posts: j.posts ?? [], mode: 'snapshot', updatedAt: j.generatedAt, failed: [] } : null
+
+/** The last file read for each app this visit, so going back to an app starts from it. */
+const news: Partial<Record<Brand, FeedResult>> = {}
+const remember = (b: BrandConfig, r: FeedResult | null) => {
+  if (r) news[b.id] = r
+  return r
 }
+
+/** Reads the news an app opens with (see apps.ts). Never throws. */
+export async function loadFirstNews(b: BrandConfig): Promise<void> {
+  if (!b.dataFile || news[b.id]) return
+  const j = import.meta.env.MODE === 'web' ? await firstCopy<Snap>(b.dataFile) : await BUNDLED[b.id]?.().then((m) => m.default as Snap, () => null)
+  remember(b, asResult(j ?? null))
+}
+export const snapshotResult = (b: BrandConfig): FeedResult | null => news[b.id] ?? null
 
 export async function cachedResult(b: BrandConfig): Promise<FeedResult | null> {
   const c = await load<{ stories: Story[]; videos?: Video[]; posts?: Post[]; updatedAt: string } | null>(`${b.keys}feedCache`, null)
   return c?.stories.length ? { stories: c.stories, videos: c.videos ?? [], posts: c.posts ?? [], mode: 'cached', updatedAt: c.updatedAt, failed: [] } : null
 }
 
-// Web build: the scheduled GitHub Action rebuilds ./data.json every 20 minutes.
-async function webResult(b: BrandConfig): Promise<FeedResult | null> {
-  if (Capacitor.isNativePlatform() || import.meta.env.DEV || import.meta.env.MODE === 'preview') return null
-  try {
-    const r = await fetch(`${new URL('./', location.href)}${b.dataFile}?t=${Date.now()}`, { cache: 'no-store' })
-    if (!r.ok) return null
-    const j = (await r.json()) as { generatedAt: string; stories: Story[]; videos?: Video[]; posts?: Post[] }
-    return j.stories?.length ? { stories: dedupe(j.stories), videos: j.videos ?? [], posts: j.posts ?? [], mode: 'snapshot', updatedAt: j.generatedAt, failed: [] } : null
-  } catch {
-    return null
-  }
-}
+// Web build: the scheduled GitHub Action rebuilds ./data.json every few minutes.
+const webResult = async (b: BrandConfig) => remember(b, asResult(await published<Snap>(b.dataFile)))
 
 /** The rest of a brand's stories (older than the front file), fetched once the first screen is up. */
 const moreCache: Record<string, { stamp: string; stories: Story[] }> = {}
 export async function fetchMore(b: BrandConfig, stamp: string): Promise<{ stories: Story[] } | null> {
   if (moreCache[b.id]?.stamp === stamp) return moreCache[b.id]
-  if (!b.moreFile || Capacitor.isNativePlatform() || import.meta.env.DEV || import.meta.env.MODE === 'preview') return null
-  try {
-    const r = await fetch(`${new URL('./', location.href)}${b.moreFile}?t=${Date.now()}`, { cache: 'no-store' })
-    if (!r.ok) return null
-    const j = (await r.json()) as { generatedAt: string; stories: Story[] }
-    if (!j.stories?.length) return null
-    moreCache[b.id] = { stamp, stories: j.stories }
-    return j
-  } catch {
-    return null
-  }
+  if (!b.moreFile || !onSite) return null
+  const j = await published<{ stories: Story[] }>(b.moreFile)
+  if (!j?.stories?.length) return null
+  const more = { stamp, stories: j.stories }
+  moreCache[b.id] = more
+  return more
 }
 
 /** Fetch every enabled source in parallel. Never throws. */

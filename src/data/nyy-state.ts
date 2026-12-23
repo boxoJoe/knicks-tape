@@ -4,9 +4,9 @@
 // minutes; the app also reads ESPN's API directly (it allows any web page), so
 // a game in progress updates pitch by pitch: every 10 seconds while live,
 // every minute in the half hour before first pitch.
-import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { currentGame, EMPTY_NYY, fetchPlayerExtra, fetchSchedule, fetchSummary, type GameDetail, type MGame, type PlayerExtra, type Yanks } from './nyy'
+import { firstCopy, onSite, published } from './published'
 import { load, save } from '../lib/storage'
 
 const offline = import.meta.env.MODE === 'preview'
@@ -32,9 +32,8 @@ export function useNyyState(active: boolean) {
     if (busy.current || offline) return
     busy.current = true
     try {
-      if (!Capacitor.isNativePlatform() && !import.meta.env.DEV) {
-        const r = await fetch(`${new URL('./', location.href)}nyy.json?t=${Date.now()}`, { cache: 'no-store' }).catch(() => null)
-        const built = r?.ok ? ((await r.json()) as Yanks) : null
+      if (onSite) {
+        const built = await published<Yanks>('nyy.json')
         if (built?.games?.length && newer(built.updatedAt, latest.current.updatedAt)) setNyy(built)
       } else {
         // Device and dev server: refresh this season's schedule straight from ESPN.
@@ -58,7 +57,7 @@ export function useNyyState(active: boolean) {
     if (!active) return
     let alive = true
     ;(async () => {
-      const bundled = (await import('./nyy.json')).default as unknown as Yanks
+      const bundled = (import.meta.env.MODE === 'web' ? await firstCopy<Yanks>('nyy.json') : ((await import('./nyy.json')).default as unknown as Yanks)) ?? EMPTY_NYY
       const cached = await load<Yanks | null>('nyyCache', null)
       if (!alive) return
       const best = cached && newer(cached.updatedAt, bundled.updatedAt) && cached.games?.length ? { ...bundled, ...cached } : bundled

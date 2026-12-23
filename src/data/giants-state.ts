@@ -5,6 +5,7 @@
 import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { currentGame, EMPTY_GIANTS, fetchGame, fetchGiants, fetchWeek, type GameDetail, type Giants } from './nfl'
+import { firstCopy, published } from './published'
 import { load, save } from '../lib/storage'
 
 const offline = import.meta.env.MODE === 'preview'
@@ -28,11 +29,8 @@ export function useGiantsState(active: boolean) {
     try {
       let base = latest.current
       // The website's scheduled rebuild has the roster, depth chart and league ranks.
-      if (!Capacitor.isNativePlatform() && !import.meta.env.DEV) {
-        const r = await fetch(`${new URL('./', location.href)}giants.json?t=${Date.now()}`, { cache: 'no-store' }).catch(() => null)
-        const built = r?.ok ? ((await r.json().catch(() => null)) as Giants | null) : null
-        if (built?.schedule?.length && built.updatedAt > base.updatedAt) base = built
-      }
+      const built = await published<Giants>('giants.json')
+      if (built?.schedule?.length && built.updatedAt > base.updatedAt) base = built
       // The iOS app and dev server fetch everything themselves; the website only the live parts.
       const full = Capacitor.isNativePlatform() && (!base.leagueAt || Date.now() - new Date(base.leagueAt).getTime() > 6 * 3600e3)
       const next = await fetchGiants(apiGet, base, undefined, full).catch(() => base)
@@ -47,7 +45,7 @@ export function useGiantsState(active: boolean) {
     if (!active) return
     let alive = true
     ;(async () => {
-      const bundled = { ...EMPTY_GIANTS, ...(((await import('./giants.json')).default as unknown) as Giants) }
+      const bundled = { ...EMPTY_GIANTS, ...(import.meta.env.MODE === 'web' ? await firstCopy<Giants>('giants.json') : ((await import('./giants.json')).default as unknown as Giants)) }
       const cached = await load<Giants | null>(CACHE, null)
       if (!alive) return
       const best = cached && cached.updatedAt > bundled.updatedAt ? { ...bundled, ...cached } : bundled

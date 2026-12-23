@@ -1,9 +1,9 @@
 // UFCTape's live data: starts from the bundled ufc.json (fight cards, results,
 // fighter profiles, rankings), then keeps it fresh straight from ESPN's API.
 // While an event is on, the card refreshes every 20 seconds.
-import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchCurrent, fetchFighter, isLive, nextEvent, type Fighter, type Ufc, type UfcEvent } from './ufc'
+import { firstCopy, published } from './published'
 import { load, save } from '../lib/storage'
 import { usePersistent } from '../lib/storage'
 
@@ -37,11 +37,8 @@ export function useUfcState(active: boolean) {
     try {
       let base = latest.current
       // The website's scheduled rebuild has rankings and profiles ESPN can't give the browser.
-      if (!Capacitor.isNativePlatform() && !import.meta.env.DEV) {
-        const r = await fetch(`${new URL('./', location.href)}ufc.json?t=${Date.now()}`, { cache: 'no-store' }).catch(() => null)
-        const built = r?.ok ? ((await r.json()) as Ufc) : null
-        if (built?.events?.length && built.updatedAt > base.updatedAt) base = built
-      }
+      const built = await published<Ufc>('ufc.json')
+      if (built?.events?.length && built.updatedAt > base.updatedAt) base = built
       const cur = await fetchCurrent(apiGet).catch(() => [])
       const next: Ufc = { ...base, events: mergeEvents(base.events, cur), updatedAt: cur.length ? new Date().toISOString() : base.updatedAt }
       setUfc(next)
@@ -56,7 +53,7 @@ export function useUfcState(active: boolean) {
     if (!active) return
     let alive = true
     ;(async () => {
-      const bundled = ((await import('./ufc.json')).default as unknown) as Ufc
+      const bundled = (import.meta.env.MODE === 'web' ? await firstCopy<Ufc>('ufc.json') : ((await import('./ufc.json')).default as unknown as Ufc)) ?? EMPTY
       const cached = await load<Ufc | null>('ufcCache', null)
       if (!alive) return
       const best = cached && cached.updatedAt > bundled.updatedAt ? { ...cached, rankings: cached.rankings.length ? cached.rankings : bundled.rankings } : bundled

@@ -4,7 +4,7 @@
 // show nothing. So the files of the last 45 minutes' builds are published as well.
 // Never fails the build.
 //   node scripts/keep-assets.ts
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 
 const root = new URL('../', import.meta.url).pathname
 const dist = `${root}dist/assets/`
@@ -26,20 +26,26 @@ if (base) {
       return Buffer.from(await r.arrayBuffer())
     }
     const page = (await get(`${base}?t=${Date.now()}`)).toString('utf8')
-    // The page names its main script and styles; the script names every other file.
     const names = (s: string) => new Set([...s.matchAll(/(?:assets\/|[\"'`]\.\/)([\w.-]+-[\w-]{8}\.(?:js|css))/g)].map((m) => m[1]))
-    const first = [...names(page)]
-    const fetchAll = (list: string[]) =>
-      Promise.all(
+    // The page names its main script and styles, that script names the apps' files, and those name the rest.
+    const seen = new Set<string>()
+    for (let list = [...names(page)]; list.length; ) {
+      for (const n of list) seen.add(n)
+      const found = await Promise.all(
         list.map(async (n) => {
-          if (mine.has(n) || existsSync(kept + n)) return
-          await get(`${base}assets/${n}`).then((b) => writeFileSync(kept + n, b)).catch((e: Error) => console.log(`keep-assets: ${e.message}`))
+          const had = mine.has(n) ? dist + n : existsSync(kept + n) ? kept + n : ''
+          try {
+            const code = had ? readFileSync(had) : await get(`${base}assets/${n}`)
+            if (!had) writeFileSync(kept + n, code)
+            return n.endsWith('.js') ? [...names(code.toString('utf8'))] : []
+          } catch (e) {
+            console.log(`keep-assets: ${(e as Error).message}`)
+            return []
+          }
         }),
       )
-    await fetchAll(first)
-    const more = new Set<string>()
-    for (const n of first.filter((f) => f.endsWith('.js'))) for (const m of names((await get(`${base}assets/${n}`)).toString('utf8'))) more.add(m)
-    await fetchAll([...more])
+      list = [...new Set(found.flat())].filter((n) => !seen.has(n))
+    }
   } catch (e) {
     console.log(`keep-assets: live page not read (${(e as Error).message})`)
   }

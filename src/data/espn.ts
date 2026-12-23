@@ -4,6 +4,7 @@
 // (the GitHub Action that prebuilds sports.json). Pure functions, no DOM.
 import type { Fetcher } from './adapters'
 import { pickTv } from './tv.ts'
+import { zoneDay, zoneFormat } from '../lib/dates.ts'
 
 export const TEAM = { id: '18', abbr: 'NY', slug: 'ny' }
 const ESPN = 'https://www.espn.com'
@@ -208,11 +209,11 @@ const tvOf = (b: any[] | undefined, side?: 'home' | 'away') => pickTv(b, { side,
 
 /** YYYYMMDD in US Eastern time (the NBA's calendar day), offset by `plus` days. */
 export function etDate(plus = 0, now = Date.now()) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now + plus * 864e5)).replace(/-/g, '')
+  return zoneDay('America/New_York', now + plus * 864e5).replace(/-/g, '')
 }
 
 /** Hour of the day (0-23) in US Eastern time. */
-export const etHour = (now = Date.now()) => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date(now)))
+export const etHour = (now = Date.now()) => Number(zoneFormat('en-US', 'America/New_York', { hour: 'numeric', hourCycle: 'h23' }).format(now))
 /** Before 6 AM Eastern, last night's late games are still tonight's games to a fan. */
 export const lateNight = (now = Date.now()) => etHour(now) < 6
 

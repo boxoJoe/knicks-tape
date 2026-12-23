@@ -77,11 +77,13 @@ function Bills({ stories, open }: { stories: Story[]; open: (s: Story) => void }
   const rows = useMemo(() => {
     const votes = new Map<string, Vote[]>()
     for (const v of reg.votes) if (v.bill) votes.set(billKey(v.bill), [...(votes.get(billKey(v.bill)) ?? []), v])
+    const texts = stories.map((s) => ({ s, text: `${s.title} ${s.dek ?? ''}`, low: `${s.title} ${s.dek ?? ''}`.toLowerCase() }))
     return reg.bills
       .map((b: Bill) => {
-        const name = billName(b.title)
+        const name = billName(b.title)?.toLowerCase()
+        const digits = b.number.match(/\d+/)?.[0] ?? '' // cheap to look for, so the full pattern runs on few stories
         const numRe = new RegExp(`\\b${b.number.replace(/[.\s]+/g, '\\.?\\s?')}\\b`, 'i')
-        const hits = stories.filter((s) => numRe.test(`${s.title} ${s.dek ?? ''}`) || (name ? `${s.title} ${s.dek ?? ''}`.toLowerCase().includes(name.toLowerCase()) : false))
+        const hits = texts.filter((t) => (t.text.includes(digits) && numRe.test(t.text)) || (name ? t.low.includes(name) : false)).map((t) => t.s)
         return { b, stage: b.detail?.law ? 5 : billStage(b.latest), votes: votes.get(billKey(b.number)) ?? [], news: hits.slice(0, 3), newsCount: hits.length }
       })
       .sort((x, y) => y.stage - x.stage || y.b.date.localeCompare(x.b.date))

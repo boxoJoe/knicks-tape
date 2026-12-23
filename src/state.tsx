@@ -140,16 +140,20 @@ function useFeeds(enabledIds: string[], cfg: BrandConfig) {
   const [feed, setFeed] = useState<FeedResult>(() => snapshotResult(cfg) ?? EMPTY)
   const [refreshing, setRefreshing] = useState(false)
   const key = enabledIds.join(',')
+  const moreIn = useRef<string | null>(null)
 
   const refresh = useCallback(async () => {
     setRefreshing(true)
     const r = await refreshFeeds(new Set(key.split(',')), cfg)
-    if (r) setFeed(r)
+    // The same file as last time leaves the screen alone.
+    if (r) setFeed((cur) => (cur.updatedAt === r.updatedAt && cur.mode === r.mode ? cur : r))
     setRefreshing(false)
-    // The front file is on screen; now bring in the older stories behind it.
-    if (r && cfg.moreFile) {
+    // The front file is on screen; now bring in the older stories behind it, once per file.
+    if (r && cfg.moreFile && moreIn.current !== r.updatedAt) {
       const more = await fetchMore(cfg, r.updatedAt ?? '')
-      if (more) setFeed((cur) => (cur.updatedAt === r.updatedAt ? { ...cur, stories: dedupe([...cur.stories, ...more.stories]) } : cur))
+      if (!more) return
+      moreIn.current = r.updatedAt
+      setFeed((cur) => (cur.updatedAt === r.updatedAt ? { ...cur, stories: dedupe([...cur.stories, ...more.stories]) } : cur))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
@@ -174,8 +178,8 @@ function useFeeds(enabledIds: string[], cfg: BrandConfig) {
       }
     }
     tick()
-    const id = setInterval(tick, cfg.daily ? 15 * 60e3 : REFRESH_MS)
     const onVisible = () => document.visibilityState === 'visible' && tick()
+    const id = setInterval(onVisible, cfg.daily ? 15 * 60e3 : REFRESH_MS)
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       clearInterval(id)

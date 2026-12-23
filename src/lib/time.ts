@@ -1,3 +1,5 @@
+import { clockText, dateText } from './dates'
+
 export function ago(iso: string) {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
   if (m < 1) return 'now'
@@ -8,8 +10,7 @@ export function ago(iso: string) {
 }
 
 export function gameTime(iso: string) {
-  const d = new Date(iso)
-  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  return clockText(iso)
 }
 
 /** "Tonight", "Tomorrow", or the date. A game still being played (`live`) stays "Tonight" after midnight. */
@@ -20,7 +21,7 @@ export function gameDay(iso: string, live = false) {
   if (diff === 0) return 'Tonight'
   if (diff === 1) return 'Tomorrow'
   if (diff === -1) return live ? 'Tonight' : 'Yesterday'
-  return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
+  return dateText(d, { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
 export function countdown(iso: string) {

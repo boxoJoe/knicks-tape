@@ -8,7 +8,7 @@
 // of the site itself (a type error, say) fails the run, and then GitHub Pages
 // keeps serving the last site that built.
 //   node scripts/build-web.ts            (ONLY=ufc,golf runs just those apps' steps, for testing)
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { SITE_FILES, usable } from './site-files.ts'
 
@@ -77,20 +77,34 @@ const only = (process.env.ONLY ?? '').split(',').filter(Boolean)
 const failed: string[] = []
 const t0 = Date.now()
 
-for (const step of STEPS) {
-  if (only.length && !only.includes(step.app)) continue
+/** Runs one step to its end or its time limit; its output is printed in one piece, since two steps run at a time. */
+function runStep(step: Step): Promise<{ out: string; problem: string }> {
+  return new Promise((done) => {
+    const out: Buffer[] = []
+    let problem = ''
+    const child = spawn(process.execPath, [`${root}scripts/${step.script}`], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...step.env } })
+    const timer = setTimeout(() => {
+      problem = `stopped after ${step.limit ?? 4} minutes`
+      child.kill('SIGKILL')
+    }, (step.limit ?? 4) * 60e3)
+    child.stdout.on('data', (d: Buffer) => out.push(d))
+    child.stderr.on('data', (d: Buffer) => out.push(d))
+    child.on('error', (e) => (problem ||= e.message))
+    child.on('close', (code, signal) => {
+      clearTimeout(timer)
+      if (code !== 0) problem ||= `exited with ${signal ?? `code ${code}`}`
+      done({ out: Buffer.concat(out).toString('utf8'), problem })
+    })
+  })
+}
+
+async function doStep(step: Step) {
   const before = new Map(step.writes.map((f) => [f, existsSync(root + f) ? readFileSync(root + f) : null]))
   const started = Date.now()
-  console.log(`\n=== ${step.name} (scripts/${step.script}) ===`)
-  const r = spawnSync(process.execPath, [`${root}scripts/${step.script}`], {
-    cwd: root,
-    stdio: 'inherit',
-    env: { ...process.env, ...step.env },
-    timeout: (step.limit ?? 4) * 60e3,
-    killSignal: 'SIGKILL',
-  })
+  const r = await runStep(step)
+  let { problem } = r
   const secs = Math.round((Date.now() - started) / 1000)
-  let problem = r.error && (r.error as NodeJS.ErrnoException).code === 'ETIMEDOUT' ? `stopped after ${step.limit ?? 4} minutes` : r.error ? r.error.message : r.status !== 0 ? `exited with ${r.signal ?? `code ${r.status}`}` : ''
+  console.log(`\n=== ${step.name} (scripts/${step.script}) ===\n${r.out.trimEnd()}`)
   if (!problem) {
     // A file that was there before must still be good JSON with something in it.
     const bad = step.writes.filter((f) => f.endsWith('.json') && existsSync(root + f) && before.get(f) && !usable(readFileSync(root + f, 'utf8')) && usable(before.get(f)!.toString('utf8')))
@@ -105,6 +119,16 @@ for (const step of STEPS) {
     warn(`${step.name} failed`, `${problem}; kept the last good copy`)
   } else console.log(`=== ${step.name}: done in ${secs}s ===`)
 }
+
+// Two lines of steps side by side. Currents reads grid operators and FERC, which nothing else
+// does, and takes about as long as all the other apps together. The rest stay one after
+// another on purpose: they share Google News, YouTube and ESPN, which refuse bursts. No step
+// in one line reads or writes a file of the other's.
+const steps = STEPS.filter((s) => !only.length || only.includes(s.app))
+const line = async (list: Step[]) => {
+  for (const s of list) await doStep(s)
+}
+await Promise.all([line(steps.filter((s) => s.app === 'currents')), line(steps.filter((s) => s.app !== 'currents'))])
 
 console.log(`\nData steps finished in ${Math.round((Date.now() - t0) / 1000)}s${failed.length ? `; kept last copies for: ${failed.join(', ')}` : ', all fresh'}`)
 

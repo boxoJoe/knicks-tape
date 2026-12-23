@@ -8,8 +8,9 @@ import { Block, Cols } from '../../components/Cols'
 import { SeasonStrip } from '../../components/Charts'
 import { useApp } from '../../state'
 import { Logo, openGame, TeamBar, tipTime, usePick } from './parts'
+import { dateText, zoneDay } from '../../lib/dates'
 
-const etDay = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso))
+const etDay = (iso: string) => zoneDay('America/New_York', new Date(iso))
 const TYPE: Record<SlimGame['ty'], string> = { pre: 'Preseason', reg: '', post: 'Playoffs', cup: 'NBA Cup' }
 
 export function NbaSchedule() {
@@ -43,7 +44,7 @@ function TeamSeason({ id, games }: { id: string; games: SlimGame[] }) {
     return { g, home, us, them, res, rec: res ? `${w}-${l}` : '' }
   })
   const list = rows.filter((r) => only === 'all' || (only === 'done' ? r.g.st === 'post' : r.g.st !== 'post'))
-  const month = (iso: string) => new Date(iso).toLocaleDateString([], { month: 'long', year: 'numeric' })
+  const month = (iso: string) => dateText(iso, { month: 'long', year: 'numeric' })
   const months = new Map<string, typeof list>()
   for (const r of only === 'done' ? [...list].reverse() : list) months.set(month(r.g.t), [...(months.get(month(r.g.t)) ?? []), r])
   const nextId = rows.find((r) => r.g.st !== 'post')?.g.id
@@ -80,7 +81,7 @@ function TeamSeason({ id, games }: { id: string; games: SlimGame[] }) {
           return (
             <li key={g.id} id={`ns-${g.id}`} className={g.st === 'in' ? 'in' : ''}>
               <button onClick={() => openGame(g.id, setNbaGameId)}>
-                <span className="ns-d">{new Date(g.t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+                <span className="ns-d">{dateText(g.t, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
                 <span className="ns-o">
                   {home ? 'vs' : '@'} <Logo id={opp} size={18} /> {nbaTeam(opp)?.short}
                   {TYPE[g.ty] && <small className="ns-ty">{TYPE[g.ty]}</small>}

@@ -99,7 +99,10 @@ export const BLUESKY: Account[] = [
   { handle: 'yossigozlan.bsky.social', name: 'Yossi Gozlan', role: 'Salary cap analyst', ...MIXED },
 ]
 
-export const sourceById = (id: string) => SOURCES.find((s) => s.id === id) ?? UFC_SOURCES.find((s) => s.id === id) ?? GOLF_SOURCES.find((s) => s.id === id) ?? GIANTS_SOURCES.find((s) => s.id === id) ?? NYY_SOURCES.find((s) => s.id === id) ?? REGISTER_SOURCES.find((s) => s.id === id) ?? STRIP_SOURCES.find((s) => s.id === id) ?? CURRENTS_SOURCES.find((s) => s.id === id) ?? SNAP_SOURCES.find((s) => s.id === id) ?? NBA_SOURCES.find((s) => s.id === id) ?? SOURCES[0]
+// Called for every story on every ranking pass, so ids are looked up in a map. An id in two lists belongs to the first.
+const byId = new Map<string, Source>()
+for (const s of [...SOURCES, ...UFC_SOURCES, ...GOLF_SOURCES, ...GIANTS_SOURCES, ...NYY_SOURCES, ...REGISTER_SOURCES, ...STRIP_SOURCES, ...CURRENTS_SOURCES, ...SNAP_SOURCES, ...NBA_SOURCES]) if (!byId.has(s.id)) byId.set(s.id, s)
+export const sourceById = (id: string) => byId.get(id) ?? SOURCES[0]
 
 export const KIND_LABEL: Record<Source['kind'], string> = {
   news: 'News',

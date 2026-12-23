@@ -8,6 +8,7 @@ import { sourceById } from '../../data/sources'
 import type { Post, Story } from '../../data/types'
 import { useApp } from '../../state'
 import { fmtTime, notCongressGov, outletOf, useRegisterFeed, useRegisterPosts } from './parts'
+import { dateText } from '../../lib/dates'
 
 type Item = { t: string; story?: Story; post?: Post }
 type F = 'all' | 'breaking' | 'stories' | 'posts' | 'official'
@@ -49,7 +50,7 @@ export function WireList({ items, open, activeId }: { items: Item[]; open: (s: S
       <ol className="wire">
         {items.map((i) => {
           const d = new Date(i.t)
-          const hour = d.toLocaleString([], { weekday: 'short', hour: 'numeric' })
+          const hour = dateText(d, { weekday: 'short', hour: 'numeric' })
           const head = hour !== lastHour
           lastHour = hour
           const s = i.story

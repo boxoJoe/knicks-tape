@@ -11,6 +11,8 @@ import { Block, Cols } from '../../components/Cols'
 import { useApp } from '../../state'
 import { useFeed } from '../Today'
 import { ago } from '../../lib/time'
+import { clockText, dateText } from '../../lib/dates'
+import { lastAnswer } from '../../lib/lastAnswer'
 import '../../register.css'
 
 export function RegisterMark({ size = 40 }: { size?: number }) {
@@ -134,22 +136,32 @@ export function burstIds(list: Story[], outlet: (s: Story) => string) {
   return ids
 }
 
+const registerFeed = lastAnswer((list: Story[]) => {
+  const clean = list
+    .filter((s) => !offbeat(s.title, s.tags) && !socialOutlet(s.outlet) && !magFiller(s))
+    .map((s) => (isLongRead(s) ? { ...s, tags: [...s.tags, 'feature' as StoryTag] } : s))
+  const burst = burstIds(clean, outletOf)
+  return burst.size ? clean.map((s) => (burst.has(s.id) && !s.tags.includes('breaking') ? { ...s, tags: [...s.tags, 'breaking' as StoryTag] } : s)) : clean
+})
+const registerRanked = lastAnswer((list: Story[]) => rankRegister(list, outletOf))
+/** Panes shared with the sports apps ask for these lists too, and there never use them. */
+const useOwnDesk = () => {
+  const { brand } = useApp()
+  return brand === 'register' || brand === 'currents'
+}
+
 /** The Register's stories: sports and lifestyle items out, bursts of coverage flagged as breaking. */
 export function useRegisterFeed() {
   const list = useFeed('all')
-  return useMemo(() => {
-    const clean = list
-      .filter((s) => !offbeat(s.title, s.tags) && !socialOutlet(s.outlet) && !magFiller(s))
-      .map((s) => (isLongRead(s) ? { ...s, tags: [...s.tags, 'feature' as StoryTag] } : s))
-    const burst = burstIds(clean, outletOf)
-    return burst.size ? clean.map((s) => (burst.has(s.id) && !s.tags.includes('breaking') ? { ...s, tags: [...s.tags, 'breaking' as StoryTag] } : s)) : clean
-  }, [list])
+  const on = useOwnDesk()
+  return useMemo(() => (on ? registerFeed(list) : list), [list, on])
 }
 
 /** The Register's ranked stories: fresh, breaking first, the most reliable newsrooms boosted (register-quality.ts). */
 export function useRegisterStories() {
   const list = useRegisterFeed()
-  return useMemo(() => rankRegister(list, outletOf), [list])
+  const on = useOwnDesk()
+  return useMemo(() => (on ? registerRanked(list) : list), [list, on])
 }
 
 /** Newsroom posts, minus the sports and lifestyle ones. */
@@ -240,8 +252,8 @@ export function ExtLink({ href, children, className }: { href: string; children:
   )
 }
 
-export const fmtDate = (iso: string, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) => (iso ? new Date(iso).toLocaleDateString([], opts) : '')
-export const fmtTime = (iso: string) => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '')
+export const fmtDate = (iso: string, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) => (iso ? dateText(iso, opts) : '')
+export const fmtTime = (iso: string) => (iso ? clockText(iso) : '')
 export const pct = (p: number) => `${Math.round(p * 100)}%`
 
 // A conflict tapped on the front page opens the World desk on that conflict's stories.

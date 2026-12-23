@@ -6,6 +6,7 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EMPTY_REGISTER, fetchLive, type RegisterData } from './register'
+import { firstCopy, published } from './published'
 import { useLastSeen } from '../lib/lastSeen'
 import { load, save, usePersistent } from '../lib/storage'
 
@@ -39,11 +40,8 @@ export function useRegisterState(active: boolean) {
     if (busy.current || offline) return
     busy.current = true
     try {
-      if (!Capacitor.isNativePlatform() && !import.meta.env.DEV) {
-        const r = await fetch(`${new URL('./', location.href)}register.json?t=${Date.now()}`, { cache: 'no-store' }).catch(() => null)
-        const built = r?.ok ? ((await r.json()) as RegisterData) : null
-        if (built?.updatedAt && built.updatedAt > latest.current.updatedAt) setReg({ ...EMPTY_REGISTER, ...built })
-      }
+      const built = await published<RegisterData>('register.json')
+      if (built?.updatedAt && built.updatedAt > latest.current.updatedAt) setReg({ ...EMPTY_REGISTER, ...built })
       const live = await fetchLive(Capacitor.isNativePlatform() ? nativeGet : webGet)
       setReg((cur) => {
         const next: RegisterData = {
@@ -66,8 +64,8 @@ export function useRegisterState(active: boolean) {
     if (!active) return
     let alive = true
     ;(async () => {
-      const bundled = (await import('./register.json')).default as unknown as RegisterData
-      if (alive && bundled.updatedAt) setReg((cur) => (cur.updatedAt ? cur : { ...EMPTY_REGISTER, ...bundled }))
+      const bundled = import.meta.env.MODE === 'web' ? await firstCopy<RegisterData>('register.json') : ((await import('./register.json')).default as unknown as RegisterData)
+      if (alive && bundled?.updatedAt) setReg((cur) => (cur.updatedAt ? cur : { ...EMPTY_REGISTER, ...bundled }))
       const cached = await load<RegisterData | null>('registerCache', null)
       if (alive && cached?.updatedAt && cached.updatedAt > latest.current.updatedAt) setReg({ ...EMPTY_REGISTER, ...cached })
       refreshRegister()
