@@ -9,6 +9,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { offbeat, socialOutlet } from '../src/data/adapters.ts'
 import { CONFLICTS, type RegisterData } from '../src/data/register.ts'
+import { isLongRead, MAG_KEEP_H } from '../src/data/register-quality.ts'
+import { sourceById } from '../src/data/sources.ts'
 import type { Post, Story, Video } from '../src/data/types.ts'
 
 const DATA = new URL('../src/data/', import.meta.url).pathname
@@ -22,7 +24,9 @@ const read = <T,>(path: string, fallback: T): T => {
   }
 }
 
-const KEEP_H = 40 // hours a story stays on file
+const KEEP_H = 40 // hours a story stays on file (magazine pieces: MAG_KEEP_H)
+const mag = (s: Story) => !!sourceById(s.sourceId).mag
+const FEATURES = 60 // long reads that ride in the front file
 const FRONT = 320 // stories in the file the front page loads first
 const BUCKET = 6 * 3600e3
 const now = Date.now()
@@ -45,22 +49,25 @@ const old = read<{ stories: Story[] }>(CACHE + 'register-archive.json', { storie
 const firstSeen = new Map(old.map((s) => [s.id, s.seenAt]))
 const byId = new Map<string, Story>()
 const age = (s: Story) => now - new Date(s.publishedAt).getTime()
-for (const s of old) if (age(s) < KEEP_H * 3600e3 && !offbeat(s.title, s.tags) && !socialOutlet(s.outlet)) byId.set(s.id, s)
+for (const s of old) if (age(s) < (mag(s) ? MAG_KEEP_H : KEEP_H) * 3600e3 && !offbeat(s.title, s.tags) && !socialOutlet(s.outlet)) byId.set(s.id, s)
 for (const s of fresh) {
+  if (mag(s) && age(s) >= MAG_KEEP_H * 3600e3) continue
   // "First seen" is only news when the story is itself new; an old item from a newly read feed keeps its own time.
   const seenAt = firstSeen.get(s.id) ?? (hadArchive && age(s) < 6 * 3600e3 ? nowIso : s.publishedAt)
   byId.set(s.id, { ...s, seenAt })
 }
 // The same headline from the same outlet under a new link is one story.
 const seenTitle = new Set<string>()
-const all = [...byId.values()]
+const filed = [...byId.values()]
   .filter((s) => age(s) > -3600e3)
   .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
   .filter((s) => {
     const k = `${s.sourceId}|${s.outlet ?? ''}|${s.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 70)}`
     return !seenTitle.has(k) && seenTitle.add(k)
   })
-  .slice(0, 3000)
+// The size limit is for the news; it must not push out magazine pieces from earlier in the week.
+let room = 3000
+const all = filed.filter((s) => mag(s) || room-- > 0)
 writeFileSync(CACHE + 'register-archive.json', JSON.stringify({ stories: all }))
 
 // 3. conflict lines: share of the file's stories about each conflict, in 6-hour steps over 7 days
@@ -70,7 +77,8 @@ const floor = (t: number) => Math.floor(t / BUCKET) * BUCKET
 const counted: Buckets = {}
 for (const s of all) {
   const t = new Date(s.publishedAt).getTime()
-  if (Number.isNaN(t)) continue
+  // (magazine pieces outlive the window; counting them would redraw settled steps)
+  if (Number.isNaN(t) || age(s) >= KEEP_H * 3600e3) continue
   const k = String(floor(t))
   const b = (counted[k] ??= { total: 0 })
   b.total++
@@ -95,7 +103,9 @@ if (reg.updatedAt) {
 }
 
 // 4. front file first, the rest behind it
-const front = all.slice(0, FRONT)
+const lead = new Set(all.slice(0, FRONT))
+for (const s of all.filter(isLongRead).slice(0, FEATURES)) lead.add(s)
+const front = all.filter((s) => lead.has(s))
 writeFileSync(DATA + 'register-snapshot.json', JSON.stringify({ generatedAt: snap.generatedAt, stories: front, videos: snap.videos ?? [], posts, more: all.length - front.length }))
-writeFileSync(DATA + 'register-more.json', JSON.stringify({ generatedAt: snap.generatedAt, stories: all.slice(FRONT) }))
+writeFileSync(DATA + 'register-more.json', JSON.stringify({ generatedAt: snap.generatedAt, stories: all.filter((s) => !lead.has(s)) }))
 console.log(`register-post: ${all.length} stories on file (${front.length} in the front file, ${all.length - front.length} behind it), ${before - fresh.length} sports/lifestyle dropped, ${(snap.posts?.length ?? 0) - posts.length} posts dropped, conflict lines over ${steps.length} steps`)

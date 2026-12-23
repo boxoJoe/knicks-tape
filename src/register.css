@@ -326,3 +326,15 @@ span.odds { display: grid; grid-template-columns: minmax(60px, 40%) 1fr 40px aut
 .reg-outlets .more { display: block; font-weight: 700; border-bottom: 0; }
 /* folded: the label sits above, so the headlines and their dropdown get the full width */
 @media (max-width: 599px) { .reg-breaking { grid-template-columns: 1fr; } .reg-breaking > b { justify-self: start; } }
+
+/* ---- long reads: magazine features on the front page ---- */
+
+.reg-long-row { display: grid; grid-template-columns: 1fr auto; align-items: start; border-bottom: 1px solid var(--line); }
+.reg-long-row.on { background: var(--surface); }
+.reg-long-main { display: grid; gap: 4px; padding: 9px 0; text-align: start; min-width: 0; }
+.reg-long-src { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); white-space: nowrap; min-width: 0; }
+.reg-long-src b { color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+.reg-long-main strong { font: 700 17px/1.25 var(--serif); }
+.reg-long-row.lead strong { font-size: 22px; line-height: 1.18; letter-spacing: -0.01em; }
+.reg-long-dek { color: var(--muted); font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.reg-long-row.lead .reg-long-dek { -webkit-line-clamp: 4; font-size: 15px; }

@@ -21,7 +21,14 @@ function useAppState(brand: Brand) {
   const cfg = BRANDS[brand]
   const k = cfg.keys
   const all = cfg.sources.map((s) => s.id)
-  const [enabled, setEnabled] = usePersistent<string[]>(`${k}enabled`, all)
+  const [savedOn, setSavedOn] = usePersistent<string[]>(`${k}enabled`, all)
+  // A source list saved before a source existed can't mention it: sources marked `late` are on
+  // unless the reader has switched them off, which is remembered separately.
+  const [lateOff, setLateOff] = usePersistent<string[]>(`${k}lateOff`, [])
+  const enabled = useMemo(() => {
+    const late = new Set(cfg.sources.filter((s) => s.late).map((s) => s.id))
+    return [...savedOn.filter((id) => !late.has(id)), ...[...late].filter((id) => !lateOff.includes(id))]
+  }, [savedOn, lateOff, cfg])
   const [subscribed, setSubscribed] = usePersistent<string[]>(`${k}subscribed`, [])
   const [saved, setSaved] = usePersistent<string[]>(`${k}saved`, [])
   const [hidePaywalled, setHidePaywalled] = usePersistent(`${k}hidePaywalled`, false)
@@ -58,7 +65,7 @@ function useAppState(brand: Brand) {
     enabled: useMemo(() => new Set(enabled), [enabled]),
     subscribed: useMemo(() => new Set(subscribed), [subscribed]),
     saved: useMemo(() => new Set(saved), [saved]),
-    toggleEnabled: toggle(enabled, setEnabled),
+    toggleEnabled: (id: string) => (cfg.sources.find((s) => s.id === id)?.late ? toggle(lateOff, setLateOff) : toggle(savedOn, setSavedOn))(id),
     toggleSubscribed: toggle(subscribed, setSubscribed),
     toggleSaved: toggle(saved, setSaved),
     hidePaywalled,
