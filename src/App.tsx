@@ -76,7 +76,7 @@ import { Dockets } from './screens/currents/Dockets'
 import { Meetings } from './screens/currents/Meetings'
 import { Planning } from './screens/currents/Planning'
 import { Brattle } from './screens/currents/Brattle'
-import { News } from './screens/currents/News'
+import { News, NewsRail } from './screens/currents/News'
 import { SnapMark } from './components/SnapArt'
 import { SnapGame } from './screens/snap/SnapGame'
 import { SnapScores } from './screens/snap/SnapScores'
@@ -431,6 +431,8 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [split])
   const nav = NAV.find((n) => n.id === route)!
+  // Pages that open on their own masthead: the logo floats over it.
+  const masthead = route === L.home || route === 'cur-news'
 
   const screen = (() => {
     switch (route) {
@@ -541,7 +543,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'cur-brattle':
         return <Brattle open={open} activeId={story?.id} />
       case 'cur-news':
-        return <News open={open} activeId={story?.id} />
+        return <News open={open} activeId={story?.id} wide={posture === 'wide'} go={(r) => go(r as Route)} />
       case 'cur-beat':
         return <Beat open={open} activeId={story?.id} />
       case 'cur-saved':
@@ -691,6 +693,8 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   const aside =
     brand === 'strip' ? (
       <StripRail />
+    ) : route === 'cur-news' ? (
+      <NewsRail go={goAny} open={open} />
     ) : route !== L.home ? (
       <SidePane kind={sideKind(route)} open={open} pick={pick} />
     ) : brand === 'register' ? (
@@ -719,8 +723,8 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
           <span>{ptr.busy ? 'Refreshing…' : ptr.armed ? 'Release to refresh' : 'Pull to refresh'}</span>
           {feed.updatedAt && !ptr.busy && <small>Updated {new Date(feed.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</small>}
         </div>
-        <header className={route === L.home ? 'top floating' : 'top'}>
-          <h1>{route === L.home ? '' : nav.title}</h1>
+        <header className={masthead ? 'top floating' : 'top'}>
+          <h1>{masthead ? '' : nav.title}</h1>
           <button className="bb" aria-label="Bing bong, switch apps" aria-haspopup="dialog" onClick={onLogo}>
             <BrandMark brand={brand} size={36} />
           </button>

@@ -7,7 +7,7 @@ import { Icon } from '../../components/Icon'
 import { PostRow } from '../../components/Social'
 import { SourceBar } from '../../components/SourceBar'
 import { BreakingRows, VersionList } from '../../components/Topics'
-import { clusterStories, CONFLICTS, REGIONS, type Cluster } from '../../data/register'
+import { clusterStories, CONFLICTS, REGIONS, type Cluster, type RegisterData } from '../../data/register'
 import { longReads } from '../../data/register-quality'
 import { sourceById } from '../../data/sources'
 import { frontPage } from '../../data/storytools'
@@ -115,12 +115,12 @@ export function MostCovered({ clusters, open, hours = 12, outlet = outletOf }: {
   )
 }
 
-/** Feature-length pieces from the magazines: one lead, then a row per outlet, with room to save them for later. */
-function LongReads({ stories, open, activeId, onAll }: { stories: Story[]; open: (s: Story) => void; activeId?: string; onAll: () => void }) {
+/** Pieces worth sitting down with: one lead, then a row per outlet, with room to save them for later. */
+export function LongReads({ stories, open, activeId, onAll, title = 'Long reads', note = 'Magazine features, last 10 days' }: { stories: Story[]; open: (s: Story) => void; activeId?: string; onAll: () => void; title?: string; note?: string }) {
   const app = useApp()
   if (stories.length < 3) return null
   return (
-    <Mod title="Long reads" note="Magazine features, last 10 days" className="reg-long" action={<button className="reg-more" onClick={onAll}>See all</button>}>
+    <Mod title={title} note={note} className="reg-long" action={<button className="reg-more" onClick={onAll}>See all</button>}>
       <Cols max={2} down>
         {stories.slice(0, 6).map((s, i) => {
           const saved = app.saved.has(s.id)
@@ -147,14 +147,14 @@ function LongReads({ stories, open, activeId, onAll }: { stories: Story[]; open:
   )
 }
 
-function DeskBoard({ stories, desk, setDesk }: { stories: Story[]; desk: Desk; setDesk: (d: Desk) => void }) {
+export function DeskBoard<D extends string = Desk>({ stories, desk, setDesk, desks = DESKS as { id: D; label: string }[], colors = DESK_COLOR, tone = '#c8102e' }: { stories: Story[]; desk: D; setDesk: (d: D) => void; desks?: { id: D; label: string }[]; colors?: Partial<Record<StoryTag, string>>; tone?: string }) {
   const day = stories.filter((s) => Date.now() - new Date(s.publishedAt).getTime() < 864e5)
-  const rows = DESKS.filter((d) => d.id !== 'all' && d.id !== 'feature')
-    .map((d) => ({ id: d.id, label: d.label, value: day.filter((s) => s.tags.includes(d.id as StoryTag)).length, color: DESK_COLOR[d.id as StoryTag] }))
+  const rows = desks.filter((d) => d.id !== 'all' && d.id !== 'feature')
+    .map((d) => ({ id: d.id, label: d.label, value: day.filter((s) => s.tags.includes(d.id as StoryTag)).length, color: colors[d.id as StoryTag] }))
     .sort((a, b) => b.value - a.value)
   return (
-    <Mod title="Today's news, by desk" note={<span className="reg-vol">Stories per hour <Spark values={hourly(stories)} w={110} h={26} color="#c8102e" /></span>}>
-      <Bars rows={rows} active={desk} onPick={(id) => setDesk(id === desk ? 'all' : (id as Desk))} />
+    <Mod title="Today's news, by desk" note={<span className="reg-vol">Stories per hour <Spark values={hourly(stories)} w={110} h={26} color={tone} /></span>}>
+      <Bars rows={rows} active={desk} onPick={(id) => setDesk((id === desk ? 'all' : id) as D)} />
     </Mod>
   )
 }
@@ -236,15 +236,10 @@ export function EconomyStrip({ go }: { go?: (r: string) => void }) {
 }
 
 /** What landed while the reader was away: the stories most outlets picked up (minus those already up top), and official actions. */
-function Away({ fresh, shown, since, open, onShow, showing, onDone }: { fresh: Story[]; shown: Set<string>; since: string; open: (s: Story) => void; onShow: () => void; showing: boolean; onDone: () => void }) {
-  const { reg } = useApp()
+export function Away({ fresh, shown, since, open, onShow, showing, onDone, also, outlet = outletOf }: { fresh: Story[]; shown: Set<string>; since: string; open: (s: Story) => void; onShow: () => void; showing: boolean; onDone: () => void; also: string[]; outlet?: (s: Story) => string }) {
   const awayH = (Date.now() - new Date(since).getTime()) / 3600e3
-  const clusters = useMemo(() => (awayH >= 3 ? clusterStories(fresh.filter((s) => !shown.has(s.id)), Math.min(36, awayH + 1), outletOf).slice(0, 5) : []), [fresh, shown, awayH])
+  const clusters = useMemo(() => (awayH >= 3 ? clusterStories(fresh.filter((s) => !shown.has(s.id)), Math.min(36, awayH + 1), outlet).slice(0, 5) : []), [fresh, shown, awayH, outlet])
   if (!fresh.length) return null
-  const votes = reg.votes.filter((v) => v.date > since).length
-  const docs = reg.docs.filter((d) => d.date > since && !/rule/i.test(d.kind)).length
-  const quakes = reg.quakes.filter((q) => q.mag >= 6 && q.time > since).length
-  const also = [votes && `${votes} roll call${votes > 1 ? 's' : ''}`, docs && `${docs} presidential document${docs > 1 ? 's' : ''}`, quakes && `${quakes} M6+ earthquake${quakes > 1 ? 's' : ''}`].filter(Boolean)
   const when = new Date(since).toLocaleString([], awayH > 20 ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { hour: 'numeric', minute: '2-digit' })
   return (
     <section className="reg-since">
@@ -274,9 +269,18 @@ function Away({ fresh, shown, since, open, onShow, showing, onDone }: { fresh: S
   )
 }
 
+/** Official actions since then, for the Away panel. */
+function onRecord(reg: RegisterData, since: string): string[] {
+  const n = (k: number, w: string) => (k ? [`${k} ${w}${k > 1 ? 's' : ''}`] : [])
+  return [
+    ...n(reg.votes.filter((v) => v.date > since).length, 'roll call'),
+    ...n(reg.docs.filter((d) => d.date > since && !/rule/i.test(d.kind)).length, 'presidential document'),
+    ...n(reg.quakes.filter((q) => q.mag >= 6 && q.time > since).length, 'M6+ earthquake'),
+  ]
+}
+
 /** Followed topics, each with its own row: how much was filed today and the newest headline. */
-function Following({ stories, pick, active }: { stories: Story[]; pick: (q: string) => void; active: string }) {
-  const { follows, toggleFollow } = useApp()
+export function Following({ stories, pick, active = '', follows, toggle }: { stories: Story[]; pick: (q: string) => void; active?: string; follows: string[]; toggle: (q: string) => void }) {
   const rows = useMemo(
     () =>
       follows.map((f) => {
@@ -298,7 +302,7 @@ function Following({ stories, pick, active }: { stories: Story[]; pick: (q: stri
               </span>
               <small>{top ? `${top.title} · ${outletOf(top)}, ${ago(top.publishedAt)}` : 'Nothing filed yet'}</small>
             </button>
-            <button className="reg-unfollow" onClick={() => toggleFollow(f)} aria-label={`Stop following ${f}`}>×</button>
+            <button className="reg-unfollow" onClick={() => toggle(f)} aria-label={`Stop following ${f}`}>×</button>
           </li>
         ))}
       </ul>
@@ -355,8 +359,8 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
     <div className="screen today reg-front">
       <Masthead stories={all} />
       <Breaking topics={page.breaking} open={open} />
-      {since && query.length < 2 && fresh.length > 0 && <Away fresh={fresh} shown={page.shown} since={since} open={open} showing={onlyNew} onShow={() => setOnlyNew(!onlyNew)} onDone={() => { setOnlyNew(false); app.markSeen() }} />}
-      <Following stories={all} pick={(f) => searchFor('register', f, app.setSearchQ)} active={query} />
+      {since && query.length < 2 && fresh.length > 0 && <Away fresh={fresh} shown={page.shown} since={since} open={open} showing={onlyNew} onShow={() => setOnlyNew(!onlyNew)} onDone={() => { setOnlyNew(false); app.markSeen() }} also={onRecord(app.reg, since)} />}
+      <Following stories={all} pick={(f) => searchFor('register', f, app.setSearchQ)} active={query} follows={app.follows} toggle={app.toggleFollow} />
       {top && <MostCovered clusters={page.covered} open={open} />}
       {top && <LongReads stories={reads} open={open} activeId={activeId} onAll={() => { setDesk('feature'); setSrc('all') }} />}
       <div className="filters">
