@@ -17,8 +17,8 @@ export const gridName = (id: string) => isoById(id)?.short ?? id
 
 export const kindOf = (f: Facility) => (f.kind === 'sub' ? (SUB_TYPE[f.type] ?? 'Substation') : f.kind === 'line' ? (f.underground ? 'Underground line' : 'Transmission line') : `${f.fuel ? f.fuel[0].toUpperCase() + f.fuel.slice(1) : 'Power'} plant`)
 export const titleOf = (f: Facility) => (f.kind === 'sub' ? shortName(f.name) : f.name)
-const sizeOf = (f: Facility) => (f.kind === 'plant' ? (f.mw >= 1 ? `${Math.round(f.mw).toLocaleString()} MW` : '') : kvText(f.kv))
-const Dot = ({ f }: { f: Facility }) => <i className={`cur-fd ${f.kind}`} style={{ background: f.kind === 'plant' ? (FUEL_COLOR[f.fuel] ?? '#84cc16') : kvColor(f.kv[0]) }} aria-hidden="true" />
+export const sizeOf = (f: Facility) => (f.kind === 'plant' ? (f.mw >= 1 ? `${Math.round(f.mw).toLocaleString()} MW` : '') : kvText(f.kv))
+export const Dot = ({ f }: { f: Facility }) => <i className={`cur-fd ${f.kind}`} style={{ background: f.kind === 'plant' ? (FUEL_COLOR[f.fuel] ?? '#84cc16') : kvColor(f.kv[0]) }} aria-hidden="true" />
 
 const KINDS: { id: Kind | 'all'; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'sub', label: 'Substations' }, { id: 'line', label: 'Lines' }, { id: 'plant', label: 'Plants' }]
 interface Recent { kind: Kind; osm: string; name: string; state: string }

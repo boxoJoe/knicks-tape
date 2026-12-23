@@ -6,8 +6,10 @@ import { useMemo, useState } from 'react'
 import { Block, Cols } from '../../components/Cols'
 import { ISOS, isoById, type Meeting } from '../../data/currents'
 import type { Story } from '../../data/types'
+import { handoff } from '../../data/planning-state'
 import { useApp } from '../../state'
 import { ExtLink, Mod, StoryList } from '../register/parts'
+import { useArrive } from './arrive'
 import { fmtClock, fmtDay, isoColor, untilLabel, useCurrentsStories } from './parts'
 
 const ORGS = [...ISOS.map((i) => ({ id: i.id, label: i.short })), { id: 'FERC', label: 'FERC' }, { id: 'NERC', label: 'NERC' }]
@@ -43,9 +45,15 @@ function Weeks({ meetings }: { meetings: Meeting[] }) {
 
 export function Meetings({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
   const { cur } = useApp()
-  const [org, setOrg] = useState('all')
+  const [asked] = useState(() => {
+    const m = cur.meetings.find((x) => x.id === handoff.meeting)
+    delete handoff.meeting
+    return m
+  })
+  useArrive(asked && `meet-${asked.id}`)
+  const [org, setOrg] = useState(asked?.org ?? 'all')
   const [major, setMajor] = useState(false)
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useState(!!asked)
   const list = useMemo(() => cur.meetings.filter((m) => (org === 'all' || m.org === org) && (!major || BIG.test(m.title)) && new Date(m.start).getTime() > Date.now() - 12 * 3600e3), [cur.meetings, org, major])
   const byDay = useMemo(() => {
     const m = new Map<string, typeof list>()
@@ -94,7 +102,7 @@ export function Meetings({ open, activeId }: { open: (s: Story) => void; activeI
                 </h3>
                 <ul className="cur-meets">
                   {ms.map((m) => (
-                    <li key={m.id} className={BIG.test(m.title) ? 'big' : undefined}>
+                    <li key={m.id} id={`meet-${m.id}`} className={BIG.test(m.title) ? 'big' : undefined}>
                       <span className="cur-when">{m.allDay ? <small>all day</small> : <b>{fmtClock(m.start)}</b>}</span>
                       <i className="cur-tag" style={{ background: isoColor(m.org) }}>
                         {isoById(m.org)?.short ?? m.org}

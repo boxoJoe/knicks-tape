@@ -13,6 +13,7 @@ import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { ExtLink, Mod, outletOf, StoryList } from '../register/parts'
 import { fmtDay, untilLabel, useCurrentsStories, useWidth } from './parts'
+import { useArrive } from './arrive'
 import { dayText } from './planning-parts'
 import { PlanProjects } from './PlanProjects'
 import { RateDesk } from './RateCases'
@@ -116,9 +117,9 @@ function Docs({ docs }: { docs: PlanDoc[] }) {
   )
 }
 
-function RegionCard({ r, plan, projects, rates, stories, open, show }: { r: PlanningRegion; plan?: PlanRegion; projects: boolean; rates: number; stories: Story[]; open: (s: Story) => void; show: (v: PlanView, region: string) => void }) {
+function RegionCard({ r, plan, projects, rates, stories, open, show, start = false }: { r: PlanningRegion; start?: boolean; plan?: PlanRegion; projects: boolean; rates: number; stories: Story[]; open: (s: Story) => void; show: (v: PlanView, region: string) => void }) {
   const { cur } = useApp()
-  const [cases, setCases] = useState(false)
+  const [cases, setCases] = useState(start)
   const news = stories.filter((s) => Date.now() - Date.parse(s.publishedAt) < 90 * 864e5 && r.words.test(`${s.title} ${s.dek ?? ''}`) && (s.tags.includes('transmission') || s.tags.includes('planning'))).slice(0, 2)
   const now = new Date().toISOString()
   const meeting = cur.meetings.filter((m) => m.org === r.id && m.start > now && PLAN_MEETING.test(m.title)).sort((a, b) => a.start.localeCompare(b.start))[0]
@@ -192,6 +193,12 @@ function RegionCard({ r, plan, projects, rates, stories, open, show }: { r: Plan
 
 function Regions({ planning, stories, open, show }: { planning: PlanningData; stories: Story[]; open: (s: Story) => void; show: (v: PlanView, region: string) => void }) {
   const rates = useRates()
+  const [asked] = useState(() => {
+    const c = handoff.card
+    delete handoff.card
+    return c
+  })
+  useArrive(asked && `region-${asked.region}`)
   const [sel, setSel] = useState('')
   const [kind, setKind] = useState<'all' | 'nm' | 'mkt'>('all')
   const regions = REGIONS.filter((r) => kind === 'all' || (kind === 'nm' ? !r.market : r.market))
@@ -231,7 +238,7 @@ function Regions({ planning, stories, open, show }: { planning: PlanningData; st
       <Cols min={300} max={3} className="cur-regions rowgap">
         {[...regions].sort((a, b) => newest(b).localeCompare(newest(a))).map((r) => (
           <Block key={r.id} w={planning.regions[r.id]?.docs.length ? 4 : 2}>
-            <RegionCard r={r} plan={planning.regions[r.id]} projects={planning.lists.some((l) => l.region === r.id)} rates={rates.cases.filter((c) => c.region === r.id && openCase(c.status)).length} stories={stories} open={open} show={show} />
+            <RegionCard r={r} plan={planning.regions[r.id]} projects={planning.lists.some((l) => l.region === r.id)} rates={rates.cases.filter((c) => c.region === r.id && openCase(c.status)).length} stories={stories} open={open} show={show} start={asked?.region === r.id && asked.cases} />
           </Block>
         ))}
       </Cols>

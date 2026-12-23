@@ -4,16 +4,17 @@
 // with their comment dates, the newest RTO/ISO filings, and FERC coverage.
 import { useMemo, useState } from 'react'
 import { Block, Cols } from '../../components/Cols'
-import { baseDocket, DOCKETS, docketUrl, isoById, type Filing } from '../../data/currents'
+import { baseDocket, DOCKETS, docketUrl, isoById, type CurrentsData, type Filing } from '../../data/currents'
 import type { Story } from '../../data/types'
 import { useApp } from '../../state'
-import { fercDocText } from '../../data/currents-state'
+import { readRule } from '../../data/currents-read'
 import { ago } from '../../lib/time'
+import { handoff, useRates } from '../../data/planning-state'
 import { ExtLink, Mod, outletOf, StoryList } from '../register/parts'
 import { useHot } from '../../data/currents-hot-state'
-import { hotOf, type HotData } from '../../data/currents-hot'
+import { documentUrl, hotOf, type HotData } from '../../data/currents-hot'
 import { HotBadge, HotFilings } from './HotFilings'
-import { RateWatch } from './RateCases'
+import { CaseRow, RateWatch } from './RateCases'
 import { fmtClock, fmtDay, isoColor, untilLabel, useCurrentsStories } from './parts'
 
 type Scope = 'rto' | 'rules' | 'hot' | 'all'
@@ -112,6 +113,98 @@ function FilingRow({ f, followed, hot = 0, showDue = false }: { f: Filing; hot?:
   )
 }
 
+type DocketView = ReturnType<typeof docketView>
+/** Everything on file about one docket. */
+function docketView(d: { docket: string; title: string; note: string }, cur: CurrentsData, stories: Story[]) {
+  const nowIso = new Date().toISOString()
+  const filings = cur.filings.filter((f) => baseDocket(f.docket) === d.docket).sort((a, b) => (b.filed ?? '').localeCompare(a.filed ?? ''))
+  const docs = cur.ferc.filter((x) => x.dockets.some((k) => baseDocket(k) === d.docket))
+  const re = new RegExp(`\\b${d.docket.replace('-', '\\W?')}\\b`, 'i')
+  const news = stories.filter((s) => re.test(`${s.title} ${s.dek ?? ''}`))
+  const agenda = cur.openMeeting?.items.filter((x) => x.dockets.some((k) => baseDocket(k) === d.docket)) ?? []
+  const next = filings.filter((f) => f.comment && f.comment > nowIso).sort((a, b) => a.comment!.localeCompare(b.comment!))[0]
+  // popularity: how much is being written and filed. Coverage counts most, then filings, notices and a place on the agenda.
+  const outlets = new Set(news.map((s) => outletOf(s))).size
+  const heat = news.length * 3 + outlets * 2 + filings.length * 2 + docs.length * 2 + agenda.length * 4
+  return { d, filings, docs, news, agenda, next, heat }
+}
+
+function DocketCard({ v, hot, open, heat = false, full = false }: { v: DocketView; hot: HotData; open: (s: Story) => void; heat?: boolean; /** every document on file, not the newest few */ full?: boolean }) {
+  const { cur, followedDockets, toggleDocket } = useApp()
+  const { d, agenda, next } = v
+  const mine = followedDockets.includes(d.docket)
+  const [filings, docs, news] = full ? [v.filings.slice(0, 12), v.docs.slice(0, 8), v.news.slice(0, 10)] : [v.filings.slice(0, 3), v.docs.slice(0, 2), v.news.slice(0, 3)]
+  const library = full ? (hot.dockets.find((h) => h.docket === d.docket)?.recent ?? []).filter((x) => !filings.some((f) => f.accession === x.id)) : []
+  return (
+    <article className={mine ? 'cur-docket mine' : 'cur-docket'}>
+      <header>
+        {heat && v.heat > 0 && <i className="cur-heat" title="Activity in the last six weeks">{v.heat}</i>}
+        <ExtLink href={docketUrl(d.docket)} className="cur-dk-n">
+          {d.docket}
+        </ExtLink>
+        <strong>{d.title}</strong>
+        <HotBadge n={hotOf(hot, d.docket)} />
+        {/^[A-Z]{2}\d{2}-/.test(d.docket) && (
+          <button className={mine ? 'cur-follow on' : 'cur-follow'} onClick={() => toggleDocket(d.docket)} aria-pressed={mine}>
+            {mine ? 'Following' : 'Follow'}
+          </button>
+        )}
+      </header>
+      {d.note && <p>{d.note}</p>}
+      {agenda.length > 0 && cur.openMeeting && (
+        <p className="cur-flag">
+          On the {fmtDay(cur.openMeeting.date, { month: 'long', day: 'numeric' })} open meeting agenda ({agenda.map((a) => a.item).join(', ')})
+        </p>
+      )}
+      {next && <p className="cur-flag due">Comments due {fmtDay(next.comment!, { weekday: 'short', month: 'short', day: 'numeric' })}, {untilLabel(next.comment!)}</p>}
+      <ul className="cur-mini">
+        {filings.map((f) => (
+          <li key={f.accession ?? f.docket}>
+            <small>{f.filed ? fmtDay(f.filed, { month: 'short', day: 'numeric' }) : ''} · {f.docket}</small> {f.applicant}: {f.description}{full && <> <small><ExtLink href={f.url}>notice</ExtLink></small></>}
+          </li>
+        ))}
+        {library.map((x) => (
+          <li key={x.id}>
+            <small>{fmtDay(`${x.date}T17:00:00Z`, { month: 'short', day: 'numeric' })} · eLibrary</small> <ExtLink href={documentUrl(x.id)}>{x.text}</ExtLink>
+          </li>
+        ))}
+        {docs.map((x) => (
+          <li key={x.id}>
+            <small>{fmtDay(`${x.published}T12:00:00Z`, { month: 'short', day: 'numeric' })} · Federal Register</small> <ExtLink href={x.url}>{x.title}</ExtLink>
+          </li>
+        ))}
+        {news.map((s) => (
+          <li key={s.id}>
+            <small>{ago(s.publishedAt)} · {outletOf(s)}</small>{' '}
+            <button className="cur-linkbtn" onClick={() => open(s)}>
+              {s.title}
+            </button>
+          </li>
+        ))}
+        {!filings.length && !docs.length && !news.length && !library.length && <li className="empty-li">No new filings, notices or coverage in the last six weeks.</li>}
+      </ul>
+    </article>
+  )
+}
+
+/** One docket on its own, when search sends the reader here for it. */
+function DocketFocus({ docket, stories, hot, open, close }: { docket: string; stories: Story[]; hot: HotData; open: (s: Story) => void; close: () => void }) {
+  const { cur } = useApp()
+  const rate = useRates().cases.find((c) => c.docket === docket)
+  const v = useMemo(() => {
+    const known = DOCKETS.find((x) => x.docket === docket)
+    const h = hot.dockets.find((x) => x.docket === docket)
+    const f = cur.filings.find((x) => baseDocket(x.docket) === docket)
+    return docketView(known ?? { docket, title: h?.title ?? rate?.title ?? (f ? `${f.applicant}: ${f.description}` : 'Docket'), note: '' }, cur, stories)
+  }, [docket, cur, stories, hot, rate])
+  return (
+    <Mod title={docket} note="Everything here on this docket" action={<button className="reg-more" onClick={close}>Close</button>}>
+      <DocketCard v={v} hot={hot} open={open} full />
+      {rate && <ul className="cur-rates"><CaseRow c={rate} /></ul>}
+    </Mod>
+  )
+}
+
 function DocketCards({ stories, open, hot }: { stories: Story[]; hot: HotData; open: (s: Story) => void }) {
   const { cur, followedDockets, toggleDocket } = useApp()
   const [add, setAdd] = useState('')
@@ -119,22 +212,10 @@ function DocketCards({ stories, open, hot }: { stories: Story[]; hot: HotData; o
   const cards = [...extra, ...DOCKETS]
   const [sort, setSort] = useState<DocketSort>('active')
   const ranked = useMemo(() => {
-    const nowIso = new Date().toISOString()
-    const rows = cards.map((d, i) => {
-      const filings = cur.filings.filter((f) => baseDocket(f.docket) === d.docket).sort((a, b) => (b.filed ?? '').localeCompare(a.filed ?? ''))
-      const docs = cur.ferc.filter((x) => x.dockets.some((k) => baseDocket(k) === d.docket))
-      const re = new RegExp(d.docket.replace('-', '\\W?'), 'i')
-      const allNews = stories.filter((s) => re.test(`${s.title} ${s.dek ?? ''}`))
-      const agenda = cur.openMeeting?.items.filter((x) => x.dockets.some((k) => baseDocket(k) === d.docket)) ?? []
-      const next = filings.filter((f) => f.comment && f.comment > nowIso).sort((a, b) => a.comment!.localeCompare(b.comment!))[0]
-      // popularity: how much is being written and filed. Coverage counts most, then filings, notices and a place on the agenda.
-      const outlets = new Set(allNews.map((s) => outletOf(s))).size
-      const heat = allNews.length * 3 + outlets * 2 + filings.length * 2 + docs.length * 2 + agenda.length * 4
-      return { d, i, filings, docs, news: allNews.slice(0, 3), newsN: allNews.length, agenda, next, heat }
-    })
+    const rows = cards.map((d, i) => ({ ...docketView(d, cur, stories), i }))
     const by: Record<DocketSort, (a: (typeof rows)[number], b: (typeof rows)[number]) => number> = {
       active: (a, b) => b.heat - a.heat || a.i - b.i,
-      news: (a, b) => b.newsN - a.newsN || b.heat - a.heat || a.i - b.i,
+      news: (a, b) => b.news.length - a.news.length || b.heat - a.heat || a.i - b.i,
       due: (a, b) => (a.next?.comment ?? '9').localeCompare(b.next?.comment ?? '9') || b.heat - a.heat || a.i - b.i,
       list: (a, b) => a.i - b.i,
     }
@@ -169,52 +250,7 @@ function DocketCards({ stories, open, hot }: { stories: Story[]; hot: HotData; o
         <small className="cur-note">{sort === 'active' ? 'Coverage, filings, notices and open-meeting items in the last six weeks.' : sort === 'news' ? 'Stories that name the docket.' : sort === 'due' ? 'Soonest comment date first.' : ''}</small>
       </div>
       <div className="cur-dockets">
-        {ranked.map(({ d, filings, docs, news, agenda, next, heat }) => {
-          const mine = followedDockets.includes(d.docket)
-          return (
-            <article key={d.docket} className={mine ? 'cur-docket mine' : 'cur-docket'}>
-              <header>
-                {heat > 0 && sort !== 'list' && <i className="cur-heat" title="Activity in the last six weeks">{heat}</i>}
-                <ExtLink href={docketUrl(d.docket)} className="cur-dk-n">
-                  {d.docket}
-                </ExtLink>
-                <strong>{d.title}</strong>
-                <HotBadge n={hotOf(hot, d.docket)} />
-                <button className={mine ? 'cur-follow on' : 'cur-follow'} onClick={() => toggleDocket(d.docket)} aria-pressed={mine}>
-                  {mine ? 'Following' : 'Follow'}
-                </button>
-              </header>
-              {d.note && <p>{d.note}</p>}
-              {agenda.length > 0 && cur.openMeeting && (
-                <p className="cur-flag">
-                  On the {fmtDay(cur.openMeeting.date, { month: 'long', day: 'numeric' })} open meeting agenda ({agenda.map((a) => a.item).join(', ')})
-                </p>
-              )}
-              {next && <p className="cur-flag due">Comments due {fmtDay(next.comment!, { weekday: 'short', month: 'short', day: 'numeric' })}, {untilLabel(next.comment!)}</p>}
-              <ul className="cur-mini">
-                {filings.slice(0, 3).map((f) => (
-                  <li key={f.accession ?? f.docket}>
-                    <small>{f.filed ? fmtDay(f.filed, { month: 'short', day: 'numeric' }) : ''} · {f.docket}</small> {f.applicant}: {f.description}
-                  </li>
-                ))}
-                {docs.slice(0, 2).map((x) => (
-                  <li key={x.id}>
-                    <small>{fmtDay(`${x.published}T12:00:00Z`, { month: 'short', day: 'numeric' })} · Federal Register</small> <ExtLink href={x.url}>{x.title}</ExtLink>
-                  </li>
-                ))}
-                {news.map((s) => (
-                  <li key={s.id}>
-                    <small>{ago(s.publishedAt)} · {outletOf(s)}</small>{' '}
-                    <button className="cur-linkbtn" onClick={() => open(s)}>
-                      {s.title}
-                    </button>
-                  </li>
-                ))}
-                {!filings.length && !docs.length && !news.length && <li className="empty-li">No new filings, notices or coverage in the last six weeks.</li>}
-              </ul>
-            </article>
-          )
-        })}
+        {ranked.map((v) => <DocketCard key={v.d.docket} v={v} hot={hot} open={open} heat={sort !== 'list'} />)}
       </div>
     </Mod>
   )
@@ -257,10 +293,10 @@ function Rules({ open }: { open: (s: Story) => void }) {
   const [busy, setBusy] = useState('')
   const read = async (d: (typeof cur.ferc)[number]) => {
     setBusy(d.id)
-    const body = await fercDocText(d.id).catch(() => null)
+    const s = await readRule(d)
     setBusy('')
-    if (!body) return window.open(d.url, '_blank', 'noopener')
-    open({ id: `fr-${d.id}`, sourceId: 'c-fedreg', title: d.title, dek: d.abstract, url: d.url, publishedAt: `${d.published}T12:00:00Z`, tags: ['ferc'], body, full: true, outlet: 'Federal Register', minutes: Math.max(1, Math.round(body.join(' ').split(/\s+/).length / 230)) })
+    if (!s) return window.open(d.url, '_blank', 'noopener')
+    open(s)
   }
   const rules = cur.ferc.filter((d) => /rule/i.test(d.type) || d.commentsClose).slice(0, 20)
   if (!rules.length) return null
@@ -322,9 +358,15 @@ export function Dockets({ open, activeId, go }: { open: (s: Story) => void; acti
   const followed = useMemo(() => new Set(followedDockets), [followedDockets])
   const stories = useCurrentsStories()
   const hot = useHot()
+  const [asked, setAsked] = useState(() => {
+    const d = handoff.ferc ?? ''
+    delete handoff.ferc
+    return d
+  })
   const ferc = useMemo(() => stories.filter((s) => s.tags.includes('ferc')), [stories])
   return (
     <div className="screen cur-dockets-screen">
+      {asked && <DocketFocus docket={asked} stories={stories} hot={hot} open={open} close={() => setAsked('')} />}
       <HotFilings hot={hot} />
       <OpenMeeting />
       <RateWatch go={go} />

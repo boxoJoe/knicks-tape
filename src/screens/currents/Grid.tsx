@@ -5,11 +5,14 @@
 // outages, and the operator's own event log. Below: nuclear units below full
 // power, weather straining the grid, and (with a key) the utilities outside the markets.
 import { useMemo, useState, type ReactNode } from 'react'
-import { ISOS, isoById, trackPoints, type IsoId, type IsoSnapshot } from '../../data/currents'
+import { constraintKey, ISOS, isoById, outageKey, trackPoints, type IsoId, type IsoSnapshot } from '../../data/currents'
+import type { GridAsk } from '../../data/currents-search'
+import { handoff } from '../../data/planning-state'
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { ExtLink, Mod } from '../register/parts'
 import { capacityMargin, leadReservePrice, priceColor, sharedBy } from '../../data/currents-grid'
+import { useArrive } from './arrive'
 import { DriverList, MixArea, MixBars, PriceLadder, RenewablesChart, ReserveGauge, StressBadge, useDiagnosis } from './Diagnosis'
 import { fmtClock, fmtDay, fmtGW, fmtMW, fmtPrice, fmtShadow, IsoChips, KeyNote, nowValue, StatusPill, TimeChart, valueAt, type ChartSeries } from './parts'
 
@@ -76,11 +79,11 @@ function Compare() {
   )
 }
 
-function LoadPanel({ s, height }: { s: IsoSnapshot; height?: number }) {
+function LoadPanel({ s, height, pick }: { s: IsoSnapshot; height?: number; pick?: string }) {
   const { cur } = useApp()
   const capShared = sharedBy(cur, (x) => !!x.load?.capacity?.length)
   const clearedShared = sharedBy(cur, (x) => !!x.load?.cleared?.length)
-  const [zone, setZone] = useState('')
+  const [zone, setZone] = useState(pick ?? '')
   const zones = sharedBy(cur, (x) => !!x.zones?.length) ? (s.zones ?? []) : []
   const z = zones.find((x) => x.name === zone)
   const picker = zones.length > 0 && (
@@ -189,9 +192,9 @@ function LoadPanel({ s, height }: { s: IsoSnapshot; height?: number }) {
 }
 
 /** One priced place at a time: its real-time and day-ahead price now, and both through the day. */
-function PricePanel({ s, height }: { s: IsoSnapshot; height?: number }) {
+function PricePanel({ s, height, pick }: { s: IsoSnapshot; height?: number; pick?: string }) {
   const rows = s.prices.filter((p) => Number.isFinite(p.rt) || Number.isFinite(p.da))
-  const [node, setNode] = useState(rows[0]?.node ?? '')
+  const [node, setNode] = useState(pick ?? rows[0]?.node ?? '')
   const [all, setAll] = useState(false)
   const p = rows.find((x) => x.node === node) ?? rows[0]
   if (!p) return <p className="empty sm">No price data from {isoById(s.id)!.short} yet.</p>
@@ -259,8 +262,8 @@ function PricePanel({ s, height }: { s: IsoSnapshot; height?: number }) {
   )
 }
 
-function ConstraintPanel({ s }: { s: IsoSnapshot }) {
-  const [m, setM] = useState<'RT' | 'DA'>(s.constraints.some((c) => c.market === 'RT') ? 'RT' : 'DA')
+function ConstraintPanel({ s, pick }: { s: IsoSnapshot; pick?: string }) {
+  const [m, setM] = useState<'RT' | 'DA'>(pick ? (pick.slice(0, 2) as 'RT' | 'DA') : s.constraints.some((c) => c.market === 'RT') ? 'RT' : 'DA')
   const list = s.constraints.filter((c) => c.market === m).sort((a, b) => Math.abs(b.shadow) - Math.abs(a.shadow))
   const max = Math.max(1, ...list.map((c) => Math.abs(c.shadow)))
   const has = (x: 'RT' | 'DA') => s.constraints.some((c) => c.market === x)
@@ -275,8 +278,8 @@ function ConstraintPanel({ s }: { s: IsoSnapshot }) {
         ))}
       </div>
       <ol className="cur-constraints">
-        {list.slice(0, 25).map((c, i) => (
-          <li key={`${c.name}|${c.contingency}|${i}`}>
+        {list.filter((c, i) => i < 25 || constraintKey(c) === pick).map((c, i) => (
+          <li id={constraintKey(c) === pick ? 'cur-asked' : undefined} key={`${c.name}|${c.contingency}|${i}`}>
             <span className="cur-c-name">
               <strong>{c.name}</strong>
               {c.contingency && <small>for loss of {c.contingency}</small>}
@@ -310,7 +313,7 @@ const LINE_SOURCE: Partial<Record<IsoSnapshot['id'], string>> = {
   ISONE: "ISO New England's short-term outage list, lines and transformers only",
 }
 
-function OutagePanel({ s }: { s: IsoSnapshot }) {
+function OutagePanel({ s, pick }: { s: IsoSnapshot; pick?: string }) {
   const { cur } = useApp()
   const reactors = cur.reactors.filter((r) => r.iso === s.id && r.power < 100)
   const totals = sharedBy(cur, (x) => x.outageTotals.length > 0) ? s.outageTotals : []
@@ -365,8 +368,8 @@ function OutagePanel({ s }: { s: IsoSnapshot }) {
                 </tr>
               </thead>
               <tbody>
-                {lines.slice(0, 60).map((o, i) => (
-                  <tr key={i} className={o.start && o.start <= new Date().toISOString() ? 'now' : undefined}>
+                {lines.filter((o, i) => i < 60 || outageKey(o) === pick).map((o, i) => (
+                  <tr key={i} id={outageKey(o) === pick ? 'cur-asked' : undefined} className={o.start && o.start <= new Date().toISOString() ? 'now' : undefined}>
                     <td>{o.name}{o.kv ? ` ${o.kv} kV` : ''}</td>
                     <td>{o.kind}</td>
                     <td>{o.start ? fmtDay(o.start, { month: 'short', day: 'numeric', hour: 'numeric' }) : ''}</td>
@@ -417,22 +420,23 @@ function MixPanel({ id, height = 170 }: { id: IsoId; height?: number }) {
  * Everything one operator publishes, as titled sections in reading order. The Grid tab stacks them
  * under a jump bar; the front page's wide layout shows one at a time behind tabs, with taller charts.
  */
-export function useIsoSections(id: IsoId, height?: number) {
+export function useIsoSections(id: IsoId, height?: number, ask?: GridAsk) {
   const { cur } = useApp()
   const diag = useDiagnosis()
   const s: IsoSnapshot = cur.isos[id] ?? { id, prices: [], series: [], constraints: [], outages: [], outageTotals: [], events: [] }
   const needsKey = id === 'PJM' && cur.notes.includes('GRIDSTATUS_API_KEY')
   const alerts = cur.alerts.filter((a) => a.isos.includes(id))
+  const picked = (section: string) => (ask?.iso === id && ask.section === section ? ask.pick : undefined)
   // Load and prices lead; the jump bar lists whatever this operator has.
   const sections: { key: string; label: string; show: boolean; node: ReactNode }[] = [
     { key: 'load', label: 'Load', show: true, node: (
       <Mod title="Load and forecasts">
-        <LoadPanel s={s} key={`load-${id}`} height={height} />
+        <LoadPanel s={s} key={`load-${id}`} height={height} pick={picked('load')} />
       </Mod>
     ) },
     { key: 'prices', label: 'Prices', show: true, node: (
       <Mod title="Prices">
-        <PricePanel s={s} key={id} height={height} />
+        <PricePanel s={s} key={id} height={height} pick={picked('prices')} />
       </Mod>
     ) },
     { key: 'stress', label: 'Stress', show: true, node: (
@@ -461,12 +465,12 @@ export function useIsoSections(id: IsoId, height?: number) {
     ) },
     { key: 'constraints', label: 'Constraints', show: true, node: (
       <Mod title="Transmission constraints">
-        <ConstraintPanel s={s} />
+        <ConstraintPanel s={s} pick={picked('constraints')} />
       </Mod>
     ) },
     { key: 'outages', label: 'Outages', show: true, node: (
       <Mod title="Outages">
-        <OutagePanel s={s} />
+        <OutagePanel s={s} pick={picked('outages')} />
       </Mod>
     ) },
     { key: 'mix', label: 'Fuel mix', show: true, node: (
@@ -497,12 +501,12 @@ export function useIsoSections(id: IsoId, height?: number) {
   return { s, sections, needsKey }
 }
 
-function IsoPanel({ id }: { id: IsoId }) {
+function IsoPanel({ id, ask }: { id: IsoId; ask?: GridAsk }) {
   const info = isoById(id)!
-  const { s, sections, needsKey } = useIsoSections(id)
+  const { s, sections, needsKey } = useIsoSections(id, undefined, ask)
   const jump = (key: string) => document.getElementById(`cur-sec-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   return (
-    <div className="cur-iso" style={{ ['--iso' as string]: info.color }}>
+    <div className="cur-iso cur-sec" id="cur-iso" style={{ ['--iso' as string]: info.color }}>
       <header className="cur-iso-h">
         <h2>{info.name}</h2>
         <StatusPill s={s.status} />
@@ -524,11 +528,11 @@ function IsoPanel({ id }: { id: IsoId }) {
   )
 }
 
-function WeatherList({ alerts }: { alerts: { id: string; event: string; area: string; ends?: string; url: string; isos: string[] }[] }) {
+function WeatherList({ alerts, pick }: { pick?: string; alerts: { id: string; event: string; area: string; ends?: string; url: string; isos: string[] }[] }) {
   return (
     <ul className="cur-wx">
-      {alerts.slice(0, 20).map((a) => (
-        <li key={a.id}>
+      {alerts.filter((a, i) => i < 20 || a.id === pick).map((a) => (
+        <li key={a.id} id={a.id === pick ? 'cur-asked' : undefined}>
           <span className={/warning/i.test(a.event) ? 'w' : 'a'}>{a.event}</span>
           <span>
             {a.area}
@@ -544,9 +548,9 @@ function WeatherList({ alerts }: { alerts: { id: string; event: string; area: st
 }
 
 /** The utilities with no organized market: hourly demand against their own day-ahead forecast, side by side, then one in full. */
-function OutsideMarkets({ go }: { go: (r: string) => void }) {
+function OutsideMarkets({ go, pick = '' }: { go: (r: string) => void; pick?: string }) {
   const { cur } = useApp()
-  const [ba, setBa] = useState('')
+  const [ba, setBa] = useState(pick)
   const list = cur.eia.filter((x) => x.ba !== 'PJM' && x.demand.length)
   if (!list.length) return <p className="empty sm">Waiting for EIA’s hourly grid monitor.</p>
   const rows = list
@@ -619,13 +623,19 @@ export function Grid({ go }: { go: (r: string) => void }) {
   const pick = (ISOS.some((i) => i.id === app.isoPick) ? app.isoPick : 'PJM') as IsoId
   const reactorsDown = useMemo(() => cur.reactors.filter((r) => r.power < 100).sort((a, b) => a.power - b.power), [cur.reactors])
   const offline = reactorsDown.filter((r) => r.power === 0).length
-  const [area, setArea] = useState<'markets' | 'outside'>('markets')
+  const [ask] = useState(() => {
+    const g = handoff.grid
+    delete handoff.grid
+    return g
+  })
+  useArrive(ask && ['constraints', 'outages', 'wxall'].includes(ask.section) && ask.pick && 'cur-asked', ask?.section && `cur-sec-${ask.section}`, ask && 'cur-iso')
+  const [area, setArea] = useState<'markets' | 'outside'>(ask?.section === 'outside' ? 'outside' : 'markets')
   return (
     <div className="screen cur-grid">
       <Mod title="The grid now" note={cur.updatedAt ? `Updated ${ago(cur.updatedAt)} ago · rebuilt every 5 minutes` : undefined} action={<button className="reg-more" onClick={() => go('cur-map')}>Open the live map</button>}>
         <Compare />
       </Mod>
-      <div className="cur-areas" role="tablist" aria-label="Part of the grid">
+      <div className="cur-areas cur-sec" id="cur-sec-outside" role="tablist" aria-label="Part of the grid">
         <button role="tab" aria-selected={area === 'markets'} className={area === 'markets' ? 'on' : undefined} onClick={() => setArea('markets')}>
           <strong>Markets</strong>
           <small>The seven RTOs and ISOs</small>
@@ -637,14 +647,15 @@ export function Grid({ go }: { go: (r: string) => void }) {
       </div>
       {area === 'outside' ? (
         <Mod title="Outside the markets" note="Demand and day-ahead forecast, hourly, from EIA">
-          <OutsideMarkets go={go} />
+          <OutsideMarkets go={go} pick={ask?.section === 'outside' ? ask.pick : undefined} />
         </Mod>
       ) : (
         <>
           <IsoChips value={pick} onChange={app.setIsoPick} />
-          <IsoPanel id={pick} />
+          <IsoPanel id={pick} ask={ask} />
         </>
       )}
+      <div id="cur-sec-nuclear" className="cur-sec">
       <Mod title="Nuclear fleet" note={cur.reactorDate ? `NRC daily status, ${fmtDay(cur.reactorDate + 'T12:00:00Z')}` : 'NRC daily status'}>
         {cur.reactors.length ? (
           <>
@@ -669,9 +680,12 @@ export function Grid({ go }: { go: (r: string) => void }) {
           <p className="empty sm">Waiting for the NRC’s daily report.</p>
         )}
       </Mod>
+      </div>
+      <div id="cur-sec-wxall" className="cur-sec">
       <Mod title="Weather straining the grid" note="Heat, cold, winter storms, wind and fire warnings by operator">
-        {cur.alerts.length ? <WeatherList alerts={cur.alerts} /> : <p className="empty sm">No grid-relevant weather warnings right now.</p>}
+        {cur.alerts.length ? <WeatherList alerts={cur.alerts} pick={ask?.section === 'wxall' ? ask.pick : undefined} /> : <p className="empty sm">No grid-relevant weather warnings right now.</p>}
       </Mod>
+      </div>
     </div>
   )
 }
