@@ -588,3 +588,31 @@
 .cur-front.two .cur-front-cols { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px; }
 .cur-front.full .cur-front-cols { gap: 32px; }
 .cur-front-cols > div { display: grid; gap: 16px; min-width: 0; align-content: start; }
+
+/* FERC tab: hot filings */
+.cur-hot { list-style: none; margin: 0; padding: 0; display: grid; }
+.cur-hot > li { border-bottom: 1px solid var(--line); min-width: 0; }
+.cur-hot-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 92px; gap: 10px; width: 100%; padding: 10px 0; text-align: start; align-items: center; color: var(--ink); }
+.cur-hot-row .cur-hot-n { font: 800 15px/1 var(--text); color: var(--muted); font-variant-numeric: tabular-nums; }
+.cur-hot-row .tx { display: grid; gap: 3px; min-width: 0; }
+.cur-hot-row .dk { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.cur-hot-row .dk b { color: var(--accent-ink); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.cur-hot-row .dk .due { color: light-dark(#b91c1c, #fca5a5); font-weight: 600; }
+.cur-hot-row strong { font-weight: 650; font-size: 14.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.cur-hot > li.open strong { -webkit-line-clamp: unset; }
+.cur-hot-row small { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.cur-hot-row .vz { display: grid; gap: 4px; justify-items: end; }
+.cur-hot-row .vz b { font: 800 20px/1 var(--text); font-variant-numeric: tabular-nums; }
+.cur-hot-bars { width: 100%; height: 28px; display: block; }
+.cur-hot-bars .c { fill: #0891b2; }
+.cur-hot-bars .p { fill: #f59e0b; }
+.cur-hot-bars .base { fill: var(--line); }
+.cur-hot-open { display: grid; gap: 10px; padding: 0 0 12px 30px; }
+.cur-hot-key i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-inline: 8px 3px; }
+.cur-hot-key i:first-child { margin-inline-start: 0; }
+.cur-hot-key .c { background: #0891b2; }
+.cur-hot-key .p { background: #f59e0b; }
+.cur-hot-badge { font: 800 11px/1 var(--text); padding: 4px 7px; border-radius: 999px; background: #c2410c; color: #fff; white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (min-width: 600px) {
+  .cur-hot-row { grid-template-columns: 24px minmax(0, 1fr) 168px; gap: 14px; }
+}

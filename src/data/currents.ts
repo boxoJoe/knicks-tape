@@ -927,7 +927,7 @@ export function frParagraphs(raw: string, maxChars = 120000): string[] {
   return out
 }
 export const frResults = (json: string) => (JSON.parse(json).results ?? []) as FrDoc[]
-const RTO_APPLICANT: [RegExp, IsoId][] = [
+export const RTO_APPLICANT: [RegExp, IsoId][] = [
   [/pjm/i, 'PJM'],
   [/midcontinent independent|\bmiso\b/i, 'MISO'],
   [/southwest power pool/i, 'SPP'],

@@ -57,6 +57,7 @@ export const SITE_FILES: SiteFile[] = [
   { site: 'currents-data.json', local: 'src/data/currents-snapshot.json', seed: true },
   { site: 'currents.json', local: 'src/data/currents.json', seed: true },
   { site: 'currents-ferc.json', local: 'src/data/currents-ferc-text.json', seed: true, optional: true },
+  { site: 'currents-hot.json', local: 'src/data/currents-hot.json', seed: true, optional: true },
   { site: 'currents-more.json', local: 'src/data/currents-more.json', optional: true },
   { site: 'currents-full.enc.json', local: 'currents-full.enc.json', optional: true },
   // Riptide (its ZIP code files sit beside these in public/ and never change)
