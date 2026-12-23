@@ -37,7 +37,7 @@ export function Rumors({ open, activeId }: { open: (s: Story) => void; activeId?
         ) : (
           <Cols className="feed">
             {stories.map((s) => (
-              <StoryRow key={s.id} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />
+              <StoryRow key={s.id} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s)} />
             ))}
           </Cols>
         )}

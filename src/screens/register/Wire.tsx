@@ -2,9 +2,11 @@
 // timestamp gutter. Breaking items are flagged; filter to just those.
 import { useMemo, useState } from 'react'
 import { Chips, Monogram } from '../../components/ui'
+import { Keep } from '../../components/Keep'
 import { PostRow } from '../../components/Social'
 import { sourceById } from '../../data/sources'
 import type { Post, Story } from '../../data/types'
+import { useApp } from '../../state'
 import { fmtTime, notCongressGov, outletOf, useRegisterFeed, useRegisterPosts } from './parts'
 
 type Item = { t: string; story?: Story; post?: Post }
@@ -41,6 +43,7 @@ export function useWire(f: F = 'all', limit = 250, source = '') {
 
 /** The wire's rows: an hour heading, then time, outlet and headline (or the post). */
 export function WireList({ items, open, activeId }: { items: Item[]; open: (s: Story) => void; activeId?: string }) {
+  const app = useApp()
   let lastHour = ''
   return (
       <ol className="wire">
@@ -56,13 +59,15 @@ export function WireList({ items, open, activeId }: { items: Item[]; open: (s: S
               <div className="wire-row">
                 <time>{fmtTime(i.t)}</time>
                 {s ? (
-                  <button className={s.id === activeId ? 'wire-story on' : 'wire-story'} onClick={() => open(s)}>
-                    <Monogram sourceId={s.sourceId} size={22} />
-                    <span>
-                      <small>{outletOf(s)}{sourceById(s.sourceId).kind === 'gov' ? ' · official' : ''}</small>
-                      <strong>{s.title}</strong>
-                    </span>
-                  </button>
+                  <Keep on={app.saved.has(s.id)} what={`story: ${s.title}`} toggle={() => app.toggleSaved(s)}>
+                    <button className={s.id === activeId ? 'wire-story on' : 'wire-story'} onClick={() => open(s)}>
+                      <Monogram sourceId={s.sourceId} size={22} />
+                      <span>
+                        <small>{outletOf(s)}{sourceById(s.sourceId).kind === 'gov' ? ' · official' : ''}</small>
+                        <strong>{s.title}</strong>
+                      </span>
+                    </button>
+                  </Keep>
                 ) : (
                   <div className="wire-post">
                     <PostRow p={i.post!} />

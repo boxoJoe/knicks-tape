@@ -28,7 +28,7 @@ export function SnapMoves({ open, activeId }: { open: (s: Story) => void; active
       {view === 'rumors' && (
         <div className="feed">
           {stories.length ? (
-            stories.slice(0, 80).map((s) => <StoryRow key={s.id} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />)
+            stories.slice(0, 80).map((s) => <StoryRow key={s.id} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s)} />)
           ) : (
             <Empty>No signing, trade or coaching chatter in the feeds right now.</Empty>
           )}

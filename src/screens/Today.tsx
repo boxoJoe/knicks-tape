@@ -274,7 +274,7 @@ export function Today({ open, activeId, wide }: { open: (s: Story) => void; acti
   const videos = highlights.slice(0, 4)
 
   const row = (s: Story, i: number) => (
-    <StoryRow key={s.id} noDek big={i === 0 && plain} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />
+    <StoryRow key={s.id} noDek big={i === 0 && plain} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s)} />
   )
   const beat = posts.length > 0 && (
     <section className="module">

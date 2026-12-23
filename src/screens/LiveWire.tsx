@@ -2,7 +2,8 @@
 // first, under hour headings with a time gutter. Same idea as The Register's wire.
 import { useMemo, useState } from 'react'
 import { Chips, Monogram } from '../components/ui'
-import { PostRow, VideoRow } from '../components/Social'
+import { Keep } from '../components/Keep'
+import { KeepVideo, PostRow } from '../components/Social'
 import { sourceById } from '../data/sources'
 import { outletName } from '../data/storytools'
 import type { Post, Story, Video } from '../data/types'
@@ -55,6 +56,7 @@ const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'n
 
 /** The wire's rows: an hour heading, then the time and the story, post or video. */
 export function LiveWireList({ items, open, activeId }: { items: WireItem[]; open: (s: Story) => void; activeId?: string }) {
+  const app = useApp()
   let lastHour = ''
   return (
     <ol className="lw">
@@ -72,20 +74,22 @@ export function LiveWireList({ items, open, activeId }: { items: WireItem[]; ope
                 {isBreaking(i) && <b>Breaking</b>}
               </time>
               {s ? (
-                <button className={s.id === activeId ? 'lw-story on' : 'lw-story'} onClick={() => open(s)}>
-                  <Monogram sourceId={s.sourceId} size={22} />
-                  <span>
-                    <small>{outletName(s)}</small>
-                    <strong>{s.title}</strong>
-                  </span>
-                </button>
+                <Keep on={app.saved.has(s.id)} what={`story: ${s.title}`} toggle={() => app.toggleSaved(s)}>
+                  <button className={s.id === activeId ? 'lw-story on' : 'lw-story'} onClick={() => open(s)}>
+                    <Monogram sourceId={s.sourceId} size={22} />
+                    <span>
+                      <small>{outletName(s)}</small>
+                      <strong>{s.title}</strong>
+                    </span>
+                  </button>
+                </Keep>
               ) : i.post ? (
                 <div className="lw-post">
                   <PostRow p={i.post} />
                 </div>
               ) : (
                 <div className="lw-video">
-                  <VideoRow v={i.video!} compact />
+                  <KeepVideo v={i.video!} />
                 </div>
               )}
             </div>

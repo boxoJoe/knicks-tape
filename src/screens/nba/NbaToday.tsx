@@ -167,7 +167,7 @@ export function NbaToday({ open, activeId, wide }: { open: (s: Story) => void; a
       <div className="videos">{reel.map((v) => <VideoRow key={v.id} v={v} compact />)}</div>
     </section>
   )
-  const row = (s: Story, big = false) => <StoryRow key={s.id} noDek big={big} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />
+  const row = (s: Story, big = false) => <StoryRow key={s.id} noDek big={big} story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s)} />
   return (
     <div className="screen today nba-today">
       <Hero />

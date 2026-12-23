@@ -60,6 +60,8 @@ function keepStorage() {
 // Copies of data the app can download again: safe to drop when the browser's storage is full.
 const REFETCHABLE = /^kt\.(.*cache|article\..*|snap\.team\..*)$/i
 const SMALL = 20_000
+// Saved posts and stories exist nowhere else once the feeds move on, so they count as settings at any size.
+const KEEPSAKE = /^kt\.(.*\.)?savedItems$/
 
 export async function save<T>(key: string, value: T) {
   const item = { key: PREFIX + key, value: JSON.stringify(value) }
@@ -68,7 +70,7 @@ export async function save<T>(key: string, value: T) {
   } catch {
     // Storage is full (every app keeps a copy of its data in the same 5 MB) or unavailable.
     // A setting matters more than those copies, so clear them and try once more.
-    if (item.value.length > SMALL || REFETCHABLE.test(item.key)) return
+    if (REFETCHABLE.test(item.key) || (item.value.length > SMALL && !KEEPSAKE.test(item.key))) return
     try {
       for (const k of await store.keys()) if (REFETCHABLE.test(k)) await store.remove(k)
       await store.set(item.key, item.value)

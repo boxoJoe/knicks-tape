@@ -73,7 +73,7 @@ export function Equipment({ open, activeId }: { open: (s: Story) => void; active
         {list.length ? (
           <Cols className="feed" min={320} max={2}>
             {list.map((s) => (
-              <StoryRow key={s.id} noDek story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s.id)} />
+              <StoryRow key={s.id} noDek story={s} subscribed={app.subscribed} saved={app.saved.has(s.id)} active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s)} />
             ))}
           </Cols>
         ) : (
