@@ -41,7 +41,8 @@ async function from<T>(key: string, job: () => Promise<T>): Promise<T | null> {
     seen[key] = now
     return r
   } catch (e) {
-    log.push(`FAIL ${key}: ${(e as Error).message.slice(0, 160)}`)
+    const why = (e as Error & { cause?: { code?: string } }).cause?.code
+    log.push(`FAIL ${key}: ${(e as Error).message.slice(0, 160)}${why ? ` (${why})` : ''}`)
     return null
   }
 }
@@ -63,8 +64,25 @@ const day = (s: string) => {
   return m && Number.isInteger(mo) && mo >= 0 ? `${m[3]}-${String(mo + 1).padStart(2, '0')}-${m[2].padStart(2, '0')}` : ''
 }
 
+/** The first of these addresses that holds a PDF, for a yearly file whose newest edition may not be out. Says why when none does. */
+async function firstPdf(urls: string[]) {
+  const why: string[] = []
+  for (const url of urls) {
+    try {
+      const r = await get(url, 60000)
+      const buf = Buffer.from(await r.arrayBuffer())
+      if (buf.subarray(0, 4).toString('latin1') === '%PDF') return { url, r, buf }
+      why.push(`${r.headers.get('content-type')}, not a PDF`)
+    } catch (e) {
+      why.push((e as Error & { cause?: { code?: string } }).cause?.code ?? (e as Error).message)
+    }
+  }
+  throw new Error(why.join('; '))
+}
+
 // ---------- the project lists ----------
-interface List { region: string; key: string; title: string; read: () => Promise<{ url: string; published: string; read: TxRead }> }
+/** `hours` between reads, 12 unless the list changes less often than that. */
+interface List { hours?: number; region: string; key: string; title: string; read: () => Promise<{ url: string; published: string; read: TxRead }> }
 /** The date a file was last changed on the operator's server. */
 const changed = (r: Response) => {
   const m = r.headers.get('last-modified')
@@ -114,27 +132,17 @@ const LISTS: List[] = [
     region: 'CAISO', key: 'CAISO', title: 'California ISO approved transmission projects',
     read: async () => {
       // issued for the Transmission Development Forum each January and July
-      for (const [y, m] of [[year + 1, 'january'], [year, 'july'], [year, 'january'], [year - 1, 'july']] as [number, string][]) {
-        const url = `https://www.caiso.com/documents/attachment-1-approved-projects-transmission-planning-process-${m}-${y}.pdf`
-        const r = await get(url, 60000).catch(() => null)
-        const buf = r && Buffer.from(await r.arrayBuffer())
-        if (buf?.subarray(0, 4).toString('latin1') !== '%PDF') continue
-        return { url, published: changed(r!), read: parseCaisoProjects(await pdfLines(buf)) }
-      }
-      throw new Error('no approved projects file found')
+      const issues = [[year + 1, 'january'], [year, 'july'], [year, 'january'], [year - 1, 'july']]
+      const { url, r, buf } = await firstPdf(issues.map(([y, m]) => `https://www.caiso.com/documents/attachment-1-approved-projects-transmission-planning-process-${m}-${y}.pdf`))
+      return { url, published: changed(r), read: parseCaisoProjects(await pdfLines(buf)) }
     },
   },
   {
-    region: 'NYISO', key: 'NYISO', title: 'NYISO Gold Book, proposed transmission facilities',
+    // comes out once a year, and often fails to open from GitHub's machines
+    region: 'NYISO', key: 'NYISO', hours: 24 * 7, title: 'NYISO Gold Book, proposed transmission facilities',
     read: async () => {
-      for (const y of [year, year - 1]) {
-        const url = `https://www.nyiso.com/documents/20142/2226333/${y}-Gold-Book-Public.pdf`
-        const r = await get(url, 60000).catch(() => null)
-        const buf = r && Buffer.from(await r.arrayBuffer())
-        if (buf?.subarray(0, 4).toString('latin1') !== '%PDF') continue
-        return { url, published: changed(r!) || `${y}-04`, read: parseNyisoProjects(await pdfLines(buf, { from: 130 })) }
-      }
-      throw new Error('no Gold Book found')
+      const { url, r, buf } = await firstPdf([year, year - 1].map((y) => `https://www.nyiso.com/documents/20142/2226333/${y}-Gold-Book-Public.pdf`))
+      return { url, published: changed(r) || `${url.match(/(\d{4})-Gold/)![1]}-04`, read: parseNyisoProjects(await pdfLines(buf, { from: 130 })) }
     },
   },
   { region: 'ISONE', key: 'ISO-NE projects', title: 'ISO New England RSP project list', read: () => isone('RSP') },
@@ -268,7 +276,7 @@ const lastProjects = read<ProjectsFile | null>(OUT_PROJECTS, null)
 let projects: PlacedProject[] = lastProjects?.rows?.length ? unpackProjects(lastProjects) : []
 const lists: TxSource[] = [...(last?.lists ?? [])]
 const keyOf = (p: TxProject) => (p.region === 'ISONE' ? (p.id.startsWith('ACL') ? 'ISO-NE asset condition' : 'ISO-NE projects') : p.region)
-const stale = LISTS.filter((l) => due(`list ${l.key}`, 12) || !lists.some((x) => x.title === l.title))
+const stale = LISTS.filter((l) => (due(`list ${l.key}`, l.hours ?? 12) || !lists.some((x) => x.title === l.title)) && due(`tried ${l.key}`, 1))
 if (stale.length) {
   const raw = read<Parameters<typeof unpackAtlas>[0] | null>(new URL('../public/currents-atlas/index.json', import.meta.url).pathname, null)
   if (raw) atlas = unpackAtlas(raw)
@@ -277,7 +285,8 @@ let touched = 0
 await Promise.all(
   stale.map(async (l) => {
     const r = await from(`list ${l.key}`, l.read)
-    if (!r) return
+    // a list that did not open keeps its last copy and is tried again in an hour, not every build
+    if (!r) return void (seen[`tried ${l.key}`] = now)
     const had = projects.filter((p) => keyOf(p) === l.key).length
     if (r.read.projects.length < had * 0.5) return void log.push(`FAIL ${l.key}: only ${r.read.projects.length} projects (had ${had}); keeping the last list`)
     projects = [...projects.filter((p) => keyOf(p) !== l.key), ...r.read.projects.map((p) => ({ ...p, at: place(p) }))]
