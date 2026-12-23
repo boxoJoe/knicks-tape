@@ -1,6 +1,11 @@
-# GitHub switches off scheduled workflows after 60 days without repository
-# activity. This re-enables every workflow in the repo once a week (itself
-# included), so the sites keep refreshing with nobody touching the project.
+# GitHub switches off scheduled workflows in a public repository after 60 days
+# without repository activity, and doesn't say exactly what counts as activity.
+# So once a week this does two separate things:
+#  1. re-enables every workflow in the repo (itself included);
+#  2. if nothing has been committed to main for 30 days, records today's date in
+#     .github/last-active.txt. That leaves about four weekly tries before day 60.
+# While the project is being worked on, step 2 does nothing. If either step fails
+# the run turns red.
 name: Keep schedules alive
 
 on:
@@ -10,15 +15,44 @@ on:
 
 permissions:
   actions: write
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  REPO: ${{ github.repository }}
 
 jobs:
   keepalive:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Re-enable all workflows
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          for id in $(gh api "repos/${{ github.repository }}/actions/workflows" --jq '.workflows[].id'); do
-            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$id/enable" && echo "enabled $id"
+          ids=$(gh api "repos/$REPO/actions/workflows?per_page=100" --jq '.workflows[].id')
+          failed=0
+          for id in $ids; do
+            if gh api -X PUT "repos/$REPO/actions/workflows/$id/enable"; then
+              echo "enabled $id"
+            else
+              echo "::error::could not enable workflow $id"
+              failed=1
+            fi
           done
+          exit $failed
+
+      - name: Record activity if main has been quiet for 30 days
+        if: ${{ !cancelled() }}
+        run: |
+          file=.github/last-active.txt
+          last=$(gh api "repos/$REPO/commits/main" --jq .commit.committer.date)
+          days=$(( ($(date +%s) - $(date -d "$last" +%s)) / 86400 ))
+          echo "Last commit to main: $last ($days days ago)"
+          if [ "$days" -lt 30 ]; then exit 0; fi
+          today=$(date -u +%F)
+          # replacing an existing file needs its current sha; the first time there is none
+          sha=$(gh api "repos/$REPO/git/trees/main?recursive=1" --jq ".tree[] | select(.path == \"$file\") | .sha")
+          gh api -X PUT "repos/$REPO/contents/$file" \
+            -f branch=main \
+            -f message="Keep scheduled refreshes active ($today)" \
+            -f content="$(echo "$today" | base64)" \
+            ${sha:+-f sha="$sha"} --jq .commit.sha
