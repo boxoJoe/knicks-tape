@@ -20,6 +20,7 @@ import { fmtClock, fmtDay, fmtGW, MastArt, nowValue, trackSeries, useCurrentsSto
 export const CUR_DESKS: { id: 'all' | StoryTag; label: string }[] = [
   { id: 'all', label: 'Top' },
   { id: 'breaking', label: 'Breaking' },
+  { id: 'baaja', label: 'BAAJA' },
   { id: 'rules', label: 'Rule changes' },
   { id: 'ferc', label: 'FERC' },
   { id: 'rto', label: 'RTOs & ISOs' },

@@ -4,6 +4,7 @@ import { useMemo, type ReactNode } from 'react'
 import { StoryRow, Empty } from '../../components/ui'
 import { sourceById } from '../../data/sources'
 import { isRoundup, offbeat, socialOutlet } from '../../data/adapters'
+import { rankCurrents } from '../../data/currents-quality'
 import { isLongRead, magFiller, rankRegister } from '../../data/register-quality'
 import { clusterStories, type Quote } from '../../data/register'
 import type { Story, StoryTag } from '../../data/types'
@@ -144,6 +145,7 @@ const registerFeed = lastAnswer((list: Story[]) => {
   return burst.size ? clean.map((s) => (burst.has(s.id) && !s.tags.includes('breaking') ? { ...s, tags: [...s.tags, 'breaking' as StoryTag] } : s)) : clean
 })
 const registerRanked = lastAnswer((list: Story[]) => rankRegister(list, outletOf))
+const currentsRanked = lastAnswer((list: Story[]) => rankCurrents(list, outletOf))
 /** Panes shared with the sports apps ask for these lists too, and there never use them. */
 const useOwnDesk = () => {
   const { brand } = useApp()
@@ -157,11 +159,13 @@ export function useRegisterFeed() {
   return useMemo(() => (on ? registerFeed(list) : list), [list, on])
 }
 
-/** The Register's ranked stories: fresh, breaking first, the most reliable newsrooms boosted (register-quality.ts). */
+/** The Register's ranked stories: fresh, breaking first, the most reliable newsrooms boosted (register-quality.ts).
+ *  Currents has its own ranking, by outlet and by subject (currents-quality.ts). */
 export function useRegisterStories() {
   const list = useRegisterFeed()
   const on = useOwnDesk()
-  return useMemo(() => (on ? registerRanked(list) : list), [list, on])
+  const { brand } = useApp()
+  return useMemo(() => (!on ? list : brand === 'currents' ? currentsRanked(list) : registerRanked(list)), [list, on, brand])
 }
 
 /** Newsroom posts, minus the sports and lifestyle ones. */

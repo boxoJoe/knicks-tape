@@ -9,11 +9,11 @@ import { Chips } from '../../components/ui'
 import { ISOS, isoById, ISO_WORDS, type IsoId } from '../../data/currents'
 import { leadHub } from '../../data/currents-grid'
 import { hotCount } from '../../data/currents-hot'
+import { analysisBy, BAAJA_TRACKERS, baajaTopic, baajaUpdates, boardRows, VOICES } from '../../data/currents-quality'
 import { useHot } from '../../data/currents-hot-state'
 import { CURRENTS_REFRESH_MS } from '../../data/currents-state'
-import { sourceById } from '../../data/sources'
 import { frontPage } from '../../data/storytools'
-import type { Story, StoryTag } from '../../data/types'
+import type { Story, StoryTag, Voice } from '../../data/types'
 import { usePersistent } from '../../lib/storage'
 import { ago } from '../../lib/time'
 import { useApp } from '../../state'
@@ -26,26 +26,11 @@ import { fmtClock, isoColor, MastArt, trackSeries, useCurrentsStories } from './
 
 type NewsDesk = 'all' | 'depth' | StoryTag
 const NEWS_DESKS: { id: NewsDesk; label: string }[] = [...CUR_DESKS.slice(0, 2), { id: 'depth', label: 'Analysis' }, ...CUR_DESKS.slice(2), { id: 'brattle', label: 'Brattle' }]
-const DESK_TONE: Partial<Record<StoryTag, string>> = { breaking: '#dc2626', rules: '#7c3aed', ferc: '#1d4ed8', rto: '#0891b2', reliability: '#ea580c', markets: '#15803d', transmission: '#0e7490', loads: '#be185d', planning: '#4d7c0f', gas: '#a16207', policy: '#475569', brattle: '#00658f' }
+const DESK_TONE: Partial<Record<StoryTag, string>> = { breaking: '#dc2626', baaja: '#4338ca', rules: '#7c3aed', ferc: '#1d4ed8', rto: '#0891b2', reliability: '#ea580c', markets: '#15803d', transmission: '#0e7490', loads: '#be185d', planning: '#4d7c0f', gas: '#a16207', policy: '#475569', brattle: '#00658f' }
 
 const DAY = 864e5
 const age = (s: Story) => Date.now() - new Date(s.publishedAt).getTime()
 const inIso = (s: Story, id: IsoId) => ISO_WORDS[id].test(`${s.title} ${s.dek ?? ''}`)
-
-const DEPTH_DAYS = 30
-/** The law firms' FERC notes, the academics and EIA's explainers: read for weeks, not hours.
- *  One from each before anyone's second. */
-function analysis(list: Story[]): Story[] {
-  const by = new Map<string, Story[]>()
-  const fresh = list
-    .filter((s) => (sourceById(s.sourceId).kind === 'blog' || s.sourceId === 'c-eia') && age(s) < DEPTH_DAYS * DAY && s.title.trim().split(/\s+/).length > 2)
-    // A blog found through a news search goes by its own name, not the search's spelling of it.
-    .map((s) => (s.outlet ? { ...s, outlet: undefined } : s))
-    .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
-  for (const s of fresh) by.set(s.sourceId, [...(by.get(s.sourceId) ?? []), s])
-  const rows = [...by.values()]
-  return Array.from({ length: Math.max(0, ...rows.map((r) => r.length)) }, (_, i) => rows.flatMap((r) => (r[i] ? [r[i]] : []))).flat()
-}
 
 function Masthead({ stories }: { stories: Story[] }) {
   const { cur, feed } = useApp()
@@ -91,6 +76,65 @@ function Masthead({ stories }: { stories: Story[] }) {
         </div>
       </div>
     </header>
+  )
+}
+
+/** Dated rows: when, what, and from whom. */
+function Board({ stories, open, activeId, label }: { stories: Story[]; open: (s: Story) => void; activeId?: string; label?: (s: Story) => string }) {
+  return (
+    <ol className="cur-board">
+      {stories.map((s) => (
+        <li key={s.id}>
+          <button onClick={() => open(s)} className={s.id === activeId ? 'on' : undefined}>
+            <time dateTime={s.publishedAt}>{new Date(s.publishedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}</time>
+            <span>
+              <strong>{s.title}</strong>
+              <small>
+                {label && <><b>{label(s)}</b> · </>}
+                {outletOf(s)}
+              </small>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** The Analysis desk: what monitors, state commissions, advocates, consultants and the rest have published, by who wrote it. */
+function AnalysisDesk({ by, voice, setVoice, open, activeId }: { by: Record<Voice, Story[]>; voice: 'all' | Voice; setVoice: (v: 'all' | Voice) => void; open: (s: Story) => void; activeId?: string }) {
+  const have = VOICES.filter((v) => by[v.id].length)
+  const shown = voice === 'all' ? have : have.filter((v) => v.id === voice)
+  return (
+    <>
+      <Chips value={voice} options={[{ id: 'all' as 'all' | Voice, label: 'Everyone' }, ...have.map((v) => ({ id: v.id, label: `${v.label} ${by[v.id].length}` }))]} onChange={setVoice} />
+      {shown.length === 0 && <p className="empty">Nothing on file for this pick.</p>}
+      {shown.map((v) => {
+        const rows = voice === 'all' ? by[v.id].slice(0, 4) : [...by[v.id]].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+        return (
+          <Mod key={v.id} title={v.label} note={v.note} action={voice === 'all' && by[v.id].length > 4 && <button className="reg-more" onClick={() => setVoice(v.id)}>All {by[v.id].length}</button>}>
+            <Board stories={rows} open={open} activeId={activeId} />
+          </Mod>
+        )
+      })}
+    </>
+  )
+}
+
+/** The new law as it is carried out: dated updates from FERC, the firms that practice before it, and the press. */
+function BaajaBoard({ stories, open, activeId, onAll }: { stories: Story[]; open: (s: Story) => void; activeId?: string; onAll: () => void }) {
+  return (
+    <Mod title="BAAJA updates" note="Bipartisan American Affordability and Jobs Act of 2026" action={stories.length > 6 && <button className="reg-more" onClick={onAll}>All {stories.length}</button>}>
+      {stories.length > 0 && (
+        <Board stories={boardRows(stories, outletOf)} open={open} activeId={activeId} label={(s) => baajaTopic(s.title)} />
+      )}
+      <p className="cur-board-links">
+        <span>Trackers</span>
+        {BAAJA_TRACKERS.map((t) => (
+          <a key={t.url} href={t.url} target="_blank" rel="noreferrer">{t.label}</a>
+        ))}
+      </p>
+    </Mod>
   )
 }
 
@@ -200,19 +244,30 @@ export function News({ open, activeId, wide, go }: { open: (s: Story) => void; a
   const [onlyNew, setOnlyNew] = useState(false)
   const since = app.curSince
   const fresh = useMemo(() => (since ? all.filter((s) => arrivedAt(s) > since) : []), [all, since])
-  const depth = useMemo(() => analysis(all), [all])
-  const shelf = useMemo(() => depth.filter((s) => !page.shown.has(s.id)).slice(0, 6), [depth, page])
+  const [voice, setVoice] = useState<'all' | Voice>('all')
+  const baaja = useMemo(() => baajaUpdates(all), [all])
+  // Brattle's own work counts here, though its news has a tab of its own.
+  const voices = useMemo(() => analysisBy(iso === 'all' ? everything : everything.filter((s) => inIso(s, iso)), outletOf), [everything, iso])
+  const depth = useMemo(() => VOICES.flatMap((v) => voices[v.id]), [voices])
+  // Each pane leaves out what the ones above it already carry.
+  const board = useMemo(() => baaja.filter((s) => !page.shown.has(s.id)), [baaja, page])
+  const shelf = useMemo(() => {
+    const above = new Set(boardRows(board, outletOf).map((s) => s.id))
+    // One from each kind of author.
+    const rows = VOICES.map((v) => voices[v.id].filter((s) => !page.shown.has(s.id) && !above.has(s.id)))
+    return Array.from({ length: 2 }, (_, i) => rows.flatMap((r) => (r[i] ? [r[i]] : []))).flat().slice(0, 6)
+  }, [voices, board, page])
   const top = desk === 'all' && iso === 'all' && src === 'all' && !onlyNew
   const byDesk = useMemo(() => {
-    const from = onlyNew ? fresh : desk === 'all' ? (iso === 'all' ? all : everything) : desk === 'depth' ? depth : everything.filter((s) => s.tags.includes(desk))
+    const from = onlyNew ? fresh : desk === 'all' ? (iso === 'all' ? all : everything) : desk === 'depth' ? depth : desk === 'baaja' ? baaja : everything.filter((s) => s.tags.includes(desk))
     return iso === 'all' ? from : from.filter((s) => inIso(s, iso))
-  }, [all, everything, depth, fresh, onlyNew, desk, iso])
+  }, [all, everything, depth, baaja, fresh, onlyNew, desk, iso])
   const list = useMemo(() => {
-    // The front of the page leaves out what Breaking, Most covered and Analysis already carry; a filter shows all it has.
-    const onShelf = new Set(shelf.length >= 3 ? shelf.map((s) => s.id) : [])
+    // The front of the page leaves out what the panes above already carry; a filter shows all it has.
+    const onShelf = new Set([...boardRows(board, outletOf), ...(shelf.length >= 3 ? shelf : [])].map((s) => s.id))
     const l = top ? byDesk.filter((s) => !page.shown.has(s.id) && !onShelf.has(s.id)) : src === 'all' ? byDesk : byDesk.filter((s) => (s.outlet ? `g:${s.outlet}` : s.sourceId) === src)
     return order === 'new' ? [...l].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)) : l
-  }, [byDesk, top, src, order, page, shelf])
+  }, [byDesk, top, src, order, page, board, shelf])
   const sourceOpts = useMemo(() => {
     const m = new Map<string, { id: string; label: string; count: number; sourceId: string }>()
     for (const s of byDesk) {
@@ -228,7 +283,7 @@ export function News({ open, activeId, wide, go }: { open: (s: Story) => void; a
     const n = (k: number, w: string) => (k ? [`${k} ${w}${k > 1 ? 's' : ''}`] : [])
     return [...n(app.cur.filings.filter((f) => f.filed && f.filed > since).length, 'FERC filing'), ...n(app.cur.ferc.filter((d) => d.published > since).length, 'FERC notice or rule')]
   }, [app.cur, since])
-  const pickDesk = (d: NewsDesk) => { setDesk(d); setSrc('all'); setOnlyNew(false) }
+  const pickDesk = (d: NewsDesk) => { setDesk(d); setVoice('all'); setSrc('all'); setOnlyNew(false) }
   const pickIso = (i: 'all' | IsoId) => { setIso(i); setSrc('all'); setOnlyNew(false) }
   const posts = app.feed.posts.slice(0, 6)
   const beat = posts.length > 0 && (
@@ -243,10 +298,12 @@ export function News({ open, activeId, wide, go }: { open: (s: Story) => void; a
       {since && fresh.length > 0 && <Away fresh={fresh} shown={page.shown} since={since} open={open} showing={onlyNew} onShow={() => { setOnlyNew(!onlyNew); setDesk('all'); setIso('all'); setSrc('all') }} onDone={() => { setOnlyNew(false); app.markCurSeen() }} also={also} outlet={oneOutlet} />}
       <Following stories={all} pick={(f) => searchFor('currents', f, app.setSearchQ)} follows={app.teamFollows} toggle={app.toggleTeamFollow} />
       {top && <MostCovered clusters={page.covered} open={open} hours={96} outlet={oneOutlet} />}
-      {top && <LongReads title="Analysis" note={`Law firms, academics and EIA, last ${DEPTH_DAYS} days`} stories={shelf} open={open} activeId={activeId} onAll={() => pickDesk('depth')} />}
+      {top && <BaajaBoard stories={board} open={open} activeId={activeId} onAll={() => pickDesk('baaja')} />}
+      {top && <LongReads title="Analysis" note="Monitors, state commissions, advocates, consultants, analysts and law firms" stories={shelf} open={open} activeId={activeId} onAll={() => pickDesk('depth')} />}
       <div className="filters">
         <Chips value={desk} options={NEWS_DESKS} onChange={pickDesk} />
         <Chips value={iso} options={[{ id: 'all' as 'all' | IsoId, label: 'Every operator' }, ...ISOS.map((i) => ({ id: i.id, label: i.short }))]} onChange={pickIso} />
+        {desk !== 'depth' && (
         <div className="cur-news-pick">
           <SourceBar value={src} options={sourceOpts} total={byDesk.length} onChange={setSrc} />
           <label className="cur-pick">
@@ -257,7 +314,9 @@ export function News({ open, activeId, wide, go }: { open: (s: Story) => void; a
             </select>
           </label>
         </div>
+        )}
       </div>
+      {desk === 'depth' ? <AnalysisDesk by={voices} voice={voice} setVoice={setVoice} open={open} activeId={activeId} /> : (
       <StoryList
         stories={list}
         open={open}
@@ -275,6 +334,7 @@ export function News({ open, activeId, wide, go }: { open: (s: Story) => void; a
             : undefined
         }
       />
+      )}
     </div>
   )
 }
