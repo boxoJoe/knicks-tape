@@ -300,3 +300,25 @@ Nothing in the live apps depends on Claude or on this project staying active.
 - **If something stops:** open the repo's Actions tab. A red run shows which step failed; "Run workflow" on *Build & deploy web app* forces a rebuild. If a workflow shows as disabled, press Enable.
 - **What can age:** feed addresses and ESPN's API can change, and GitHub retires old action versions (`actions/checkout@v4` etc.) every couple of years. Each failure is soft: the site keeps serving its last good data until the workflow is fixed.
 - **To change the app without Claude:** `npm ci`, `npm run dev`, edit, push to `main`. The push deploys.
+
+## Riptide (tides, same site)
+
+Open with `?app=riptide` or the logo switcher. No feeds, no keys and no server: the
+app asks NOAA CO-OPS (`api.tidesandcurrents.noaa.gov`) and the National Weather
+Service (`api.weather.gov`) directly, since both allow browsers from any site.
+
+- **Data** (`src/data/riptide.ts`): predictions, gauge readings, current predictions,
+  flood levels, the marine forecast grid, sun and moon (`suncalc`). A year of highs and
+  lows per station is kept on the device (`rip.t.<id>.cache`), so tides work offline.
+- **Refresh** (`src/data/riptide-state.ts`): gauge every 2 minutes (NOAA posts every 6),
+  alerts 3, wind 4, forecast 20. Only while the app is in front.
+- **Station lists** (`public/riptide/stations.json`, `currents.json`): rebuilt weekly
+  by `scripts/snapshot-riptide.ts` during the site build.
+- **ZIP codes** (`public/riptide/zips-*.json`): built once by
+  `scripts/geo/build-riptide-zips.py`. Locations from GeoNames, CC BY 4.0.
+- **iPhone calendars**: `.github/workflows/tide-calendars.yml` runs
+  `scripts/riptide-calendars.ts` and publishes one `.ics` per station on the
+  `tide-calendars` branch (a single commit, replaced each time). Checked weekly, rebuilt
+  when over 24 days old, 260 days of tides each. Phones subscribe to
+  `raw.githubusercontent.com/.../tide-calendars/<station>.ics`, so don't rename the
+  branch or the files: that breaks every calendar already added.

@@ -59,6 +59,9 @@ export const SITE_FILES: SiteFile[] = [
   { site: 'currents-ferc.json', local: 'src/data/currents-ferc-text.json', seed: true, optional: true },
   { site: 'currents-more.json', local: 'src/data/currents-more.json', optional: true },
   { site: 'currents-full.enc.json', local: 'currents-full.enc.json', optional: true },
+  // Riptide (its ZIP code files sit beside these in public/ and never change)
+  { site: 'riptide/stations.json', local: 'public/riptide/stations.json', seed: true },
+  { site: 'riptide/currents.json', local: 'public/riptide/currents.json', seed: true },
 ]
 
 /** The time a data file says it was made (feeds use generatedAt, the rest updatedAt). */

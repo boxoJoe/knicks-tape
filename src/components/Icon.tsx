@@ -39,6 +39,12 @@ const P: Record<string, string> = {
   bolt: 'M13 2 4 14h7l-1 8 9-12h-7z', // bolt
   tower: 'M12 3 7 21M12 3l5 18M4 8h16M6 13h12M9.5 13 14 21M14.5 13 10 21', // transmission tower
   route: 'M5 19a2 2 0 1 0 0-.01M19 7a2 2 0 1 0 0-.01M5 17V9a3 3 0 0 1 3-3h4M19 9v6a3 3 0 0 1-3 3h-4', // point.topleft.down.to.point.bottomright
+  wave: 'M2 9c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 14c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 19c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2', // water.waves
+  pin: 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21ZM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z', // mappin
+  wind: 'M3 9h11a2.5 2.5 0 1 0-2.5-2.5M3 13h16a2.5 2.5 0 1 1-2.5 2.5M3 17h7a2 2 0 1 1-2 2', // wind
+  swirl: 'M4 8h12M13 4.5 16.5 8 13 11.5M20 16H8M11 12.5 7.5 16l3.5 3.5', // arrow.left.arrow.right
+  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v5l3.5 2', // clock
+  calplus: 'M4 6h16v14H4zM4 10h16M9 3v5M15 3v5M12 12.5v5M9.5 15h5', // calendar.badge.plus
   briefcase: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16', // briefcase
 }
 

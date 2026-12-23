@@ -1,5 +1,5 @@
 // One app, several apps inside: Knicks Tape, The Register, Currents, GolfGrip, Royal Blue, The Pinstripe,
-// UFCTape, The Strip and The Handle (every NBA team). Tapping the logo switches.
+// UFCTape, The Strip, The Handle (every NBA team) and Riptide (tides). Tapping the logo switches.
 // Each brand has its own sources, beat accounts, data files and saved lists.
 import { BLUESKY, SOURCES } from './data/sources'
 import { UFC_BLUESKY, UFC_SOURCES } from './data/ufc-sources'
@@ -13,7 +13,7 @@ import { SNAP_BLUESKY, SNAP_SOURCES } from './data/snap-sources'
 import { NBA_BLUESKY, NBA_SOURCES } from './data/nba-sources'
 import type { Account, Source } from './data/types'
 
-export type Brand = 'knicks' | 'ufc' | 'golf' | 'nyy' | 'giants' | 'register' | 'strip' | 'currents' | 'snap' | 'nba'
+export type Brand = 'knicks' | 'ufc' | 'golf' | 'nyy' | 'giants' | 'register' | 'strip' | 'currents' | 'snap' | 'nba' | 'riptide'
 
 export interface BrandConfig {
   id: Brand
@@ -22,7 +22,7 @@ export interface BrandConfig {
   accounts: Account[]
   /** Prefix for this brand's saved settings ('' keeps the Knicks keys as they were). */
   keys: string
-  /** Files the scheduled GitHub build publishes next to the web app. */
+  /** Files the scheduled GitHub build publishes next to the web app ('' = this app has no news feed). */
   dataFile: string
   vaultFile: string
   /** Older stories, loaded after the front file so the first screen paints sooner. */
@@ -42,18 +42,20 @@ export const BRANDS: Record<Brand, BrandConfig> = {
   snap: { id: 'snap', name: 'The Snap', sources: SNAP_SOURCES, accounts: SNAP_BLUESKY, keys: 'snap.', dataFile: 'snap-data.json', vaultFile: 'snap-full.enc.json', moreFile: 'snap-more.json' },
   nba: { id: 'nba', name: 'The Handle', sources: NBA_SOURCES, accounts: NBA_BLUESKY, keys: 'nba.', dataFile: 'nba-data.json', vaultFile: 'nba-full.enc.json', moreFile: 'nba-more.json' },
   nyy: { id: 'nyy', name: 'The Pinstripe', sources: NYY_SOURCES, accounts: NYY_BLUESKY, keys: 'nyy.', dataFile: 'nyy-data.json', vaultFile: 'nyy-full.enc.json', moreFile: 'nyy-more.json' },
+  // Tides, not news: no feeds and no reader. Its data comes straight from NOAA (data/riptide.ts).
+  riptide: { id: 'riptide', name: 'Riptide', sources: [], accounts: [], keys: 'rip.', dataFile: '', vaultFile: '' },
 }
 
 // Remember the last app synchronously on the web so the first paint is right.
 const LS = 'kt.brand'
 export function initialBrand(): Brand {
   try {
-    for (const b of ['ufc', 'golf', 'nyy', 'giants', 'register', 'strip', 'currents', 'snap', 'nba'] as const) {
+    for (const b of ['ufc', 'golf', 'nyy', 'giants', 'register', 'strip', 'currents', 'snap', 'nba', 'riptide'] as const) {
       if (location.search.includes(`app=${b}`)) return b
       if (location.hash.startsWith(`#${b}`)) return b
     }
     const saved = localStorage.getItem(LS)
-    return saved === 'ufc' || saved === 'golf' || saved === 'nyy' || saved === 'giants' || saved === 'register' || saved === 'strip' || saved === 'currents' || saved === 'snap' || saved === 'nba' ? saved : 'knicks'
+    return saved === 'ufc' || saved === 'golf' || saved === 'nyy' || saved === 'giants' || saved === 'register' || saved === 'strip' || saved === 'currents' || saved === 'snap' || saved === 'nba' || saved === 'riptide' ? saved : 'knicks'
   } catch {
     return 'knicks'
   }
