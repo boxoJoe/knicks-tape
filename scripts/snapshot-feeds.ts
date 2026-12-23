@@ -70,21 +70,51 @@ const report: string[] = []
 const all: Story[] = []
 // Read the feeds 8 at a time (The Register alone has ~60).
 const queue = SOURCES.filter((x) => x.feed && x.feed.type !== 'youtube')
+// Sources that publish weekly or slower (`hours`) are read every few hours and carried between
+// builds in .cache/<app>-slow.json; at most ten are due in one build, longest-waiting first, so
+// Google News isn't asked for all of them at once.
+const SLOW_FILE = new URL(`../.cache/${pre}slow.json`, import.meta.url).pathname
+let slow: Record<string, { t: number; q: string; stories: Story[] }> = {}
+try {
+  slow = JSON.parse(readFileSync(SLOW_FILE, 'utf8'))
+} catch {
+  /* first run */
+}
+const slowOnes = queue.filter((s) => s.hours)
+const lastRead = (id: string) => slow[id]?.t ?? 0
+const due = new Set(
+  slowOnes
+    .filter((s) => Date.now() - lastRead(s.id) > s.hours! * 3600e3 || slow[s.id].q !== s.feed!.url)
+    .sort((a, b) => lastRead(a.id) - lastRead(b.id))
+    .slice(0, 10)
+    .map((s) => s.id),
+)
 const worker = async () => {
  for (let s = queue.shift(); s; s = queue.shift()) {
+  if (s.hours && !due.has(s.id)) {
+    all.push(...(slow[s.id]?.stories ?? []))
+    continue
+  }
   try {
     const stories = (await fetchSource(s, get)).slice(0, s.agg === 'gnews' || BRAND === 'register' || BRAND === 'currents' ? 25 : 15)
     const full = stories.filter((x) => x.full).length
     report.push(`ok   ${s.id.padEnd(12)} ${String(stories.length).padStart(3)} stories, ${full} full text${!s.agg && stories.some((x) => x.url.includes('//news.google.com/')) ? ' (own feed failed, read through news search)' : ''}`)
     all.push(...stories)
+    // copied: the public build trims the ones it goes on to publish
+    if (s.hours) slow[s.id] = { t: Date.now(), q: s.feed!.url, stories: stories.map((x) => ({ ...x, body: undefined, full: false })) }
   } catch (e) {
-    const kept = lastStories(s.id)
+    const kept = s.hours ? (slow[s.id]?.stories ?? []) : lastStories(s.id)
     report.push(`FAIL ${s.id.padEnd(12)} ${(e as Error).message}${kept.length ? ` (kept ${kept.length} from the last copy)` : ''}`)
     all.push(...kept)
   }
  }
 }
 await Promise.all(Array.from({ length: 8 }, worker))
+if (slowOnes.length) {
+  mkdirSync(new URL('../.cache/', import.meta.url).pathname, { recursive: true })
+  writeFileSync(SLOW_FILE, JSON.stringify(slow))
+  report.push(`slow sources: ${due.size} due this run, ${slowOnes.length - due.size} carried from earlier runs`)
+}
 const videos: Video[] = []
 for (const s of SOURCES.filter((x) => x.feed?.type === 'youtube')) {
   try {

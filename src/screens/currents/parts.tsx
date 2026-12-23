@@ -287,7 +287,7 @@ export function IsoChips({ value, onChange, withAll }: { value: string; onChange
 export const isoColor = (id: string) => isoById(id)?.color ?? '#94a3b8'
 export const isoShort = (id: string) => isoById(id)?.short ?? id
 
-/** Currents' ranked stories (same ranking and cleanup as The Register). */
+/** Currents' ranked stories (The Register's cleanup, Currents' own ranking). */
 export function useCurrentsStories(): Story[] {
   return useRegisterStories()
 }

@@ -13,13 +13,17 @@ export interface Source {
   url: string
   /** Where an adapter pulls from (RSS, Reddit JSON, YouTube channel feed, etc.). */
   /** knicksOnly: keep only Knicks items. match: keep only items matching this regex (case-insensitive). */
-  feed?: { type: 'rss' | 'reddit' | 'youtube' | 'api' | 'espn'; url: string; knicksOnly?: boolean; match?: string; channelId?: string; /** a Google News search to read when the feed fails or is empty */ backup?: string }
+  feed?: { type: 'rss' | 'reddit' | 'youtube' | 'api' | 'espn' | /** a web page that lists dated documents */ 'page'; url: string; knicksOnly?: boolean; match?: string; channelId?: string; /** a Google News search to read when the feed fails or is empty */ backup?: string }
   /** Which app the source belongs to. Default: the Knicks. */
   topic?: 'ufc' | 'golf' | 'nyy' | 'giants' | 'register' | 'strip' | 'currents' | 'snap' | 'nba'
   /** The team a source covers, for the team picker: The Snap uses the NFL team abbr, The Handle the NBA team's ESPN id. */
   team?: string
   /** The Register: the desk a source always files under (world, courts, congress…). */
   desk?: StoryTag[]
+  /** Hours between reads on the website's build, for sources that publish weekly or slower. Unset: every build. */
+  hours?: number
+  /** Currents: who is speaking, for the Analysis desk (a source that publishes its own analysis, not news). */
+  voice?: Voice
   /** The Register: a magazine, kept for days and ranked to age slowly. 'features' also fills the Long reads shelf. */
   mag?: 'features' | 'weekly'
   /** Added after launch: on for everyone, even readers who saved their source list before it existed. */
@@ -33,11 +37,14 @@ export interface Source {
   fullText?: boolean
 }
 
+/** Currents' Analysis desk, by who wrote it. */
+export type Voice = 'monitor' | 'state' | 'advocate' | 'consult' | 'street' | 'law' | 'academic'
+
 export type StoryTag = 'game' | 'rumor' | 'injury' | 'analysis' | 'feature' | 'highlight' | 'presser' | 'gear'
   // The Register's desks
   | 'breaking' | 'us' | 'world' | 'congress' | 'whitehouse' | 'courts' | 'election' | 'war' | 'economy' | 'tech' | 'testimony' | 'opinion'
   // Currents' desks (the electricity industry)
-  | 'rules' | 'ferc' | 'rto' | 'markets' | 'reliability' | 'transmission' | 'planning' | 'loads' | 'gas' | 'policy' | 'brattle'
+  | 'rules' | 'ferc' | 'rto' | 'markets' | 'reliability' | 'transmission' | 'planning' | 'loads' | 'gas' | 'policy' | 'brattle' | 'baaja'
 
 export interface Story {
   id: string

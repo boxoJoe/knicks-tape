@@ -1,7 +1,7 @@
 // Feed adapters: turn raw RSS / Atom / Reddit JSON into Story objects.
 // Pure string parsing (no DOM), so the same code runs in the iOS app, the
 // browser and Node (scripts/snapshot-feeds.mjs).
-import type { Source, Story, StoryTag } from './types'
+import type { Source, Story, StoryTag, Voice } from './types'
 import { teamsIn } from './nba-teams.ts'
 
 export type Fetcher = (url: string) => Promise<string>
@@ -148,10 +148,21 @@ export const CURRENTS_DESK_RE: Partial<Record<StoryTag, RegExp>> = {
   gas: /natural gas|\blng\b|pipeline|gas.electric|gas prices|henry hub|gas supply|fuel (supply|security)/i,
   policy: /\bdoe\b|department of energy|\bepa\b|congress|senate|house (bill|committee)|legislat|state (regulators|commission)|public (utility|service) commission|\bpuc\b|\bpsc\b|rate case|ratepayers?|tax credits?|permitting|executive order|white house/i,
   brattle: /\bbrattle\b/i,
+  // the Bipartisan American Affordability and Jobs Act of 2026: permitting, transmission planning, FERC's new duties
+  baaja: /\bbaaja\b|bipartisan american affordability and jobs|\bgridmas\b/i,
 }
+// A news story that carries one of these voices, by its headline: "...reduces utility risks: ICF".
+const CUR_VOICE_RE: [Voice, RegExp][] = [
+  ['monitor', /market monitor|monitoring analytics|potomac economics|\b(imm|mmu)\b|(grid|pjm|energy|power) watchdog/i],
+  ['advocate', /(consumer|ratepayer|public|utility) advocates?\b|consumers?.? counsel|people.s counsel|rate counsel|citizens utility board|\bcub\b|\bnasuca\b/i],
+  ['state', /\bopsi\b|\boms\b|nescoe|necpuc|naruc|regional state committee|(pjm|miso|spp) states\b|states (file|ask|urge|seek|press)|governors (file|ask|urge|seek|press|challenge)|state regulators/i],
+  ['consult', /(:|–|—) ?(icf|brattle|e3|grid strategies|synapse|gridlab|mckinsey|deloitte)( (report|study|analysis))?\s*$|\b(icf|brattle|grid strategies|synapse|gridlab|mckinsey) (says?|finds?|report|study|estimates?|projects?|forecasts?)\b/i],
+  ['street', /(:|–|—) ?(goldman sachs|morgan stanley|jefferies|bofa|wells fargo|barclays|jpmorgan|evercore|guggenheim|clearview|moody.s|fitch|s&p global ratings|wood mackenzie|enverus|bnef|bloombergnef|rystad|aurora energy)( (says?|report|analysis))?\s*$|\b(goldman sachs|morgan stanley|jefferies|bofa|wells fargo|barclays|jpmorgan|evercore|guggenheim|clearview|moody.s|fitch|s&p global ratings|wood mackenzie|enverus|bnef|bloombergnef|rystad|aurora energy|analysts?) (says?|sees?|expects?|forecasts?|warns?|estimates?|finds?|calls?|projects?|flags?)\b/i],
+]
+export const curVoice = (title: string): Voice | undefined => CUR_VOICE_RE.find(([, re]) => re.test(title))?.[0]
 // Currents: keep power stories only. "MISO" and "Brattle" both have lives outside the grid.
 const CUR_OFF_RE = /brattleboro|brattle (street|theat|square|book)|miso (soup|paste|ramen|glaze|butter|flavou?r|salmon|cod|dressing)|tsukemen|recipe|crimea|occupied|ukrain|gaza|your phone battery/i
-const CUR_POWER_RE = /\b(power|grid|electric|electricity|energy|utilit|ferc|nerc|transmission|megawatt|gigawatt|mw|gw|load|data cent|blackout|outage|nuclear|reactor|natural gas|solar|wind|batter|storage|interconnect|capacity|rto|iso|pjm|ercot|caiso|nyiso|spp|kwh|ratepayer|rate case|substation|reliab|generat)/i
+const CUR_POWER_RE = /\b(power|grid|electric|electricity|energy|utilit|ferc|nerc|transmission|megawatt|gigawatt|mw|gw|load|data cent|blackout|outage|nuclear|reactor|natural gas|solar|wind|batter|storage|interconnect|capacity|rto|iso|pjm|ercot|caiso|nyiso|spp|kwh|ratepayer|rate case|substation|reliab|generat|baaja)/i
 /** Investor tip sheets: stock picks and price charts, not industry news. */
 const CUR_STOCK_RE = /stocks? to (buy|watch|own|sell)|\((nasdaq|nyse|tsx)[:\s]|\([A-Z]{2,5}\) (gets|stock|shares)|price target|futures price history|\b(buy|sell) rating|shares (jump|soar|slide|surge|plunge|rall)|motley fool|simply wall st|barchart|is it (too late|time) to buy|massive power deal:/i
 /**
@@ -165,15 +176,17 @@ const CUR_STOCK_RE = /stocks? to (buy|watch|own|sell)|\((nasdaq|nyse|tsx)[:\s]|\
 const CUR_TRUSTED = new RegExp(
   `\\b(?:${[
     // energy trade press
-    'utility dive', 'rto insider', 'e&e news', 'eenews', 'politico', 'canary media', 'latitude media', 'heatmap', 'power magazine', 'powermag', 'power engineering', 't&d world', 'td world', 'tdworld', 'hart energy', 'energy-storage', 'pv magazine', 's&p global', 'platts', 'argus', 'wood mackenzie', 'energy news network', 'renewable energy world', 'utility week', 'recharge', 'transmission hub', 'daily energy insider', 'public power', 'american public power', 'nreca', 'data center dynamics', 'datacenterdynamics', 'data center frontier', 'ieee spectrum', 'inside climate news', 'power grid international', 'power-grid', 'factor this', 'smart energy decisions', 'energywire', 'world nuclear news', 'ans nuclear newswire', 'nuclear newswire', 'natural gas intelligence', 'rbn energy',
+    'utility dive', 'rto insider', 'e&e news', 'eenews', 'politico', 'power magazine', 'powermag', 'power engineering', 't&d world', 'td world', 'tdworld', 'hart energy', 's&p global', 'platts', 'argus media', 'wood mackenzie', 'energy news network', 'renewable energy world', 'utility week', 'transmission hub', 'daily energy insider', 'public power', 'american public power', 'nreca', 'data center dynamics', 'datacenterdynamics', 'data center frontier', 'ieee spectrum', 'power grid international', 'power-grid', 'factor this', 'smart energy decisions', 'energywire', 'world nuclear news', 'ans nuclear newswire', 'nuclear newswire', 'natural gas intelligence', 'rbn energy',
     // national, wire and business desks
-    'reuters', 'bloomberg', 'associated press', 'ap news', 'apnews', 'wall street journal', 'wsj', 'new york times', 'nytimes', 'washington post', 'financial times', 'ft\\.com', 'axios', 'cnbc', 'npr', 'the hill', 'semafor', 'propublica', 'the economist', 'marketplace', 'fortune', 'barron', 'the verge', 'mit technology review', 'pbs', 'cnn', 'nbc news', 'abc news', 'cbs news', 'usa today', 'the guardian', 'the atlantic', 'vox', 'grist', 'yale e360', 'yale environment',
+    'reuters', 'bloomberg', 'associated press', 'ap news', 'apnews', 'wall street journal', 'wsj', 'new york times', 'nytimes', 'washington post', 'financial times', 'ft\\.com', 'axios', 'cnbc', 'npr', 'the hill', 'semafor', 'propublica', 'the economist', 'marketplace', 'fortune', 'barron', 'the verge', 'mit technology review', 'pbs', 'cnn', 'nbc news', 'abc news', 'cbs news', 'usa today', 'the guardian', 'the atlantic', 'vox', 
     // statehouse and metro newsrooms in the market states
     'texas tribune', 'houston chronicle', 'dallas morning news', 'austin american', 'san antonio express', 'texas standard', 'kut', 'los angeles times', 'calmatters', 'san francisco chronicle', 'sacramento bee', 'boston globe', 'commonwealth beacon', 'wbur', 'ct mirror', 'vtdigger', 'maine monitor', 'new hampshire bulletin', 'rhode island current', 'times union', 'gothamist', 'city & state', 'the city', 'newsday', 'spotlight pa', 'philadelphia inquirer', 'whyy', 'pennsylvania capital-star', 'penn capital-star', 'state impact', 'stateimpact', 'nj spotlight', 'new jersey monitor', 'nj\\.com', 'maryland matters', 'baltimore banner', 'baltimore sun', 'virginia mercury', 'cardinal news', 'richmond times', 'ohio capital journal', 'cleveland\\.com', 'columbus dispatch', 'chicago tribune', "crain's", 'capitol news illinois', 'michigan advance', 'bridge michigan', 'detroit (free press|news)', 'indiana capital chronicle', 'minnesota reformer', 'star tribune', 'minnpost', 'wisconsin examiner', 'iowa capital dispatch', 'missouri independent', 'kansas reflector', 'nebraska examiner', 'oklahoma voice', 'the oklahoman', 'arkansas advocate', 'louisiana illuminator', 'mississippi today', 'north dakota monitor', 'south dakota searchlight', 'kentucky lantern', 'west virginia watch', 'delaware (online|public)', 'dcist', 'states newsroom', 'stateline',
     // operators, regulators and public agencies
     'pjm', 'miso', 'midcontinent', 'ercot', 'caiso', 'california iso', 'nyiso', 'iso new england', 'iso newswire', 'iso-ne', 'southwest power pool', 'spp\\.org', 'ferc', 'nerc', 'eia', 'energy information administration', 'department of energy', 'energy\\.gov', 'doe', 'nrc', 'federal register', 'public utility commission', 'public service commission', 'bonneville', 'tennessee valley authority', 'tva',
     // firms, institutes and market monitors
-    'brattle', 'monitoring analytics', 'potomac economics', 'grid strategies', 'rmi', 'rocky mountain institute', 'resources for the future', 'energy institute at haas', 'harvard', 'columbia', 'princeton', 'r street', 'niskanen', 'brookings', 'lawrence berkeley', 'lbnl', 'nrel', 'epri', 'esig', 'aces', 'advanced energy united', 'epsa', 'electric power supply association', 'edison electric', 'american clean power', 'seia', 'jd supra', 'jdsupra', 'troutman', 'morgan lewis', 'akin', 'covington', 'latham', 'van ness feldman', 'bracewell', 'mcguirewoods', 'k&l gates', 'national law review', 'law360',
+    'brattle', 'monitoring analytics', 'potomac economics', 'grid strategies', 'rmi', 'rocky mountain institute', 'resources for the future', 'energy institute at haas', 'harvard', 'columbia', 'princeton', 'r street', 'niskanen', 'brookings', 'lawrence berkeley', 'lbnl', 'nrel', 'epri', 'esig', 'aces', 'advanced energy united', 'epsa', 'electric power supply association', 'edison electric', 'american clean power', 'seia', 'jd supra', 'jdsupra', 'troutman', 'morgan lewis', 'akin', 'covington', 'latham', 'van ness feldman', 'bracewell', 'mcguirewoods', 'k&l gates', 'national law review', 'law360', 'holland & knight', 'steptoe', 'jenner & block', 'orrick', 'white & case', 'morrison foerster', 'vinson & elkins', 'velaw', 'ballard spahr', 'mayer brown', 'sidley', 'perkins coie', 'hunton', 'stoel rives', 'lexology', 'bipartisan policy center', 'council on foreign relations', 'engineering news-record',
+    // analysts and market data houses
+    'grid status', 'enverus', 'icf', 'aurora energy research', 'ascend analytics', 'yes energy', 'capstone dc', 'clearview energy', 'goldman sachs', 'morgan stanley', 'moody', 'fitch ratings',
   ].join('|')})\\b`,
   'i',
 )
@@ -186,6 +199,64 @@ const curOpenSearch = (src?: Source) => !!src && src.topic === 'currents' && !!s
 export function currentsLowQuality(s: Pick<Story, 'title' | 'outlet'>, src?: Source): boolean {
   if (CUR_BAD_OUTLET.test(s.outlet ?? '') || CUR_BAD_TITLE.test(s.title) || socialOutlet(s.outlet)) return true
   return curOpenSearch(src) && !CUR_TRUSTED.test(s.outlet ?? '')
+}
+
+// What a firm's or research house's site lists beside its notes: people, events, hiring, deals it advised on, products.
+const CUR_PAGE = /\b(webinar|podcast|video|episode|ep\.\d+|log ?in|registration|methodology|benchmarks|careers?|intern|live demo|advises|promotions?|joins|to speak|speaker|presents cle|top lawyers|special invitation|summit|seminar|energy gang|energy pulse|job|to host auction|most read|take action|new weather feature|homebuilding|housing)\b|\b(services|investigations) for\b|\b(solutions?|platform|conference|highlights|customer adoption|hourly)$| - E3$|^(draft|smart operations)\b|^(solutions|enverus for|data & analytics|summaries \||sunshine notice|notational order|federal energy regulatory commission$|\d+\/\d+\/\d+|year in review)|\| (monitor|contact|alerts)\b|^\d+ FERC ¶|[$] ?\d+ million (loan|debt)/i
+// JD Supra's and Lexology's author pages: "Jennifer Brough on Permits".
+const CUR_AUTHOR_PAGE = /^[A-Z][a-z]+ (?:[A-Z]\. ?){0,2}[A-Z][\w'-]+ on [A-Z]|- Experts$/
+/** Places outside the U.S. power markets. */
+export const CUR_ABROAD = /\b(india|indian|europe(an)?|eu|uk|u\.k\.|gb|britain|british|german[ys]?|france|french|dutch|netherlands|ital(y|ian)|spain|spanish|poland|swiss|austria|ireland|nordic|sweden|norway|t[uü]rkiye|australia|nsw|new zealand|china|chinese|japan|korea|taiwan|asia|philippines|vietnam|indonesia|pakistan|africa|saudi|uae|cuba|colombia|brazil|chile|argentina|mexico|venezuela|canad\w*|world cup)\b/i
+/** News search over one publisher's own site: every story is that publisher's, under the name it has here. */
+const curOneSite = (src: Source) => !!src.agg && (decodeURIComponent(src.feed?.url ?? '').match(/site:/g) ?? []).length === 1 && !src.desk?.includes('brattle')
+/** Old posts that a news search still lists. */
+const CUR_MAX_AGE = 120 * 864e5
+/** Site pages that state groups, advocates and monitors file next to their releases. */
+const CUR_OFFICE_PAGE = /\b(monthly|annual|public|board|committee|kickoff|joint) (meeting|forum)|hold a meeting|meeting (series|summary)|symposium|\bagenda\b|\b(work group response|notice of annual|org(anization)? chart|charter|manual|template|flyer|staffing|staff directory|supervisory|position:|career|open positions|press information|press releases|untitled|document title|pptxgenjs|submission window|event|calendar|directory|users? group|bpm|market participant|settlement|year in review|page \d+ of|live stream|radioactive|hlrwc|request for proposals|orientation|honors|foundations of|know your rights|fellowship|utilities 101|past-due|division of corporation|customer resources|for utilities$|^transmission planning and development$|enverus one|audit|effective date|library \||protected:|category:|about)\b|^(organization of|energy data in sync)|, inc\.?$/i
+/** Grid Status's page for one pricing node: "TYRONEN 46 KV HULOGGSP". */
+const CUR_NODE_PAGE = /^(?=.*[\d_])[A-Z0-9_ .|/-]+$/
+/** Advocates work on phones, water and gas too. */
+const CUR_OTHER_UTILITY = /landline|broadband|copper|cell phone|telephone|\bat&t|verizon|frontier|wireless|telecom|lifeline|\bwater\b|\bwc \d|\bfcc\b|ex parte|gas (rates?|compan|utilit|distribution|market|bill|price)|(peoples|columbia|ohio|nicor|natural) gas|streetlight/i
+const CUR_VOICE_WORDS = /\b(congestion|state of the market|markets?|rates?|bills?|affordab\w*|auction|curtail\w*|regulat\w*|commission|wind|batteries|hedge)\b/i
+/** A search result's headline made readable: firm suffixes off, press-release boilerplate off, unnamed filings named. */
+function curTitle(s: Story): string {
+  const who = (s.outlet ?? '').replace(/ \(.*\)$/, '')
+  if (/UNITED STATES OF AMERICA\b.*\bBEFORE THE/i.test(s.title) && who) {
+    const iso = s.title.match(/PJM|Midcontinent|New England|Southwest Power Pool|New York Independent|California Independent/i)?.[0]
+    return `FERC filing by ${who}${iso ? ` in a ${iso === 'Midcontinent' ? 'MISO' : iso === 'Southwest Power Pool' ? 'SPP' : iso} case` : ''}, ${new Date(s.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })}`
+  }
+  const cut = /^FOR IMMEDIATE RELEASE/.test(s.title)
+  return s.title
+    .replace(/ [–|-] Power & Pipes$| \| Alerts and Articles.*$| \| Insights$/, '')
+    .replace(/^FOR IMMEDIATE RELEASE.*?\((?:c|w)\),? (?:\S+@\S+ )?(?=[A-Z])/, '')
+    .replace(/^OCC-|\.pdf$/g, '')
+    // search cuts a long release off mid-word
+    .replace(/ \S{1,2}$/, (m) => (cut ? '…' : m))
+    .replace(/^[A-Z ]+$/, (m) => m[0] + m.slice(1).toLowerCase())
+    .trim()
+}
+const OWN_WORK: Record<string, RegExp> = { 'c-institutes': /r street|bipartisan|rmi|resources for/i, 'c-advocates': /counsel|advocate|nasuca|delaware/i }
+function currentsStories(src: Source, list: Story[]): Story[] {
+  const one = curOneSite(src) || src.id === 'c-gridstatus'
+  // Notes and releases found by search: a real headline about U.S. power, not a page of the site.
+  const picky = (src.agg === 'gnews' && (src.kind === 'blog' || src.kind === 'gov')) || src.feed?.type === 'page' || src.id === 'c-cub'
+  // Monitors and state groups write about nothing but power.
+  const always = picky && (src.voice === 'monitor' || src.voice === 'state')
+  const keep = (text: string) => always || currentsKeep(text, src.desk) || (!!src.voice && picky && CUR_VOICE_WORDS.test(text))
+  const seen = new Set<string>()
+  return list
+    // Job boards, and the press coverage some institutes repost as their own.
+    .filter((s) => !/career/i.test(s.outlet ?? '') && (!OWN_WORK[src.id] || OWN_WORK[src.id].test(s.outlet ?? '')))
+    .map((s) => ({ ...s, title: curTitle(s), outlet: one ? undefined : s.outlet?.replace(/ \(.*\)$|,? (LLP|Inc\.)$/g, '').replace(/^CT\.GOV.*/, 'Connecticut Consumer Counsel').replace(/^turn\.org$/, 'TURN').replace(/^Maine\.gov$/, 'Maine Public Advocate').replace(/^Office of the People's Counsel$/, "DC People's Counsel") }))
+    .filter((s) => !currentsLowQuality(s, src) && keep(`${s.title} ${s.dek ?? ''}`))
+    .filter((s) => Date.now() - new Date(s.publishedAt).getTime() < CUR_MAX_AGE)
+    .filter((s) => !(src.kind === 'blog' && CUR_AUTHOR_PAGE.test(s.title)))
+    .filter((s) => !picky || (s.title.split(/\s+/).length >= 4 && !CUR_PAGE.test(s.title) && !CUR_ABROAD.test(s.title) && !/^FOR IMMEDIATE/.test(s.title)))
+    .filter((s) => !(picky && src.voice && src.voice !== 'law') || (!CUR_OFFICE_PAGE.test(s.title) && !CUR_NODE_PAGE.test(s.title) && !CUR_OTHER_UTILITY.test(s.title)))
+    // Search lists some pages twice.
+    .filter((s) => !picky || (!seen.has(s.title) && !!seen.add(s.title)))
+    // The searches for coverage of analysts, monitors, advocates and state groups keep the stories about them.
+    .filter((s) => !(src.voice && src.kind === 'news') || curVoice(s.title) === src.voice)
 }
 
 function currentsKeep(text: string, desk?: StoryTag[]): boolean {
@@ -282,6 +353,39 @@ export function parseRss(src: Source, xml: string): Story[] {
   return out
 }
 
+/** A page that lists documents by date: table rows with a date cell, or entries that open with 2026-11-30.
+ *  An entry whose date can't be read is left out. */
+export function parsePage(src: Source, html: string): Story[] {
+  const text = (h: string) => decode(h.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()
+  const page = html.replace(/<(script|style|head)[\s>][\s\S]*?<\/\1>/gi, '')
+  const found: { day: string; title: string; href?: string }[] = []
+  for (const [row] of page.matchAll(/<tr[\s>](?:(?!<tr[\s>])[\s\S])*?<\/tr>/gi)) {
+    const cells = (row.match(/<td[\s>][\s\S]*?<\/td>/gi) ?? []).map(text)
+    const d = cells.map((c) => c.match(/^(\d{1,2})\/(\d{1,2})\/(20\d\d)$/)).find(Boolean)
+    if (d) found.push({ day: `${d[3]}-${d[1].padStart(2, '0')}-${d[2].padStart(2, '0')}`, title: cells.reduce((a, b) => (b.length > a.length ? b : a), ''), href: attr(row, 'a', 'href') })
+  }
+  if (!found.length) {
+    // Only dates in the page's text, not those inside a link's address.
+    const marks = [...page.matchAll(/(?<=>[^<]*)\b(20\d\d-[01]\d-[0-3]\d)\b(?=[^>]*<)/g)]
+    marks.forEach((m, i) => {
+      const entry = page.slice(m.index + 10, marks[i + 1]?.index ?? m.index + 1500)
+      found.push({ day: m[1], title: text(entry.replace(/<[^>]*$/, '')).replace(/^[\s·|–-]+/, ''), href: attr(entry, 'a', 'href') })
+    })
+  }
+  return found
+    .filter((f) => f.title.length > 12 && !Number.isNaN(Date.parse(f.day)) && !/honoring/i.test(f.title))
+    .map((f) => {
+      const title = `${src.short}: ${f.title.length > 150 ? `${f.title.slice(0, 147).replace(/\s+\S*$/, '')}…` : f.title}`
+      let url = src.url
+      try {
+        if (f.href && !/^(#|mailto|javascript)/i.test(f.href)) url = new URL(decode(f.href), src.feed!.url).href
+      } catch {
+        /* the page itself */
+      }
+      return { id: `${src.id}-${hash(url + f.title)}`, sourceId: src.id, title, url, publishedAt: `${f.day}T17:00:00.000Z`, tags: tagsFor(title, src.topic, src.gear, src.desk), players: [], hot: 50 }
+    })
+}
+
 interface RedditPost { id: string; title: string; permalink: string; created_utc: number; score: number; num_comments: number; selftext?: string; stickied?: boolean; author?: string; link_flair_text?: string }
 
 export function parseReddit(src: Source, raw: string): Story[] {
@@ -336,8 +440,9 @@ export async function fetchSource(src: Source, get: Fetcher): Promise<Story[]> {
   const { backup } = src.feed
   // Magazines whose own feed is down, or turns this reader away, are read through news search instead.
   if (backup) {
-    const own = await get(src.feed.url).then((xml) => parseRss(src, xml), () => [])
-    if (own.length) return own
+    const own = await get(src.feed.url).then((xml) => (src.feed!.type === 'page' ? parsePage(src, xml) : parseRss(src, xml)), () => [])
+    if (own.length) return src.topic === 'currents' ? currentsStories(src, own) : own
+    if (src.topic === 'currents') return currentsStories({ ...src, agg: 'gnews', feed: { type: 'rss', url: backup } }, parseRss({ ...src, agg: 'gnews' }, await get(backup)))
     // Search headlines carry the byline: "Author · Title", "Title | Author", "Title, by Author".
     return parseRss({ ...src, agg: 'gnews' }, await get(backup))
       .filter((s) => !/^\s*-/.test(s.title)) // a listing with no headline
@@ -349,12 +454,16 @@ export async function fetchSource(src: Source, get: Fetcher): Promise<Story[]> {
       })
   }
   const raw = await get(src.feed.url)
+  if (src.feed.type === 'page') {
+    const docs = parsePage(src, raw)
+    if (!docs.length) throw new Error('no dated documents found on the page')
+    return currentsStories(src, docs)
+  }
   const list = src.feed.type === 'espn' ? parseEspnNews(src, raw) : src.feed.type === 'reddit' ? parseReddit(src, raw) : parseRss(src, raw)
   // The sports apps: no sportsbook promos, betting guides, "watch for free", shopping posts or index pages,
   // and nothing from another sport that a league-wide feed mixes in.
   if (src.topic === 'register') return list
-  // Currents: Brattle searches also find Brattleboro, Vermont and Cambridge's Brattle Street.
-  if (src.topic === 'currents') return list.filter((s) => !currentsLowQuality(s, src) && currentsKeep(`${s.title} ${s.dek ?? ''}`, src.desk))
+  if (src.topic === 'currents') return currentsStories(src, list)
   // The Strip: drop auction listings, film databases and shops that news searches mix in.
   if (src.topic === 'strip') return list.filter((s) => !/\b(IMDb|Artnet|eBay|Heritage Auctions|Amazon|Etsy|Walmart)\b/i.test(s.outlet ?? '') && !/\boriginal art\b|\bfor sale\b/i.test(s.title))
   // The Handle: every story knows its teams (the feed's tags, the team blog's team, the headline's words).

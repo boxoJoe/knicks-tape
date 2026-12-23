@@ -888,6 +888,18 @@
 :root[data-brand='currents'] .reg-since-bar button.on { background: light-dark(#0b1220, #22d3ee); color: light-dark(#e8eef6, #04121a); border-color: transparent; }
 .cur-news-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .cur-quote { text-align: start; }
+/* BAAJA board: date down the side, one line of reading per update */
+.cur-board { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 0 22px; }
+.cur-board button { display: grid; grid-template-columns: 50px 1fr; gap: 10px; width: 100%; height: 100%; text-align: start; align-content: start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.cur-board button.on { background: var(--surface); }
+.cur-board time { font-size: 13px; font-weight: 700; line-height: 1.6; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cur-board span { display: grid; gap: 3px; min-width: 0; }
+.cur-board strong { font-size: 16px; font-weight: 650; line-height: 1.3; }
+.cur-board small { font-size: 13px; color: var(--muted); }
+.cur-board small b { color: var(--ink); }
+.cur-board-links { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 6px 0 0; font-size: 14px; }
+.cur-board-links span { color: var(--muted); align-self: center; }
+.cur-board-links a { display: inline-flex; align-items: center; min-height: 40px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .cur-opwatch { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 0 18px; }
 .cur-opwatch button { display: grid; gap: 3px; align-content: start; text-align: start; padding: 8px 0 8px 10px; border-bottom: 1px solid var(--line); box-shadow: inset 3px 0 var(--iso); min-width: 0; }
 .cur-opwatch .h { display: flex; align-items: center; gap: 8px; }
