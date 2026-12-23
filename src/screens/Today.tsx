@@ -8,7 +8,7 @@ import { rankStories } from '../data/repository'
 import { lastGame, nextGame, ordinal, record } from '../data/sports'
 import { sourceById } from '../data/sources'
 import type { Story, StoryTag } from '../data/types'
-import { junk } from '../data/adapters'
+import { isRoundup, junk } from '../data/adapters'
 import { bursts, frontPage, matcher, outletName } from '../data/storytools'
 import { searchFor } from './Search'
 import { ago } from '../lib/time'
@@ -76,7 +76,12 @@ export function useRanked(): { list: Story[] } {
     // The Snap: only the teams the fan picked (none picked = the whole league).
     const ranked = app.brand === 'snap' && app.snapTeams.length ? all.filter((s) => hits(storyTeams(s), app.snapTeams)) : all
     const ids = new Set(bursts(ranked).flatMap((b) => b.stories.map((s) => s.id)))
-    const list = ids.size ? ranked.map((s) => (ids.has(s.id) && !s.tags.includes('breaking') ? { ...s, tags: [...s.tags, 'breaking' as StoryTag] } : s)) : ranked
+    const list = ranked.map((s) => {
+      const tagged = s.tags.includes('breaking')
+      // Stories already on file may carry the tag from before bulletins were ruled out.
+      if (isRoundup(s.title)) return tagged ? { ...s, tags: s.tags.filter((t) => t !== 'breaking') } : s
+      return ids.has(s.id) && !tagged ? { ...s, tags: [...s.tags, 'breaking' as StoryTag] } : s
+    })
     return { list }
   }, [app.feed.stories, app.enabled, app.brand, app.snapTeams])
 }

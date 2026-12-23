@@ -1,6 +1,6 @@
 // Search, follow and breaking detection for the sports apps (Knicks Tape, UFCTape,
 // GolfGrip, Royal Blue, The Pinstripe). Same rules as The Register's.
-import { DESK_RE } from './adapters.ts'
+import { DESK_RE, isRoundup } from './adapters.ts'
 import { clusterStories, stems, strayFinder } from './register.ts'
 import { sourceById } from './sources.ts'
 import type { Story } from './types.ts'
@@ -26,7 +26,7 @@ export interface Burst {
  *  Flagged for two hours after the last of them. */
 export function bursts(list: Story[], outlet: (s: Story) => string = outletName): Burst[] {
   const out: Burst[] = []
-  for (const c of clusterStories(list, 3, outlet)) {
+  for (const c of clusterStories(list.filter((s) => !isRoundup(s.title)), 3, outlet)) {
     if (c.outlets.length < 4) continue
     const by = [...c.stories].sort((a, b) => a.publishedAt.localeCompare(b.publishedAt))
     const t = by.map((s) => new Date(s.publishedAt).getTime())
@@ -74,10 +74,12 @@ export function frontPage(list: Story[], { outlet = outletName, hours = 12, brea
   const hot = (s: Story) => s.tags.includes('breaking') && age(s) < 3 * 3600e3
 
   const window = Math.max(hours, 36)
-  const groups = clusterStories(list, window, outlet, 1)
+  // Bulletins and briefings touch every story of the day, so they belong to none: they stay in the list below.
+  const news = list.filter((s) => !isRoundup(s.title))
+  const groups = clusterStories(news, window, outlet, 1)
   const grouped = new Set(groups.flatMap((c) => c.stories.map((s) => s.id)))
   // Headlines too short to compare stand alone.
-  for (const s of list) if (hot(s) && !grouped.has(s.id)) groups.push({ lead: s, stories: [s], outlets: [outlet(s)] })
+  for (const s of news) if (hot(s) && !grouped.has(s.id)) groups.push({ lead: s, stories: [s], outlets: [outlet(s)] })
 
   // Breaking, in the page's own order; the best-placed breaking headline speaks for its group.
   const place = (s: Story) => order.get(s.id)!
@@ -101,8 +103,8 @@ export function frontPage(list: Story[], { outlet = outletName, hours = 12, brea
   // Versions worded too differently to group on the headline join by their summary.
   const onPage = [...breaking, ...covered].map((c) => ({ ...c, stories: [...c.stories] }))
   const shown = new Set(onPage.flatMap((c) => c.stories.map((s) => s.id)))
-  const home = strayFinder(list, onPage)
-  for (const s of list) {
+  const home = strayFinder(news, onPage)
+  for (const s of news) {
     if (shown.has(s.id) || age(s) > window * 3600e3) continue
     const c = home(s)
     if (!c) continue

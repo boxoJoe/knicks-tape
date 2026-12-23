@@ -3,7 +3,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { StoryRow, Empty } from '../../components/ui'
 import { sourceById } from '../../data/sources'
-import { offbeat, socialOutlet } from '../../data/adapters'
+import { isRoundup, offbeat, socialOutlet } from '../../data/adapters'
 import { isLongRead, magFiller, rankRegister } from '../../data/register-quality'
 import { clusterStories, type Quote } from '../../data/register'
 import type { Story, StoryTag } from '../../data/types'
@@ -119,7 +119,7 @@ export const DESK_COLOR: Partial<Record<StoryTag, string>> = { breaking: '#c8102
 /** Outlets that all published the same story inside 45 minutes: that is breaking news, whatever the headline says. */
 export function burstIds(list: Story[], outlet: (s: Story) => string) {
   const ids = new Map<string, number>()
-  for (const c of clusterStories(list, 3, outlet)) {
+  for (const c of clusterStories(list.filter((s) => !isRoundup(s.title)), 3, outlet)) {
     if (c.outlets.length < 4) continue
     const by = [...c.stories].sort((a, b) => a.publishedAt.localeCompare(b.publishedAt))
     const t = by.map((s) => new Date(s.publishedAt).getTime())
