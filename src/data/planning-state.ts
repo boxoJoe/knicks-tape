@@ -3,6 +3,8 @@
 // website's published copy; nothing is shown until it arrives.
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { useEffect, useState } from 'react'
+import type { Kind } from './currents-atlas'
+import type { GridAsk } from './currents-search'
 import { EMPTY_RATES, type RatesData } from './currents-rates'
 import { EMPTY_PLANNING, unpackProjects, type PlacedProject, type PlanningData, type ProjectsFile } from './planning'
 
@@ -59,5 +61,20 @@ export const useProjects = (on = true) => useShared(projects, on)
 
 // ---------- one screen handing another a place to start ----------
 export type PlanView = 'regions' | 'projects' | 'rates' | 'news'
-/** Set just before going to the planning screen or the map, and read once when it opens. */
-export const handoff: { view?: PlanView; region?: string; docket?: string; project?: PlacedProject } = {}
+/** Set just before going to another screen, and read once when it opens. */
+export const handoff: {
+  view?: PlanView
+  region?: string
+  docket?: string
+  project?: PlacedProject
+  /** a planned project by name, for the list */
+  find?: string
+  /** a region's card on the planning desk, with its filings open */
+  card?: { region: string; cases?: boolean }
+  grid?: GridAsk
+  /** a docket for the FERC tab to gather */
+  ferc?: string
+  meeting?: string
+  facility?: { kind: Kind; osm: string; name: string }
+  reactor?: string
+} = {}

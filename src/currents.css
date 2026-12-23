@@ -688,10 +688,27 @@
 .cur-fac-links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; font-size: 13.5px; font-weight: 600; }
 .cur-hit-go { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
 .cur-hit-go button { min-height: 34px; padding: 0 12px; border-radius: 999px; background: #0e7490; color: #fff; font: 650 13px/1 var(--text); }
+/* ---- search across the app's own data ---- */
+.cur-found { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.cur-found > * { min-width: 0; }
+.cur-found .chip { white-space: nowrap; min-height: 34px; }
+.cur-found .chip small { margin-inline-start: 3px; font-variant-numeric: tabular-nums; }
+.cur-found section { display: grid; gap: 6px; align-content: start; }
+.cur-found .cols.gap { row-gap: 18px; }
+.cur-found .cols.gap > div { display: grid; gap: 18px; align-content: start; }
+.cur-found-g .cur-flist li > :is(a, button) { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 7px 4px; color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); }
+.cur-found-g .cur-flist li > a:hover { background: var(--surface); }
+.cur-found-g .cur-flist span { flex: 1; }
+.cur-found-g .cur-flist b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cur-found-g .cur-flist em { flex: none; display: grid; justify-items: end; font: 700 13px/1.2 var(--text); font-variant-numeric: tabular-nums; }
+.cur-found-g > .reg-more { justify-self: start; min-height: 32px; }
+.cur-arrived { animation: cur-arrived 2.6s ease-out; border-radius: 6px; scroll-margin-top: 110px; }
+@keyframes cur-arrived { 0%, 45% { background: color-mix(in srgb, #22d3ee 30%, transparent); } }
+
 /* stacked layout with a card open: search and map at the top, the card straight beneath them */
 .cur-mapcol { scroll-margin-top: 60px; }
 @media (max-width: 799px) {
-  .cur-mapscreen.reading .cur-maptools, .cur-mapscreen.reading .cur-mapcol > .cur-note { display: none; }
+  .cur-mapscreen.reading :is(.cur-maptools, .cur-planned), .cur-mapscreen.reading .cur-mapcol > .cur-note { display: none; }
   .cur-mapscreen.reading .cur-mapbox { height: 38vh; min-height: 210px; }
 }
 

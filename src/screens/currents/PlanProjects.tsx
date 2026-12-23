@@ -5,6 +5,7 @@ import { TX_STATUS, type PlacedProject, type PlanningData, type TxStatus } from 
 import { handoff, useProjects } from '../../data/planning-state'
 import { ago } from '../../lib/time'
 import { ExtLink, Mod } from '../register/parts'
+import { useArrive } from './arrive'
 import { dayText, facts, money, moneyShort, regionName, TX_COLOR, TX_ORDER, TxPill } from './planning-parts'
 
 type Measure = 'n' | 'cost'
@@ -37,7 +38,13 @@ export function PlanProjects({ planning, go }: { planning: PlanningData; go: (r:
   const [status, setStatus] = useState<TxStatus | ''>('')
   const [kv, setKv] = useState(0)
   const [year, setYear] = useState('')
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(() => {
+    const f = handoff.find ?? ''
+    delete handoff.find
+    return f
+  })
+  const [found] = useState(q)
+  useArrive(found && 'cur-tx-list')
   const [sort, setSort] = useState<Sort>('cost')
   const [measure, setMeasure] = useState<Measure>('n')
   const [limit, setLimit] = useState(SHOW)
@@ -149,6 +156,7 @@ export function PlanProjects({ planning, go }: { planning: PlanningData; go: (r:
           </figure>
         </div>
       </Mod>
+      <div id="cur-tx-list" className="cur-sec">
       <Mod title={year ? `Due in ${year}` : 'Projects'} note={`${count(shown.length)} match`}>
         <div className="chips sm">
           {([['cost', 'Largest cost'], ['kv', 'Highest voltage'], ['due', 'Due soonest']] as [Sort, string][]).map(([s, l]) => (
@@ -176,6 +184,7 @@ export function PlanProjects({ planning, go }: { planning: PlanningData; go: (r:
         )}
         {shown.length > limit && <button className="reg-more" onClick={() => setLimit(limit + 60)}>Show more ({count(shown.length - limit)} left)</button>}
       </Mod>
+      </div>
       <Mod title="Where the lists come from">
         <ul className="cur-mini big">
           {[...planning.lists].sort((a, b) => b.published.localeCompare(a.published)).map((l) => (

@@ -129,6 +129,9 @@ export interface OutageTotal {
   total: number
   at?: string
 }
+/** What tells one constraint or outage from the next on an operator's list. */
+export const constraintKey = (c: { name: string; contingency?: string; market: string }) => `${c.market}|${c.name}|${c.contingency ?? ''}`
+export const outageKey = (o: { name: string; start?: string }) => `${o.name}|${o.start ?? ''}`
 export type Level = 'normal' | 'watch' | 'alert' | 'emergency'
 export interface GridStatus {
   level: Level
