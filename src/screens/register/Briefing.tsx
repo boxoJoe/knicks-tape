@@ -7,7 +7,7 @@ import { Icon } from '../../components/Icon'
 import { PostRow } from '../../components/Social'
 import { SourceBar } from '../../components/SourceBar'
 import { BreakingRows, VersionList } from '../../components/Topics'
-import { clusterStories, CONFLICTS, REGIONS, type Cluster, type RegisterData } from '../../data/register'
+import { clusterStories, CONFLICTS, REGIONS, type Cluster } from '../../data/register'
 import { longReads } from '../../data/register-quality'
 import { sourceById } from '../../data/sources'
 import { frontPage } from '../../data/storytools'
@@ -15,7 +15,8 @@ import type { Story, StoryTag } from '../../data/types'
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { searchFor } from '../Search'
-import { arrivedAt, Bars, DESK_COLOR, DESKS, fmtDate, fmtTime, hourly, MastArt, matcher, Mod, outletOf, pct, QuoteTile, Spark, StoryList, useRegisterPosts, useRegisterStories, type Desk, askConflict } from './parts'
+import { Bars, DESK_COLOR, DESKS, fmtDate, fmtTime, hourly, MastArt, matcher, Mod, outletOf, pct, QuoteTile, Spark, StoryList, useRegisterPosts, useRegisterStories, type Desk, askConflict } from './parts'
+import { MorningSheets } from './MorningSheets'
 import { useWire, WireList } from './Wire'
 import { REGISTER_REFRESH_MS } from '../../data/register-state'
 
@@ -235,7 +236,7 @@ export function EconomyStrip({ go }: { go?: (r: string) => void }) {
   )
 }
 
-/** What landed while the reader was away: the stories most outlets picked up (minus those already up top), and official actions. */
+/** What landed while the reader was away (Currents' News page): the stories most outlets picked up (minus those already up top), and official actions. */
 export function Away({ fresh, shown, since, open, onShow, showing, onDone, also, outlet = outletOf }: { fresh: Story[]; shown: Set<string>; since: string; open: (s: Story) => void; onShow: () => void; showing: boolean; onDone: () => void; also: string[]; outlet?: (s: Story) => string }) {
   const awayH = (Date.now() - new Date(since).getTime()) / 3600e3
   const clusters = useMemo(() => (awayH >= 3 ? clusterStories(fresh.filter((s) => !shown.has(s.id)), Math.min(36, awayH + 1), outlet).slice(0, 5) : []), [fresh, shown, awayH, outlet])
@@ -267,16 +268,6 @@ export function Away({ fresh, shown, since, open, onShow, showing, onDone, also,
       )}
     </section>
   )
-}
-
-/** Official actions since then, for the Away panel. */
-function onRecord(reg: RegisterData, since: string): string[] {
-  const n = (k: number, w: string) => (k ? [`${k} ${w}${k > 1 ? 's' : ''}`] : [])
-  return [
-    ...n(reg.votes.filter((v) => v.date > since).length, 'roll call'),
-    ...n(reg.docs.filter((d) => d.date > since && !/rule/i.test(d.kind)).length, 'presidential document'),
-    ...n(reg.quakes.filter((q) => q.mag >= 6 && q.time > since).length, 'M6+ earthquake'),
-  ]
 }
 
 /** Followed topics, each with its own row: how much was filed today and the newest headline. */
@@ -318,14 +309,10 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
   const [src, setSrc] = useState('all')
   // Search has its own tab now (Joe, 2026-12-20); a Following row opens it.
   const q = ''
-  const [onlyNew, setOnlyNew] = useState(false)
-  const since = app.regSince
-  const fresh = useMemo(() => (since ? all.filter((s) => arrivedAt(s) > since && sourceById(s.sourceId).kind !== 'gov') : []), [all, since])
   const query = q.trim()
   const byDesk = useMemo(() => {
     // A search looks through every story on file, newest first.
     if (query.length >= 2) return all.filter(matcher(query)).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
-    if (onlyNew && since) return fresh
     if (desk === 'all') return all.filter((s) => sourceById(s.sourceId).kind !== 'gov')
     if (desk.startsWith('region:')) {
       const re = REGIONS.find((r) => `region:${r.id}` === desk)!.re
@@ -333,8 +320,8 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
     }
     if (desk === 'feature') return longReads(all, outletOf)
     return all.filter((s) => s.tags.includes(desk as StoryTag))
-  }, [all, desk, query, onlyNew, since, fresh])
-  const top = desk === 'all' && src === 'all' && query.length < 2 && !onlyNew
+  }, [all, desk, query])
+  const top = desk === 'all' && src === 'all' && query.length < 2
   const reads = useMemo(() => longReads(all, outletOf).filter((s) => !page.shown.has(s.id)), [all, page])
   const onShelf = useMemo(() => new Set(reads.slice(0, 6).map((s) => s.id)), [reads])
   // The front page leaves out what Breaking, Most covered and Long reads already carry; a chosen desk or source shows all it has.
@@ -359,12 +346,12 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
     <div className="screen today reg-front">
       <Masthead stories={all} />
       <Breaking topics={page.breaking} open={open} />
-      {since && query.length < 2 && fresh.length > 0 && <Away fresh={fresh} shown={page.shown} since={since} open={open} showing={onlyNew} onShow={() => setOnlyNew(!onlyNew)} onDone={() => { setOnlyNew(false); app.markSeen() }} also={onRecord(app.reg, since)} />}
+      <MorningSheets open={open} activeId={activeId} />
       <Following stories={all} pick={(f) => searchFor('register', f, app.setSearchQ)} active={query} follows={app.follows} toggle={app.toggleFollow} />
       {top && <MostCovered clusters={page.covered} open={open} />}
       {top && <LongReads stories={reads} open={open} activeId={activeId} onAll={() => { setDesk('feature'); setSrc('all') }} />}
       <div className="filters">
-        {query.length < 2 && <Chips value={desk} options={[...DESKS, ...REGIONS.map((r) => ({ id: `region:${r.id}` as Desk, label: r.label }))]} onChange={(d) => { setDesk(d); setSrc('all'); setOnlyNew(false) }} />}
+        {query.length < 2 && <Chips value={desk} options={[...DESKS, ...REGIONS.map((r) => ({ id: `region:${r.id}` as Desk, label: r.label }))]} onChange={(d) => { setDesk(d); setSrc('all') }} />}
         <SourceBar value={src} options={sourceOpts} total={byDesk.length} onChange={setSrc} />
       </div>
       <StoryList

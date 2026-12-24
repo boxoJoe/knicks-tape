@@ -26,6 +26,9 @@ export interface Source {
   voice?: Voice
   /** The Register: a magazine, kept for days and ranked to age slowly. 'features' also fills the Long reads shelf. */
   mag?: 'features' | 'weekly'
+  /** The Register: carries a morning newsletter for the Morning sheets, and stays out of the news lists.
+   *  path: what an edition's address contains, to tell it from the rest of the outlet's feed. */
+  sheet?: { path?: string }
   /** Added after launch: on for everyone, even readers who saved their source list before it existed. */
   late?: boolean
   /** GolfGrip: equipment / gear outlet (feeds the Equipment tab). */

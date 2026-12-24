@@ -1,6 +1,7 @@
 // Feed adapters: turn raw RSS / Atom / Reddit JSON into Story objects.
 // Pure string parsing (no DOM), so the same code runs in the iOS app, the
 // browser and Node (scripts/snapshot-feeds.mjs).
+import { freshEditions, sheetStories } from './register-sheets.ts'
 import type { Source, Story, StoryTag, Voice } from './types'
 import { teamsIn } from './nba-teams.ts'
 
@@ -441,6 +442,12 @@ export function parseEspnNews(src: Source, raw: string): Story[] {
 export async function fetchSource(src: Source, get: Fetcher): Promise<Story[]> {
   if (!src.feed || src.feed.type === 'youtube') return []
   const { backup } = src.feed
+  if (src.sheet) {
+    // Morning newsletters: the outlet's own feed if it is current, else news search.
+    const own = await get(src.feed.url).then((xml) => parseRss(src, xml), (e) => { if (backup) return []; throw e })
+    const list = src.agg ? own : freshEditions(src, own)
+    return sheetStories(src, list.length || !backup ? list : parseRss({ ...src, agg: 'gnews' }, await get(backup)))
+  }
   // Magazines whose own feed is down, or turns this reader away, are read through news search instead.
   if (backup) {
     const own = await get(src.feed.url).then((xml) => (src.feed!.type === 'page' ? parsePage(src, xml) : parseRss(src, xml)), () => [])

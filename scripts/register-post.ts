@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { offbeat, socialOutlet } from '../src/data/adapters.ts'
 import { CONFLICTS, type RegisterData } from '../src/data/register.ts'
 import { longReads, MAG_KEEP_H } from '../src/data/register-quality.ts'
+import { fillSheets, SHEET_KEEP_H } from '../src/data/register-sheets.ts'
 import { sourceById } from '../src/data/sources.ts'
 import type { Post, Story, Video } from '../src/data/types.ts'
 
@@ -26,6 +27,8 @@ const read = <T,>(path: string, fallback: T): T => {
 
 const KEEP_H = 40 // hours a story stays on file (magazine pieces: MAG_KEEP_H)
 const mag = (s: Story) => !!sourceById(s.sourceId).mag
+const sheet = (s: Story) => !!sourceById(s.sourceId).sheet
+const keepH = (s: Story) => (mag(s) ? MAG_KEEP_H : sheet(s) ? SHEET_KEEP_H : KEEP_H)
 const FEATURES = 60 // long reads that ride in the front file
 const FRONT = 320 // stories in the file the front page loads first
 const BUCKET = 6 * 3600e3
@@ -40,7 +43,7 @@ if (!snap.stories.length) {
 
 // 1. sports, celebrity, shopping
 const before = snap.stories.length
-const fresh = snap.stories.filter((s) => !offbeat(s.title, s.tags) && !socialOutlet(s.outlet))
+const fresh = snap.stories.filter((s) => sheet(s) || (!offbeat(s.title, s.tags) && !socialOutlet(s.outlet)))
 const posts = (snap.posts ?? []).filter((p) => !offbeat(p.text))
 
 // 2. the archive
@@ -49,7 +52,7 @@ const old = read<{ stories: Story[] }>(CACHE + 'register-archive.json', { storie
 const firstSeen = new Map(old.map((s) => [s.id, s.seenAt]))
 const byId = new Map<string, Story>()
 const age = (s: Story) => now - new Date(s.publishedAt).getTime()
-for (const s of old) if (age(s) < (mag(s) ? MAG_KEEP_H : KEEP_H) * 3600e3 && !offbeat(s.title, s.tags) && !socialOutlet(s.outlet)) byId.set(s.id, s)
+for (const s of old) if (age(s) < keepH(s) * 3600e3 && (sheet(s) || (!offbeat(s.title, s.tags) && !socialOutlet(s.outlet)))) byId.set(s.id, s)
 for (const s of fresh) {
   if (mag(s) && age(s) >= MAG_KEEP_H * 3600e3) continue
   // "First seen" is only news when the story is itself new; an old item from a newly read feed keeps its own time.
@@ -67,7 +70,7 @@ const filed = [...byId.values()]
   })
 // The size limit is for the news; it must not push out magazine pieces from earlier in the week.
 let room = 3000
-const all = filed.filter((s) => mag(s) || room-- > 0)
+const all = filed.filter((s) => mag(s) || sheet(s) || room-- > 0)
 writeFileSync(CACHE + 'register-archive.json', JSON.stringify({ stories: all }))
 
 // 3. conflict lines: share of the file's stories about each conflict, in 6-hour steps over 7 days
@@ -78,7 +81,7 @@ const counted: Buckets = {}
 for (const s of all) {
   const t = new Date(s.publishedAt).getTime()
   // (magazine pieces outlive the window; counting them would redraw settled steps)
-  if (Number.isNaN(t) || age(s) >= KEEP_H * 3600e3) continue
+  if (sheet(s) || Number.isNaN(t) || age(s) >= KEEP_H * 3600e3) continue
   const k = String(floor(t))
   const b = (counted[k] ??= { total: 0 })
   b.total++
@@ -107,6 +110,8 @@ const lead = new Set(all.slice(0, FRONT))
 // The shelf's own order, so weeklies are in the first file even when daily sites have newer pieces.
 const publisher = (s: Story) => s.outlet ?? sourceById(s.sourceId).name.replace(/: .*$/, '')
 for (const s of longReads(all, publisher).slice(0, FEATURES)) lead.add(s)
+// The morning sheets open with the page, so what they show is in the first file too.
+for (const f of fillSheets(all, now)) for (const s of [f.edition, ...f.headlines]) if (s) lead.add(s)
 const front = all.filter((s) => lead.has(s))
 writeFileSync(DATA + 'register-snapshot.json', JSON.stringify({ generatedAt: snap.generatedAt, stories: front, videos: snap.videos ?? [], posts, more: all.length - front.length }))
 writeFileSync(DATA + 'register-more.json', JSON.stringify({ generatedAt: snap.generatedAt, stories: all.filter((s) => !lead.has(s)) }))
