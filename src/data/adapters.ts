@@ -457,6 +457,8 @@ export async function fetchSource(src: Source, get: Fetcher): Promise<Story[]> {
     return parseRss({ ...src, agg: 'gnews' }, await get(backup))
       .filter((s) => !/^\s*-/.test(s.title)) // a listing with no headline
       .map((s) => {
+        // A newspaper's desk: every result is its own, and "Headline | The 10-Point" is not a byline.
+        if (src.topic === 'register' && !src.mag) return { ...s, outlet: undefined }
         const first = s.title.match(/^([^·]{4,60}) · (.+)$/)
         if (first) return { ...s, title: first[2], author: first[1] }
         const last = s.title.match(/^(.+) \| ([^|]{4,60})$/) ?? s.title.match(/^(.+), by ([^,]{4,60})$/)
