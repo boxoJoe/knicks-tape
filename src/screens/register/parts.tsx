@@ -283,3 +283,15 @@ export function takeWire(): WireFilter | null {
   wireAsk = null
   return f
 }
+
+// A reading in the top line opens Signals on the tab that holds it.
+export type SignalsTab = 'ledger' | 'economy' | 'markets' | 'hazards' | 'cyber'
+let signalsAsk: SignalsTab | null = null
+export function askSignals(t: SignalsTab) {
+  signalsAsk = t
+}
+export function takeSignals(): SignalsTab | null {
+  const t = signalsAsk
+  signalsAsk = null
+  return t
+}

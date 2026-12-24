@@ -7,9 +7,7 @@ import { Chips } from '../../components/ui'
 import type { Story } from '../../data/types'
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
-import { Bars, ExtLink, fmtTime, Mod, pct, QuoteTile, StoryList, updated, useRegisterStories } from './parts'
-
-type Tab = 'ledger' | 'economy' | 'markets' | 'hazards' | 'cyber'
+import { Bars, ExtLink, fmtTime, Mod, pct, QuoteTile, StoryList, takeSignals, updated, useRegisterStories, type SignalsTab } from './parts'
 
 const GROUPS: { id: string; label: string }[] = [{ id: 'markets', label: 'Markets' }, { id: 'rates', label: 'Rates' }, { id: 'commodities', label: 'Oil and gold' }, { id: 'economy', label: 'Jobs and prices' }]
 function Economy() {
@@ -191,7 +189,7 @@ function Hazards() {
 
 export function Signals({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
   const { reg, regCheckedAt } = useApp()
-  const [tab, setTab] = useState<Tab>('ledger')
+  const [tab, setTab] = useState<SignalsTab>(() => takeSignals() ?? 'ledger')
   const stories = useRegisterStories()
   const cyber = useMemo(() => stories.filter((s) => s.tags.includes('tech')), [stories])
   return (
