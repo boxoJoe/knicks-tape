@@ -46,7 +46,7 @@ export interface Cycle {
 const ERCOT_RPG = 'https://www.ercot.com/committees/other/rpg'
 const ERCOT_NEEDS = 'https://www.ercot.com/files/docs/2026/12/21/2026-Report-on-Existing-and-Potential-Electric-System-Constraints-and-Needs.pptx'
 const ERCOT_STATUS = 'https://www.ercot.com/files/docs/2026/12/14/3.-Ongoing-Regional-Planning-Group-RPG-Submission-Status-Updates-2026-Economic-Study.pdf'
-const ERCOT_BATCH = 'https://www.datacenterdynamics.com/en/news/ercot-pushes-texas-data-center-grid-connection-study-results-back-to-october-2027/'
+const ERCOT_BATCH = 'https://www.ercot.com/files/docs/2026/12/17/9.-ERCOT_Batch_Zero_Verification_PUC_OM_2026-12-17-FINAL.pptx'
 const ERCOT_RULES = 'https://www.ercot.com/files/docs/2026/11/30/11-Interconnection-and-Grid-Analysis-Update.pdf'
 const ERCOT_CTP = 'https://www.ercot.com/files/docs/2026/11/30/10-System-Planning-and-Weatherization-Update.pdf'
 const NYISO_PSC = 'https://www.iso-ne.com/static-assets/documents/100042/2026-12-11_a2.3_nyiso_updates_on_comprehensive_system_planning_process.pdf'
@@ -149,7 +149,7 @@ export const CYCLES: Cycle[] = [
     sources: [
       { t: 'ERCOT: constraints and needs report, Dec 21, 2026', u: ERCOT_NEEDS },
       { t: 'ERCOT: project status update, Dec 15, 2026', u: ERCOT_STATUS },
-      { t: 'DCD: Batch Zero dates ERCOT gave regulators on Dec 17, 2026', u: ERCOT_BATCH },
+      { t: 'ERCOT: Batch Zero schedule given to regulators, Dec 17, 2026', u: ERCOT_BATCH },
       { t: 'ERCOT: large load rule changes, Dec 2026', u: ERCOT_RULES },
     ],
     steps: [
@@ -158,14 +158,18 @@ export const CYCLES: Cycle[] = [
       { from: '2026-12-15', t: '2026 economic study dropped', k: 'decide', note: 'ERCOT will take no more projects based on savings alone until it has new cases built from Batch Zero.', u: ERCOT_STATUS },
       { from: '2026-12-18', t: 'Long-term assessment posted', k: 'decide', note: 'Done every other year, looking up to 15 years out. The next is due in 2028.', u: 'https://www.ercot.com/gridinfo/planning' },
       { from: '2026-12-21', t: 'Constraints and needs report posted', k: 'decide', u: ERCOT_NEEDS },
-      { from: '2027-01', t: 'Batch Zero cases posted', k: 'study', note: 'The starting grid models go up on ERCOT’s secure site.', u: 'https://www.ercot.com/services/comm/mkt_notices/M-A121026-01', key: true },
+      { from: '2027-01-15', to: '2027-01-22', t: 'Batch Zero cases posted', k: 'study', note: 'The starting grid models go up on ERCOT’s secure site.', u: ERCOT_BATCH, key: true },
+      { from: '2027-01-29', t: 'Load changes due', k: 'input', note: 'The last day for utilities to tell ERCOT a large load is withdrawing, shrinking or changing its use.', u: ERCOT_BATCH },
       { from: '2027-01', to: '2027-03', t: 'Last separate project reviews', k: 'study', note: 'ERCOT plans to name its preferred options for the Muscovy and Voss Lake, San Antonio area and Rockhound to Longshore projects, then hand them to Batch Zero. Newer large-load projects go straight into the batch study.', u: ERCOT_STATUS },
       { from: '2027-01', to: '2027-03', t: 'Rules for later batches posted', k: 'input', soft: true, note: 'They cover Batch 1 onward and how batches fit the Comprehensive Transmission Plan. ERCOT says early 2027. In September it had aimed for board approval by spring.', u: ERCOT_RULES, key: true },
       { from: '2027-02', t: 'Request to move the April 9 deadline', k: 'decide', note: 'The current rules call for Batch Zero results by April 9, 2027, so ERCOT needs an exemption.', u: ERCOT_BATCH },
+      { from: '2027-03-31', t: 'Rulings on disputed loads expected', k: 'decide', soft: true, note: 'ERCOT’s schedule assumes the state commission decides contested cases by then. Later rulings would likely push the study back.', u: ERCOT_BATCH },
+      { from: '2027-04-15', to: '2027-04-22', t: 'Utilities’ projects due', k: 'input', note: 'Transmission owners submit the lines that would fix 2032 reliability problems.', u: ERCOT_BATCH },
       { from: '2027-04', to: '2027-10-08', t: 'Batch Zero study', k: 'study', u: ERCOT_BATCH },
       { from: '2027-10-08', t: 'Batch Zero results', k: 'decide', note: 'How much power each load can have, and when.', u: ERCOT_BATCH, key: true },
       { from: '2027-12-07', t: 'Loads must commit', k: 'input', note: 'Developers sign and post money to keep their share.', u: ERCOT_BATCH, key: true },
-      { from: '2028-03', t: 'Batch Zero transmission plan', k: 'decide', note: 'The list of lines to build.', u: ERCOT_BATCH, key: true },
+      { from: '2028-03-06', t: 'Batch Zero transmission plan', k: 'decide', note: 'The final list of lines. Comments open the next day.', u: ERCOT_BATCH, key: true },
+      { from: '2028-04-10', to: '2028-04-11', t: 'ERCOT board vote on the lines', k: 'decide', u: ERCOT_BATCH, key: true },
     ],
     meets: { t: 'Regional Planning Group', u: ERCOT_RPG, d: ['2027-01-14', '2027-02-15', '2027-03-16', '2027-04-20', '2027-05-18', '2027-06-15', '2027-07-20', '2027-08-17', '2027-09-07', '2027-10-14', '2027-11-11', '2027-12-15'] },
     after: { t: 'Comprehensive Transmission Plan', what: 'ERCOT’s design starts a cycle every 12 months. Each runs about 20 months: a 6-month batch study, 2 months for loads to commit, then a 12-month reliability study, ending in one transmission plan a year. No start date is set.', u: ERCOT_CTP },
