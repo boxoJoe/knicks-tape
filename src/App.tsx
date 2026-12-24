@@ -44,14 +44,14 @@ const { GiantsGameDay, GiantsSchedule, GiantsStandings, GiantsScores, GiantsRost
 const { Ballpark, NyySchedule, NyyStandings, NyyStats, NyyMoves, NyyScores } = apps.nyy.screens
 const { Briefing, RegisterRail, Wire, Opinion, Congress, Hearings, Elections, World, Signals } = apps.register.screens
 const { StripAll, StripClassics, StripNews, StripRail, StripToday } = apps.strip.screens
-const { CurrentsToday, Grid, Dockets, Meetings, Planning, Brattle, News, NewsRail } = apps.currents.screens
+const { CurrentsToday, Grid, Dockets, Meetings, Planning, LargeLoads, Brattle, News, NewsRail } = apps.currents.screens
 const { SnapGame, SnapScores, SnapSchedule, SnapStandings, SnapTeams, SnapStats, SnapFans, SnapMoves } = apps.snap.screens
 const { NbaBeat, NbaRail, NbaToday, NbaWatch, NbaScores, NbaGame, NbaSchedule, NbaInjuries, NbaStandings, NbaStats, NbaPlayers } = apps.nba.screens
 const { Tides, Mine, Find, Month, Live, Flow, Plan, RiptidePrefs } = apps.riptide.screens
 
 type Route =
   | 'search' | 'ufc-search' | 'golf-search' | 'nyg-search' | 'nyy-search' | 'reg-search' | 'cur-search'
-  | 'cur' | 'cur-map' | 'cur-grid' | 'cur-dockets' | 'cur-meetings' | 'cur-planning' | 'cur-brattle' | 'cur-news' | 'cur-beat' | 'cur-saved' | 'cur-sources'
+  | 'cur' | 'cur-map' | 'cur-grid' | 'cur-dockets' | 'cur-meetings' | 'cur-planning' | 'cur-loads' | 'cur-brattle' | 'cur-news' | 'cur-beat' | 'cur-saved' | 'cur-sources'
   | 'today' | 'wire' | 'scores' | 'watch' | 'beat' | 'schedule' | 'league' | 'game' | 'team' | 'rumors' | 'saved' | 'sources'
   | 'ufc' | 'ufc-fight' | 'ufc-events' | 'ufc-beat' | 'ufc-watch' | 'ufc-rankings' | 'ufc-fighters' | 'ufc-picks' | 'ufc-rumors' | 'ufc-saved' | 'ufc-sources'
   | 'golf' | 'golf-board' | 'golf-schedule' | 'golf-standings' | 'golf-tgl' | 'golf-gear' | 'golf-watch' | 'golf-beat' | 'golf-mine' | 'golf-saved' | 'golf-sources'
@@ -195,6 +195,7 @@ const CURRENTS_NAV: NavItem[] = [
   { id: 'cur-meetings', label: 'Meetings', icon: 'schedule', title: 'Stakeholder meetings' },
   { id: 'cur-brattle', label: 'Brattle', icon: 'briefcase', title: 'Brattle in the news' },
   { id: 'cur-planning', label: 'Planning', icon: 'tower', title: 'Transmission planning' },
+  { id: 'cur-loads', label: 'Large loads', short: 'Loads', icon: 'plug', title: 'Large loads' },
   { id: 'cur-news', label: 'News', icon: 'wire', title: 'News' },
   { id: 'cur-beat', label: 'The beat', icon: 'chat', title: 'The beat' },
   { id: 'cur-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
@@ -485,6 +486,8 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         return <Meetings open={open} activeId={story?.id} />
       case 'cur-planning':
         return <Planning open={open} activeId={story?.id} go={(r) => go(r as Route)} />
+      case 'cur-loads':
+        return <LargeLoads go={(r) => go(r as Route)} />
       case 'cur-brattle':
         return <Brattle open={open} activeId={story?.id} />
       case 'cur-news':
