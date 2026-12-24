@@ -1,6 +1,7 @@
-// Morning sheets: one tab per newsroom's morning newsletter, on the Briefing.
+// Morning sheets: one tab per newsroom's morning newsletter, on the Briefing. A slim bar that
+// starts closed on every visit and pulls down when tapped (Joe, 2026-12-24).
 // The edition opens in the reader like any story; below it, what that newsroom filed overnight.
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { AccessBadge, Monogram } from '../../components/ui'
 import { Keep } from '../../components/Keep'
 import { fillSheets } from '../../data/register-sheets'
@@ -9,20 +10,27 @@ import { clockText, dateText } from '../../lib/dates'
 import { ago } from '../../lib/time'
 import { usePersistent } from '../../lib/storage'
 import { useApp } from '../../state'
-import { ExtLink, Mod } from './parts'
+import { ExtLink } from './parts'
 
 const day = (iso: string) => dateText(iso, { weekday: 'long', month: 'short', day: 'numeric' })
 
 export function MorningSheets({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
   const app = useApp()
   const { feed, enabled } = app
+  const [down, setDown] = useState(false)
   const [pick, setPick] = usePersistent('register.sheet', 'wsj')
   const sheets = useMemo(() => fillSheets(feed.stories.filter((s) => enabled.has(s.sourceId))), [feed.stories, enabled])
   if (!sheets.length) return null
   const cur = sheets.find((s) => s.sheet.id === pick) ?? sheets[0]
   const { sheet, edition, today, headlines } = cur
   return (
-    <Mod title="Morning sheets" note="Each newsroom’s morning newsletter" className="reg-sheets">
+    <section className="module reg-mod reg-sheets">
+      <button className="reg-sheets-bar" aria-expanded={down} onClick={() => setDown(!down)}>
+        <h2 className="h2">Morning sheets</h2>
+        <small>{sheets.slice(0, 3).map((s) => s.sheet.tab).join(', ')}{sheets.length > 3 ? ` + ${sheets.length - 3}` : ''}</small>
+        <span className="chev" aria-hidden="true">{down ? '▴' : '▾'}</span>
+      </button>
+      {down && <>
       <div className="reg-sheet-tabs" role="tablist" aria-label="Morning sheets">
         {sheets.map(({ sheet: s, edition: e, headlines: h }) => (
           <button key={s.id} role="tab" aria-selected={s === sheet} className={s === sheet ? 'on' : undefined} onClick={() => setPick(s.id)}>
@@ -65,6 +73,7 @@ export function MorningSheets({ open, activeId }: { open: (s: Story) => void; ac
           )}
         </div>
       </div>
-    </Mod>
+      </>}
+    </section>
   )
 }
