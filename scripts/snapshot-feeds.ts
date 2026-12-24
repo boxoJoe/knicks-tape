@@ -101,7 +101,9 @@ const worker = async () => {
   }
   try {
     if (outOfTime()) throw new Error('skipped, out of time')
-    const stories = (await fetchSource(s, get)).slice(0, s.agg === 'gnews' || BRAND === 'register' || BRAND === 'currents' ? 25 : 15)
+    // Google lists up to 100 stories, not newest first. Knicks Tape takes them all, so a game's coverage isn't cut short.
+    const cap = s.agg === 'gnews' && !BRAND ? 100 : s.agg === 'gnews' || BRAND === 'register' || BRAND === 'currents' ? 25 : 15
+    const stories = (await fetchSource(s, get)).slice(0, cap)
     const full = stories.filter((x) => x.full).length
     report.push(`ok   ${s.id.padEnd(12)} ${String(stories.length).padStart(3)} stories, ${full} full text${!s.agg && stories.some((x) => x.url.includes('//news.google.com/')) ? ' (own feed failed, read through news search)' : ''}`)
     all.push(...stories)

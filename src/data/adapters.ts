@@ -482,7 +482,7 @@ export async function fetchSource(src: Source, get: Fetcher): Promise<Story[]> {
       .filter((s) => !junk(s, 'nba'))
       .map((s) => ({ ...s, teams: [...new Set([...(s.teams ?? []), ...(src.team ? [src.team] : []), ...teamsIn(`${s.title} ${s.dek ?? ''}`)])] }))
   return list
-    .map((s) => (src.topic === 'giants' || src.topic === 'snap' ? { ...s, title: s.title.replace(/ - (The Athletic|The New York Times)$/, '') } : s))
+    .map((s) => (!src.topic || src.topic === 'giants' || src.topic === 'snap' ? { ...s, title: s.title.replace(/ - (The Athletic|The New York Times)$/, '') } : s))
     .filter((s) => !junk(s, src.topic))
 }
 // Index pages, player bio pages and store listings that Google News files as "articles".
@@ -514,6 +514,11 @@ const SELF: Record<string, RegExp> = {
   nyy: /\b(mlb|world series|baseball)\b/gi,
   nba: /\b(nba|wnba|basketball|slam dunk)\b/gi,
 }
+// Knicks Tape: scoreboard, roster and clip pages that Google News files as stories. Game Day has the scores and stats,
+// and a dozen of these after every game crowd the written coverage off the wire.
+const SCORE_PAGE = /^\w+ knicks basketball$|\bplay-by-play$|\bbox scores?$|\bbox score( and stats)? - \w+ \d|\blive score$|\| nba matchup$|\b(quarter|half) highlights$|\bnba blueprint$|^all possessions:|\bnba game summary\b|\bgame - scores, stats|live game updates, stats|\bknicks roster$|^[\w ]+ (at|vs\.?|@) (new york )?knicks$/i
+// Fantasy blurbs and sites that reprint wire copy.
+const FILLER_OUTLET = /fantasypros|fanduel|howl\.link|knup\.com|limapagi|beritajejaring|\.id$/i
 /** A story a sports app should not show: a promo, an index page, or another sport's news. */
 export function junk(s: Pick<Story, 'title' | 'dek' | 'outlet'>, topic?: Source['topic'], src?: Source): boolean {
   // Currents: the same outlet rules as at the feed, so a tightened list cleans the kept stories too
@@ -521,6 +526,7 @@ export function junk(s: Pick<Story, 'title' | 'dek' | 'outlet'>, topic?: Source[
   if (topic === 'register' || topic === 'strip') return false
   if ((PROMO.test(s.title) && !BET_NEWS.test(s.title)) || (WATCH_GUIDE.test(s.title) && topic !== 'golf') || JUNK.test(s.title) || /online store|fanatics|pro shop/i.test(s.outlet ?? '')) return true
   const app = topic ?? 'knicks'
+  if (app === 'knicks' && (SCORE_PAGE.test(s.title) || FILLER_OUTLET.test(s.outlet ?? ''))) return true
   const text = `${s.title} ${s.dek ?? ''}`
   if (app === 'snap' && /college football|\bncaa\b|\bcfp\b|heisman|bowl game|transfer portal|recruit/i.test(text) && !/\bnfl\b/i.test(text)) return true
   if (app === 'giants' && /san francisco giants|sf giants|giants (ace|pitcher|outfielder|infielder|catcher)/i.test(text) && !/\bnfl\b|football/i.test(text)) return true
