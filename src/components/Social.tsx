@@ -11,7 +11,7 @@ import { isArticleLink, openRouted, routedUrl } from '../lib/readOn'
 const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n))
 
 /** Super tight post row: one meta line, the text, one counts line. */
-/** `full` (The Register's beat): the whole post with its line breaks, plus the headline and summary of the article it links to. */
+/** `full` (The Register's wire, on its Bluesky filter): the whole post with its line breaks, plus the headline and summary of the article it links to. */
 /** With the Unwall switch on in Settings, a post that links to an article opens that article through Unwall instead of the post. */
 export function PostRow({ p, full }: { p: Post; full?: boolean }) {
   const app = useApp()

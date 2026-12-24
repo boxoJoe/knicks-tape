@@ -15,7 +15,7 @@ import type { Story, StoryTag } from '../../data/types'
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { searchFor } from '../Search'
-import { Bars, DESK_COLOR, DESKS, fmtDate, fmtTime, hourly, MastArt, matcher, Mod, outletOf, pct, QuoteTile, Spark, StoryList, useRegisterPosts, useRegisterStories, type Desk, askConflict } from './parts'
+import { Bars, DESK_COLOR, DESKS, fmtDate, fmtTime, hourly, MastArt, matcher, Mod, outletOf, pct, QuoteTile, Spark, StoryList, useRegisterPosts, useRegisterStories, type Desk, askConflict, askWire } from './parts'
 import { MorningSheets } from './MorningSheets'
 import { useWire, WireList } from './Wire'
 import { REGISTER_REFRESH_MS } from '../../data/register-state'
@@ -338,7 +338,7 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
   }, [byDesk])
   const posts = useRegisterPosts().slice(0, 6)
   const beat = posts.length > 0 && (
-    <Mod title="On the wire" note="Newsrooms and reporters on Bluesky" action={<button className="reg-more" onClick={() => go('reg-beat')}>The beat</button>}>
+    <Mod title="On the wire" note="Newsrooms and reporters on Bluesky" action={<button className="reg-more" onClick={() => { askWire('posts'); go('reg-wire') }}>All posts</button>}>
       <div className="posts">{posts.map((p) => <PostRow key={p.id} p={p} />)}</div>
     </Mod>
   )

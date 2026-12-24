@@ -196,7 +196,9 @@ built to keep up with events, not videos.
   desk filters (U.S., World, Congress, White House, Courts, Elections, War &
   security, Economy, Tech & cyber, Testimony, plus five world regions),
   stories per desk and per hour, a conflict watch and live market odds.
-- **Live wire**: every story and newsroom Bluesky post, newest first.
+- **Live wire**: every story and newsroom Bluesky post, newest first. The
+  Bluesky filter shows whole posts with the articles they link to, older posts
+  from quiet accounts, and the list of accounts (this replaced a separate beat tab).
 - **Congress**: on the floor today, House and Senate roll calls with party
   splits, bills moving (Congress.gov), executive orders and major rules
   (Federal Register), new public laws (GovInfo), C-SPAN links.

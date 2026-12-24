@@ -55,7 +55,7 @@ type Route =
   | 'ufc' | 'ufc-fight' | 'ufc-events' | 'ufc-beat' | 'ufc-watch' | 'ufc-rankings' | 'ufc-fighters' | 'ufc-picks' | 'ufc-rumors' | 'ufc-saved' | 'ufc-sources'
   | 'golf' | 'golf-board' | 'golf-schedule' | 'golf-standings' | 'golf-tgl' | 'golf-gear' | 'golf-watch' | 'golf-beat' | 'golf-mine' | 'golf-saved' | 'golf-sources'
   | 'nyg' | 'nyg-game' | 'nyg-scores' | 'nyg-standings' | 'nyg-schedule' | 'nyg-watch' | 'nyg-roster' | 'nyg-stats' | 'nyg-office' | 'nyg-fantasy' | 'nyg-rumors' | 'nyg-saved' | 'nyg-sources'
-  | 'reg' | 'reg-wire' | 'reg-congress' | 'reg-hearings' | 'reg-elections' | 'reg-world' | 'reg-signals' | 'reg-beat' | 'reg-saved' | 'reg-sources'
+  | 'reg' | 'reg-wire' | 'reg-congress' | 'reg-hearings' | 'reg-elections' | 'reg-world' | 'reg-signals' | 'reg-saved' | 'reg-sources'
   | 'strip' | 'strip-classics' | 'strip-all' | 'strip-news' | 'strip-beat' | 'strip-saved' | 'strip-sources'
   | 'snap' | 'snap-search' | 'snap-scores' | 'snap-game' | 'snap-schedule' | 'snap-standings' | 'snap-teams' | 'snap-stats' | 'snap-watch' | 'snap-fans' | 'snap-moves' | 'snap-saved' | 'snap-sources'
   | 'nba' | 'nba-search' | 'nba-scores' | 'nba-game' | 'nba-schedule' | 'nba-standings' | 'nba-players' | 'nba-stats' | 'nba-injuries' | 'nba-watch' | 'nba-beat' | 'nba-rumors' | 'nba-saved' | 'nba-sources'
@@ -180,7 +180,6 @@ const REGISTER_NAV: NavItem[] = [
   { id: 'reg-signals', label: 'Signals', icon: 'pulse', title: 'Signals' },
   { id: 'reg-hearings', label: 'Hearings', icon: 'gavel', title: 'Hearings & testimony' },
   { id: 'reg-elections', label: 'Elections', icon: 'ballot', title: 'Elections' },
-  { id: 'reg-beat', label: 'The beat', icon: 'chat', title: 'The beat' },
   { id: 'reg-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
   { id: 'reg-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
 ]
@@ -244,7 +243,8 @@ const sideKind = (r: Route): SideKind => (/search$/.test(r) ? 'search' : /wire$/
 const SWITCH_ORDER: Brand[] = ['knicks', 'nba', 'register', 'currents', 'golf', 'giants', 'snap', 'nyy', 'ufc', 'strip', 'riptide']
 
 const fromHash = (brand: Brand): Route => {
-  const h = location.hash.slice(1) as Route
+  // The Register's beat is part of its wire now; old links still land there.
+  const h = location.hash.slice(1).replace(/^reg-beat$/, 'reg-wire') as Route
   const L = LAYOUT[brand]
   return L.nav.some((n) => n.id === h) ? h : L.home
 }
@@ -514,8 +514,6 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         return <World open={open} activeId={story?.id} />
       case 'reg-signals':
         return <Signals open={open} activeId={story?.id} />
-      case 'reg-beat':
-        return <Beat open={open} activeId={story?.id} />
       case 'reg-saved':
         return <Saved open={open} activeId={story?.id} />
       case 'nyy':

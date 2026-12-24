@@ -271,3 +271,15 @@ export function takeConflict(): string | null {
   conflictAsk = null
   return id
 }
+
+// "All posts" on the front page opens the live wire on its Bluesky filter.
+export type WireFilter = 'all' | 'breaking' | 'stories' | 'posts' | 'official'
+let wireAsk: WireFilter | null = null
+export function askWire(f: WireFilter) {
+  wireAsk = f
+}
+export function takeWire(): WireFilter | null {
+  const f = wireAsk
+  wireAsk = null
+  return f
+}

@@ -269,8 +269,8 @@ span.odds { display: grid; grid-template-columns: minmax(60px, 40%) 1fr 40px aut
 .reg-bill-links small { color: var(--muted); font-weight: 500; }
 .cal-text small { display: block; font: 700 11px/1.3 var(--text); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
 /* ---- the beat: whole posts, with the linked article's headline and summary ---- */
-.post.full .post-t, .app.folded .post.full .post-t { display: block; -webkit-line-clamp: unset; overflow: visible; white-space: pre-line; font-size: 15px; line-height: 1.4; }
-.post-link { display: grid; gap: 2px; margin-top: 4px; padding: 7px 10px; border-inline-start: 3px solid #c8102e; background: color-mix(in srgb, var(--ink) 4%, transparent); border-radius: 0 8px 8px 0; font-size: 13.5px; line-height: 1.35; color: var(--muted); }
+.post.full .post-t, .app.folded .post.full .post-t { overflow-wrap: anywhere; display: block; -webkit-line-clamp: unset; overflow: visible; white-space: pre-line; font-size: 15px; line-height: 1.4; }
+.post-link { overflow-wrap: anywhere; display: grid; gap: 2px; margin-top: 4px; padding: 7px 10px; border-inline-start: 3px solid #c8102e; background: color-mix(in srgb, var(--ink) 4%, transparent); border-radius: 0 8px 8px 0; font-size: 13.5px; line-height: 1.35; color: var(--muted); }
 .post-link b { color: var(--ink); font-family: var(--serif); font-size: 14.5px; }
 /* the wire in the side column of the unfolded front page: tighter time gutter */
 .reg-rail .wire-row { grid-template-columns: 52px 1fr; }
