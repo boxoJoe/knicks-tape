@@ -100,7 +100,7 @@ export function buildIndex({ cur, hot, rates, planning, followed }: Sources): En
     const lead = leadHub(s)
     const load = last(s.load?.actual)
     const binding = s.constraints.filter((c) => Math.abs(c.shadow) >= 0.01)
-    const has: Record<string, boolean> = { reserves: !!(s.reserves || s.reservePrices), mix: !!s.mix?.rows.length, renewables: !!(s.windForecast?.length || s.solarForecast?.length), constraints: binding.length > 0 }
+    const has: Record<string, boolean> = { reserves: !!(s.reserves || s.reserveBoard), mix: !!s.mix?.rows.length, renewables: !!(s.windForecast?.length || s.solarForecast?.length), constraints: binding.length > 0 }
     const live: Record<string, string | undefined> = { load: ok(load) ? mw(load) : undefined, prices: ok(lead?.rt) ? price(lead.rt) : undefined, constraints: String(binding.length), outages: s.outages.length ? `${s.outages.length} lines` : undefined }
     add({ key: `iso|${i.id}`, group: 'page', title: i.name, sub: some(ok(load) && `${mw(load)} load`, ok(lead?.rt) && `${lead.label} ${price(lead.rt)}`), words: ALIAS[i.id], need: ALIAS[i.id], lift: 3, to: at('') })
     for (const [k, l, need] of SECTIONS) if (has[k] !== false) add({ key: `sec|${i.id}|${k}`, group: 'page', title: `${i.short} ${l}`, sub: k === 'prices' && lead ? `${lead.label} now` : '', value: live[k], words: `${ALIAS[i.id]} ${need}`, need, lift: 2, to: at(k) })

@@ -23,7 +23,8 @@ import {
   frParagraphs, keepTracks, parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries, type GridStatus, type Reserves,
 } from '../src/data/currents.ts'
 import { parseCaisoReserves, parseCaisoRtConstraints, parseCaisoStatus, parseCaisoZones, parseErcotConstraints, parseErcotZones, parseIsoneOutages, parseIsoneRenewable, parseMisoRenewable, parseMisoZones, parsePjmEmergency, parsePjmViewerForecast, parseSppDaPrices, parseSppStatus, parseSppZones } from '../src/data/currents-feeds.ts'
-import { parseErcotMcpDayAhead, parseErcotMcpRealTime, parseMisoMcpDayAhead, csvShape, parseCaisoReservePrices, parseSppReservePrices, parseCaisoOutages, parseMisoOutages, parseSppOutages, type OutageRead, parseNyisoReservePrices, parseNyisoZonalForecast, parseNyisoZonalLoad, parseIsoneConstraints, parseIsoneReservePrices, parseIsoneZonalForecast, parseIsoneZonalLoad, PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmViewerFuel, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerMcp, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
+import { csvShape, parseCaisoOutages, parseMisoOutages, parseSppOutages, type OutageRead, parseNyisoZonalForecast, parseNyisoZonalLoad, parseIsoneConstraints, parseIsoneZonalForecast, parseIsoneZonalLoad, PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmHomePrices, parsePjmViewerFuel, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
+import { leadPrices, parseCaisoReservePrices, parseErcotDayAheadReserves, parseErcotReservePrices, parseIsoneDayAheadReserves, parseIsoneRegulation, parseIsoneReserves, parseMisoDayAheadReserves, parseMisoReserves, parseNyisoReserves, parsePjmDayAheadReserves, parsePjmReserves, parseSppReserves, reserveBoard, SPP_EAST, thisHour, type AsPrice } from '../src/data/currents-reserves.ts'
 import { parseZone, zoneUrl, type WxShapes, type WxZone } from '../src/data/currents-wx.ts'
 
 const OUT = new URL('../src/data/currents.json', import.meta.url).pathname
@@ -83,10 +84,27 @@ const takeOutages = (s: IsoSnapshot, got: OutageRead | null) => {
   s.outageSeries = got.series
 }
 
-// When a newly wired file parses to nothing, put its first lines in the build log so the reader can be corrected.
-const orNote = <T,>(name: string, text: string, got: T | undefined): T | null => {
-  if (!got) report.push(`note ${name} gave no prices; file starts: ${text.slice(0, 500).replace(/\s+/g, ' ')}`)
-  return got ?? null
+// ---------- reserve prices ----------
+/** Each operator's day-ahead reserve prices, hour by hour. The market clears once a day, so its file is read once a day. */
+const asDay = cache<Partial<Record<IsoId, AsPrice[]>>>('currents-as-da.json', {})
+async function dayAheadReserves(id: IsoId, name: string, read: () => Promise<AsPrice[]>): Promise<AsPrice[]> {
+  const had = asDay[id] ?? []
+  if (thisHour(had, now.getTime()).length) return had
+  const got = await step(`${name} reserve prices (day-ahead)`, read, [] as AsPrice[])
+  if (!thisHour(got, now.getTime()).length) return []
+  asDay[id] = got
+  keep('currents-as-da.json', asDay)
+  return got
+}
+/** Put one operator's reserve prices on its snapshot: the headline figures and every product by region. */
+function takeReserves(s: IsoSnapshot, rt: AsPrice[][], day: AsPrice[], opt: { area?: string; hour?: AsPrice[] } = {}) {
+  const hour = opt.hour?.length ? opt.hour : thisHour(day, now.getTime())
+  const live = rt.flatMap((feed) => leadPrices(feed, opt.area) ?? [])
+  const da = leadPrices(hour, opt.area)
+  if (live.length) s.reservePrices = { at: live[0].at, rows: live.flatMap((x) => x.rows) }
+  else if (da) s.reservePrices = { ...da, dayAhead: true }
+  const board = reserveBoard(rt, day, now.getTime(), opt.hour)
+  if (board) s.reserveBoard = board
 }
 
 /**
@@ -135,12 +153,10 @@ async function miso(): Promise<IsoSnapshot> {
   s.prices = rt.length ? withDa(rt, da) : p.prices
   s.series = [...da, ...rtSeries(p.series, rt)]
   s.mix = await mixStep(p, 'MISO fuel mix', 'MISO', async () => [...(needsYesterday(p) ? await orNone(get(`${base}/FuelMix/Yesterday`).then(parseMisoFuelMix)) : []), ...(await orNone(get(`${base}/FuelMix/Today`).then(parseMisoFuelMix))), ...parseMisoFuelMix(await get(`${base}/FuelMix`))])
-  // Reserve prices: the day-ahead market's for this hour. MISO's old real-time price feed no longer answers.
-  const mcp = await step('MISO reserve prices (day-ahead)', async () => {
-    const text = await get(`https://docs.misoenergy.org/marketreports/${ymd}_asm_exante_damcp.csv`)
-    return orNote('MISO day-ahead reserve price file', text, parseMisoMcpDayAhead(text, now.getTime()))
-  }, null as IsoSnapshot['reservePrices'] | null, true)
-  if (mcp) s.reservePrices = mcp
+  // reserve prices for both markets, by reserve zone; the day's report adds the day-ahead market's other hours
+  const as = await step('MISO reserve prices', async () => parseMisoReserves(await get(`${base}/MarketPricing/GetAncillaryServicesMcp`)), { rt: [], da: [] } as ReturnType<typeof parseMisoReserves>)
+  const asDaMiso = await dayAheadReserves('MISO', 'MISO', async () => parseMisoDayAheadReserves(await get(`https://docs.misoenergy.org/marketreports/${ymd}_asm_exante_damcp.csv`)))
+  takeReserves(s, [as.rt], asDaMiso, { hour: thisHour(as.da, now.getTime()) })
   if (outagesDue(p))
     takeOutages(s, await step('MISO generation outages', async () => {
       const yd = new Date(e.getTime() - 864e5)
@@ -180,7 +196,7 @@ async function ercot(): Promise<IsoSnapshot> {
   s.prices = rt.length ? withDa(rt, daAll) : p.prices
   s.series = [...da, ...rtSeries(p.series, rt.filter((r) => r.node.startsWith('HB_') && !/AVG/.test(r.node)))]
   s.mix = await mixStep(p, 'ERCOT fuel mix', 'ERCOT', async () => parseErcotFuelMix(await get(`${base}/fuel-mix.json`)))
-  // Reserve prices from ERCOT's public report list: the real-time indicative prices, else the day-ahead market's for this hour.
+  // ERCOT's public report list, newest first
   const ercotDocs = async (reportTypeId: number) => {
     const j = JSON.parse(await get(`https://www.ercot.com/misapp/servlets/IceDocListJsonWS?reportTypeId=${reportTypeId}`)) as { ListDocsByRptTypeRes?: { DocumentList?: { Document: { DocID: string; ConstructedName: string; PublishDate: string } }[] } }
     return (j.ListDocsByRptTypeRes?.DocumentList ?? []).map((d) => d.Document).filter((d) => /csv/i.test(d.ConstructedName)).sort((a, b) => b.PublishDate.localeCompare(a.PublishDate))
@@ -189,22 +205,20 @@ async function ercot(): Promise<IsoSnapshot> {
     const buf = new Uint8Array(await (await fetchOk(`https://www.ercot.com/misdownload/servlets/mirDownload?doclookupId=${id}`, {}, 40000)).arrayBuffer())
     return buf[0] === 0x50 && buf[1] === 0x4b ? unzipFirst(buf) : new TextDecoder().decode(buf)
   }
-  let mcp = await step('ERCOT reserve prices (real-time)', async () => {
-    const doc = (await ercotDocs(24889))[0]
+  const asRt = await step('ERCOT reserve prices (real-time)', async () => {
+    const doc = (await ercotDocs(24891))[0]
     if (!doc) throw new Error('no report listed')
-    const text = await ercotDoc(doc.DocID)
-    return orNote('ERCOT real-time reserve price file', text, parseErcotMcpRealTime(text))
-  }, null as IsoSnapshot['reservePrices'] | null, true)
-  if (!mcp)
-    mcp = await step('ERCOT reserve prices (day-ahead)', async () => {
-      // the newest file is tomorrow's once the day-ahead market clears, so look in the two newest
-      for (const doc of (await ercotDocs(12329)).slice(0, 2)) {
-        const got = parseErcotMcpDayAhead(await ercotDoc(doc.DocID), now.getTime())
-        if (got) return got
-      }
-      return null
-    }, null as IsoSnapshot['reservePrices'] | null, true)
-  if (mcp) s.reservePrices = mcp
+    return parseErcotReservePrices(await ercotDoc(doc.DocID))
+  }, [] as AsPrice[])
+  const asDa = await dayAheadReserves('ERCOT', 'ERCOT', async () => {
+    // the newest file is tomorrow's once the day-ahead market clears, so look in the two newest
+    for (const doc of (await ercotDocs(12329)).slice(0, 2)) {
+      const got = parseErcotDayAheadReserves(await ercotDoc(doc.DocID))
+      if (thisHour(got, now.getTime()).length) return got
+    }
+    return []
+  })
+  takeReserves(s, [asRt], asDa)
   // binding constraints: every five-minute dispatch run's shadow prices, posted each hour
   s.constraints = await step('ERCOT binding constraints', async () => {
     const doc = (await ercotDocs(12302))[0]
@@ -313,8 +327,10 @@ async function spp(): Promise<IsoSnapshot> {
   const rtc = await step('SPP real-time constraints', async () => parseSppConstraints(await get(`${fb}/rtbm-binding-constraints?path=%2FRTBM-BC-latestInterval.csv`), 'RT'), p.constraints.filter((c) => c.market === 'RT'), true)
   const c = localDay('America/Chicago')
   const dac = await step('SPP day-ahead constraints', async () => parseSppConstraints(await get(`${fb}/da-binding-constraints?path=${encodeURIComponent(`/${c.y}/${String(c.m).padStart(2, '0')}/By_Day/DA-BC-${c.ymd}0100.csv`)}`), 'DA'), p.constraints.filter((x) => x.market === 'DA'), true)
-  const rp = await step('SPP reserve prices', async () => parseSppReservePrices(await get(`${fb}/rtbm-mcp?path=%2FRTBM-MCP-latestInterval.csv`)) ?? null, null as IsoSnapshot['reservePrices'] | null, true)
-  if (rp) s.reservePrices = rp
+  // one file for two balancing areas that do not share reserves: the headline is the eastern one, SPP's main footprint
+  const asRt = await step('SPP reserve prices (real-time)', async () => parseSppReserves(await get(`${fb}/rtbm-mcp?path=%2FRTBM-MCP-latestInterval.csv`), 'RT'), [] as AsPrice[])
+  const asDa = await dayAheadReserves('SPP', 'SPP', async () => parseSppReserves(await get(`${fb}/da-mcp?path=${encodeURIComponent(`/${c.y}/${String(c.m).padStart(2, '0')}/DA-MCP-${c.ymd}0100.csv`)}`), 'DA'))
+  takeReserves(s, [asRt], asDa, { area: SPP_EAST })
   if (outagesDue(p))
     takeOutages(s, await step('SPP generation outages', async () => {
       const file = (d: { y: number; m: number; ymd: string }) => get(`${fb}/capacity-of-generation-on-outage?path=${encodeURIComponent(`/${d.y}/${String(d.m).padStart(2, '0')}/Capacity-Gen-Outage-${d.ymd}.csv`)}`)
@@ -359,10 +375,11 @@ async function caiso(): Promise<IsoSnapshot> {
   s.status = outlook?.status ?? p.status
   if (outlook?.reserves) s.reserves = outlook.reserves
   // real-time ancillary service prices move slowly and OASIS is paced, so once an hour
-  if (now.getUTCMinutes() < 12 || !p.reservePrices) {
+  if (now.getUTCMinutes() < 12 || !p.reserveBoard) {
     const from = new Date(Math.floor((now.getTime() - 2 * 3600e3) / 900e3) * 900e3)
-    const rp = await step('CAISO reserve prices', async () => parseCaisoReservePrices(await oasis('queryname=PRC_INTVL_AS&version=1&market_run_id=RTM&anc_type=ALL&anc_region=ALL', from, now)) ?? null, null as IsoSnapshot['reservePrices'] | null, true)
-    if (rp) s.reservePrices = rp
+    const asRt = await step('CAISO reserve prices (real-time)', async () => parseCaisoReservePrices(await oasis('queryname=PRC_INTVL_AS&version=1&market_run_id=RTM&anc_type=ALL&anc_region=ALL', from, now)), [] as AsPrice[])
+    const asDa = await dayAheadReserves('CAISO', 'CAISO', async () => parseCaisoReservePrices(await oasis('queryname=PRC_AS&version=12&market_run_id=DAM&anc_type=ALL&anc_region=ALL', dayStart, tomorrow)))
+    takeReserves(s, [asRt], asDa)
   }
   if (outagesDue(p))
     takeOutages(s, await step('CAISO generation outages', async () => {
@@ -453,8 +470,9 @@ async function nyiso(): Promise<IsoSnapshot> {
     const zones = keepZones(p.zones, zl ? new Map(Object.entries(zl)) : undefined, zf ? new Map(Object.entries(zf)) : undefined, now.getTime())
     if (zones.length) s.zones = zones
   }
-  const rp = await step('NYISO reserve prices', async () => parseNyisoReservePrices(await get(`https://mis.nyiso.com/public/csv/rtasp/${c.ymd}rtasp.csv`)) ?? null, null as IsoSnapshot['reservePrices'] | null, true)
-  if (rp) s.reservePrices = rp
+  const asRt = await step('NYISO reserve prices (real-time)', async () => parseNyisoReserves(await get(`https://mis.nyiso.com/public/csv/rtasp/${c.ymd}rtasp.csv`), 'RT'), [] as AsPrice[])
+  const asDa = await dayAheadReserves('NYISO', 'NYISO', async () => parseNyisoReserves(await get(`${op}/DAM_ASP/CSV/${day}/damasp-${c.ymd}.csv`), 'DA'))
+  takeReserves(s, [asRt], asDa)
   s.mix = await mixStep(p, 'NYISO fuel mix', 'NYISO', async () => [...(needsYesterday(p) ? await orNone(get(`${op}/RT_FUEL_MIX/CSV/${yday}/rtfuelmix-${y.ymd}.csv`).then(parseNyisoFuelMix)) : []), ...parseNyisoFuelMix(await get(`${op}/RT_FUEL_MIX/CSV/${day}/rtfuelmix-${c.ymd}.csv`))])
   const rtc = await step('NYISO real-time constraints', async () => parseNyisoConstraints(await get(`${op}/LIMITING_CONSTRAINTS/CSV/current.csv`), 'RT'), p.constraints.filter((x) => x.market === 'RT'), true)
   const dac = await step('NYISO day-ahead constraints', async () => parseNyisoConstraints(await get(`${op}/DAM_LIMITING_CONSTRAINTS/CSV/${day}/DAMLimitingConstraints-${c.ymd}.csv`), 'DA'), p.constraints.filter((x) => x.market === 'DA'), true)
@@ -521,8 +539,10 @@ async function isone(): Promise<IsoSnapshot> {
     const zones = keepZones(p.zones, zl ? new Map(Object.entries(zl)) : undefined, zf ? new Map(Object.entries(zf)) : undefined, now.getTime())
     if (zones.length) s.zones = zones
   }
-  const rp = await step('ISO-NE reserve prices', async () => parseIsoneReservePrices(await get(`${NE}/fiveminreserveprice?type=prelim&start=${c.ymd}&end=${c.ymd}`, { headers: H })) ?? null, null as IsoSnapshot['reservePrices'] | null, true)
-  if (rp) s.reservePrices = rp
+  const asRt = await step('ISO-NE reserve prices (real-time)', async () => parseIsoneReserves(await get(`${NE}/fiveminreserveprice?type=prelim&start=${c.ymd}&end=${c.ymd}`, { headers: H })), [] as AsPrice[])
+  const asReg = await step('ISO-NE regulation price', async () => parseIsoneRegulation(await get(`${NE}/fiveminrcp?type=prelim&start=${c.ymd}&end=${c.ymd}`, { headers: H })), [] as AsPrice[])
+  const asDa = await dayAheadReserves('ISONE', 'ISO-NE', async () => parseIsoneDayAheadReserves(await get(`${NE}/daasreservedata?start=${c.ymd}&end=${c.ymd}`, { headers: H })))
+  takeReserves(s, [asRt, asReg], asDa)
   const bc = await step('ISO-NE binding constraints', async () => parseIsoneConstraints(await get(`${NE}/fiveminconstraints?type=prelim&start=${c.ymd}&end=${c.ymd}`, { headers: H }), now.getTime()), null as IsoSnapshot['constraints'] | null, true)
   if (bc) {
     s.constraints = bc
@@ -580,7 +600,7 @@ const gs = (path: string): Promise<string> => {
 // Set the repository variable GRIDSTATUS_RICH=1 on a paid plan to turn the every-run and hourly reads back on.
 const GS_RICH = process.env.GRIDSTATUS_RICH === '1'
 async function pjmGridStatusDayAhead(p: IsoSnapshot): Promise<PriceSeries[]> {
-  let daAll = (p.daTable ?? []).filter((x) => x.points.length)
+  let daAll = (p.daTable ?? []).filter((x) => x.points.length).map((x) => ({ ...x, label: PJM_HUBS[x.label] ?? x.label }))
   // on file and reaching six hours ahead for more than the Data Viewer's four places: nothing to ask
   const reach = daAll.length > 8 ? (daAll[0]?.points.at(-1)?.t ?? '') : ''
   const asked = cache<{ at?: string }>('currents-gs-da.json', {})
@@ -600,9 +620,22 @@ async function pjmGridStatusDayAhead(p: IsoSnapshot): Promise<PriceSeries[]> {
   return daAll
 }
 
+/** PJM posts day-ahead reserve prices openly nowhere else: one more Grid Status request a day, never repeated within three hours. */
+async function pjmDayAheadReserves(): Promise<AsPrice[]> {
+  const had = asDay.PJM ?? []
+  const asked = cache<{ at?: string }>('currents-gs-as.json', {})
+  if (!GS_KEY || thisHour(had, now.getTime()).length || (asked.at ?? '') > iso(new Date(now.getTime() - 3 * 3600e3))) return had
+  keep('currents-gs-as.json', { at: iso(now) })
+  const c = localDay('America/New_York')
+  const from = new Date(zoned(c.y, c.m, c.d, 0, 0, 'America/New_York'))
+  return dayAheadReserves('PJM', 'PJM', async () => parsePjmDayAheadReserves(await gs(`datasets/pjm_as_market_results_dam/query?${new URLSearchParams({ start_time: iso(from), end_time: iso(new Date(from.getTime() + 24 * 3600e3)), columns: 'interval_start_utc,ancillary_service,locale,market_clearing_price', return_format: 'json', limit: '400' })}`)))
+}
+
 // ---------- PJM's public Data Viewer: no key, no allowance ----------
 // The same small files PJM's own public displays load. Calls are spaced, and the per-area load is read once an hour.
 let pjmViewerOk = false
+/** The hubs PJM power is mostly traded at; these keep a five-minute history, every other place a 15-minute one. */
+const PJM_TRADED = ['WESTERN HUB', 'AEP-DAYTON HUB', 'N ILLINOIS HUB', 'DOMINION HUB', 'EASTERN HUB']
 type ViewerPrices = { prices: PriceRow[]; series: PriceSeries[]; daTable: PriceSeries[] }
 async function pjmViewer(p: IsoSnapshot): Promise<{ s: IsoSnapshot; own?: ViewerPrices }> {
   const s: IsoSnapshot = { ...p }
@@ -626,8 +659,8 @@ async function pjmViewer(p: IsoSnapshot): Promise<{ s: IsoSnapshot; own?: Viewer
   // reserves held against the requirement
   const res = await step('PJM reserves (Data Viewer)', async () => parsePjmViewerReserves(await dv('opreserves'), iso(now)) ?? null, null as IsoSnapshot['reserves'] | null, true)
   if (res) s.reserves = res
-  const mcp = await step('PJM reserve prices (Data Viewer)', async () => parsePjmViewerMcp(await dv('mcp?timeframe=HR4')) ?? null, null as IsoSnapshot['reservePrices'] | null, true)
-  if (mcp) s.reservePrices = mcp
+  const asRt = await step('PJM reserve prices (Data Viewer)', async () => parsePjmReserves(await dv('mcp?timeframe=HR4')), [] as AsPrice[])
+  takeReserves(s, [asRt], await pjmDayAheadReserves())
   s.windForecast = await step('PJM wind forecast', async () => parsePjmViewerForecast(await dv('wind')), p.windForecast ?? [])
   s.solarForecast = await step('PJM solar forecast', async () => parsePjmViewerForecast(await dv('solar')), p.solarForecast ?? [])
   s.status = await step('PJM emergency procedures', async () => parsePjmEmergency(await get('https://emergencyprocedures.pjm.com/ep/pages/dashboard.jsf'), iso(now)), p.status)
@@ -682,7 +715,7 @@ async function pjmViewer(p: IsoSnapshot): Promise<{ s: IsoSnapshot; own?: Viewer
     const mixNew = await step('PJM fuel mix (Data Viewer)', async () => parsePjmViewerFuel(await dv('genbyfuel?renewable=false'), iso(hour)), [] as MixRow[], true)
     if (mixNew.length) s.mix = keepMix(p.mix, mixNew, 'PJM Data Viewer', now.getTime())
   }
-  // prices: four places with real-time and day-ahead, plus the dashboard's snapshot tiles
+  // prices: four places with real-time and day-ahead, then every other zone and hub from PJM's home page
   const lmp = await step('PJM prices (Data Viewer)', async () => {
     const l = parsePjmViewerLmp(await dv('lmp?lmpType=BOTH&timeframe=HR36'))
     if (!l.prices.length) throw new Error('empty')
@@ -691,12 +724,16 @@ async function pjmViewer(p: IsoSnapshot): Promise<{ s: IsoSnapshot; own?: Viewer
   let own: ViewerPrices | undefined
   if (lmp) {
     const at = lmp.prices[0].at ?? iso(now)
-    const tiles = await step('PJM price snapshots (Data Viewer)', async () => parsePjmViewerSnapshots(await get(`${PJM_VIEWER}/pages/public/dashboard.jsf`), at), [] as PriceRow[], true)
-    const prices = [...lmp.prices, ...tiles.filter((x) => !lmp.prices.some((y) => y.node === x.node))]
-    const order = (r: PriceRow) => (PJM_HUBS[r.node] ? 0 : r.node === 'PJM-RTO' ? 1 : 2)
+    let more = await step('PJM zone + hub prices (pjm.com)', async () => parsePjmHomePrices(await get('https://www.pjm.com/', { headers: { Accept: 'text/html' } }), lmp.rt), [] as PriceRow[])
+    // without it, the dashboard's snapshot tiles still give four more zones
+    if (!more.length) more = await step('PJM price snapshots (Data Viewer)', async () => parsePjmViewerSnapshots(await get(`${PJM_VIEWER}/pages/public/dashboard.jsf`), at), [] as PriceRow[], true)
+    more = more.filter((x) => !lmp.prices.some((y) => y.node === x.node))
+    const prices = [...lmp.prices, ...more]
+    // the traded hubs lead, Western first; then the other hubs, the whole footprint and the zones
+    const order = (r: PriceRow) => (PJM_TRADED.includes(r.node) ? PJM_TRADED.indexOf(r.node) : PJM_HUBS[r.node] ? 10 : r.node === 'PJM-RTO' ? 11 : 12)
     prices.sort((a, b) => order(a) - order(b) || a.node.localeCompare(b.node))
     const rt = lmp.rt.map((x) => ({ ...x, points: x.points.filter((q) => q.t >= cut) }))
-    own = { prices, series: [...lmp.da, ...rt, ...rtSeries(p.series.filter((x) => !rt.some((y) => y.label === x.label)), tiles.filter((x) => !lmp.prices.some((y) => y.node === x.node)))], daTable: lmp.da }
+    own = { prices, series: [...lmp.da, ...rt, ...rtSeries(p.series, more.filter((x) => PJM_TRADED.includes(x.node)))], daTable: lmp.da }
   }
   pjmViewerOk = !!(load && lmp)
   if (pjmViewerOk) s.updatedAt = iso(now)
@@ -709,7 +746,7 @@ async function pjm(): Promise<IsoSnapshot> {
   const { s: p, own } = await pjmViewer(p0)
   const viewerOnly = (): IsoSnapshot => (own ? { ...p, ...own, missing: [] } : { ...p, missing: ['PJM Data Viewer'] })
   const key = process.env.PJM_API_KEY?.trim()
-  // Grid Status adds the day-ahead price of every zone and hub, once a day; real-time prices are the Data Viewer's eight places.
+  // Grid Status adds the day-ahead price of every zone and hub, once a day.
   if (own && !key) {
     const cut = iso(new Date(now.getTime() - 3 * 3600e3))
     const gsDa = process.env.GRIDSTATUS_API_KEY?.trim() ? (await pjmGridStatusDayAhead(p0)).map((x) => ({ ...x, points: x.points.filter((q) => q.t >= cut) })).filter((x) => x.points.length) : []
@@ -776,7 +813,7 @@ async function pjm(): Promise<IsoSnapshot> {
     if (fresh.length) daAll = fresh
   }
   s.daTable = daAll
-  const charted = ['WESTERN HUB', 'EASTERN HUB', 'AEP-DAYTON HUB', 'DOMINION HUB', 'N ILLINOIS HUB'].map((n) => PJM_HUBS[n])
+  const charted = PJM_TRADED.map((n) => PJM_HUBS[n])
   const da = daAll.filter((x) => charted.includes(x.label))
   // hubs first, then the zones by name
   const rt = [...newestRt.values()].sort((a, b) => Number(!!PJM_HUBS[b.node]) - Number(!!PJM_HUBS[a.node]) || a.node.localeCompare(b.node))
@@ -966,7 +1003,9 @@ if (GS_KEY && GS_RICH) {
 for (const s of Object.values(isos)) {
   if (!s) continue
   // a reserve price read more than three hours ago is no longer "now"
-  if (s.reservePrices && s.reservePrices.at < iso(new Date(now.getTime() - 3 * 3600e3))) delete s.reservePrices
+  const old = iso(new Date(now.getTime() - 3 * 3600e3))
+  if (s.reservePrices && s.reservePrices.at < old) delete s.reservePrices
+  if (s.reserveBoard && [s.reserveBoard.rtAt, s.reserveBoard.daAt].every((t) => !t || t < old)) delete s.reserveBoard
   if (s.zones && s.id !== 'PJM') {
     const z = keepZones(s.zones, undefined, undefined, now.getTime(), ZONE_HOURS[s.id]).filter((x) => x.actual.length)
     if (z.length) s.zones = z
