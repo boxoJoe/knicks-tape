@@ -9,6 +9,7 @@ import { WireViewButton } from '../../components/WireView'
 import { PostRow } from '../../components/Social'
 import { sourceById } from '../../data/sources'
 import type { Post, Story } from '../../data/types'
+import { wsjName } from '../../data/register-wsj'
 import { useApp } from '../../state'
 import { fmtTime, notCongressGov, outletOf, takeWire, useRegisterFeed, useRegisterPosts, type WireFilter as F } from './parts'
 import { dateText } from '../../lib/dates'
@@ -16,7 +17,7 @@ import { dateText } from '../../lib/dates'
 type Item = { t: string; story?: Story; post?: Post }
 
 /** Who an item on the wire comes from: the outlet, or the account for a post. */
-const from = (i: Item) => (i.story ? outletOf(i.story) : i.post!.name || i.post!.handle)
+const from = (i: Item) => (i.story ? outletOf(i.story) : wsjName(i.post!.name || i.post!.handle))
 
 /** Everything as it lands: stories and newsroom posts, newest first. The Bluesky filter also keeps older posts. */
 export function useWire(f: F = 'all', limit = 250, source = '') {
@@ -68,7 +69,7 @@ export function WireList({ items, open, activeId, full }: { items: Item[]; open:
                     <button className={s.id === activeId ? 'wire-story on' : 'wire-story'} onClick={() => open(s)}>
                       <Monogram sourceId={s.sourceId} size={22} />
                       <span>
-                        <small>{outletOf(s)}{sourceById(s.sourceId).kind === 'gov' ? ' · official' : ''}</small>
+                        <small>{s.tags.includes('opinion') ? 'Opinion · ' : ''}{outletOf(s)}{sourceById(s.sourceId).kind === 'gov' ? ' · official' : ''}</small>
                         <strong>{s.title}</strong>
                       </span>
                     </button>

@@ -34,6 +34,8 @@ export interface Source {
   late?: boolean
   /** GolfGrip: equipment / gear outlet (feeds the Equipment tab). */
   gear?: boolean
+  /** Read this many hours of the feed, all of it: for long feeds that aren't newest first, where a count would cut off new stories. */
+  span?: number
   /** News aggregator: Google News (links can't be resolved) or Bing News (links unwrap). */
   agg?: 'gnews' | 'bing'
   color: string

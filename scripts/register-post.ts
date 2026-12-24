@@ -69,7 +69,7 @@ const filed = [...byId.values()]
     return !seenTitle.has(k) && seenTitle.add(k)
   })
 // The size limit is for the news; it must not push out magazine pieces from earlier in the week.
-let room = 3000
+let room = 3600
 const all = filed.filter((s) => mag(s) || sheet(s) || room-- > 0)
 writeFileSync(CACHE + 'register-archive.json', JSON.stringify({ stories: all }))
 

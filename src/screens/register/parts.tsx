@@ -7,6 +7,7 @@ import { isRoundup, offbeat, socialOutlet } from '../../data/adapters'
 import { rankCurrents } from '../../data/currents-quality'
 import { isLongRead, magFiller, rankRegister } from '../../data/register-quality'
 import { clusterStories, type Quote } from '../../data/register'
+import { oneWsj, wsjName } from '../../data/register-wsj'
 import type { Story, StoryTag } from '../../data/types'
 import { Block, Cols } from '../../components/Cols'
 import { useApp } from '../../state'
@@ -138,7 +139,7 @@ export function burstIds(list: Story[], outlet: (s: Story) => string) {
 }
 
 const registerFeed = lastAnswer((list: Story[]) => {
-  const clean = list
+  const clean = oneWsj(list)
     // (morning newsletters have their own pane: MorningSheets.tsx)
     .filter((s) => !sourceById(s.sourceId).sheet && !offbeat(s.title, s.tags) && !socialOutlet(s.outlet) && !magFiller(s))
     .map((s) => (isLongRead(s) ? { ...s, tags: [...s.tags, 'feature' as StoryTag] } : s))
@@ -214,7 +215,7 @@ export function QuoteTile({ q }: { q: Quote }) {
   )
 }
 
-export const outletOf = (s: Story) => s.outlet ?? sourceById(s.sourceId).name.replace(/ (Politics|World|Congress|News)$/, '').replace(/: .*$/, '')
+export const outletOf = (s: Story) => wsjName(s.outlet ?? sourceById(s.sourceId).name.replace(/: .*$/, '').replace(/ (Politics|World|Congress|News)$/, ''))
 
 export function StoryList({ stories, open, activeId, limit, interleave, empty }: { stories: Story[]; open: (s: Story) => void; activeId?: string; limit?: number; interleave?: Record<number, ReactNode>; empty?: string }) {
   const app = useApp()
