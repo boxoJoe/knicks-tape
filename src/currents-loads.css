@@ -11,7 +11,7 @@
 
 .cur-ll-main { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(290px, 1fr); gap: 18px; align-items: start; }
 .cur-ll-main > div { display: grid; gap: 18px; min-width: 0; }
-.cur-ll-pane { position: sticky; top: 8px; max-height: calc(100dvh - 150px); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-radius: 14px; padding: 14px; box-sizing: border-box; }
+.cur-ll-pane { position: sticky; top: 56px; max-height: calc(100dvh - 140px); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-radius: 14px; padding: 14px; box-sizing: border-box; }
 
 .cur-ll-board { min-width: 0; display: grid; }
 .cur-ll-board .ctl { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
@@ -70,7 +70,7 @@
 
 .cur-ll-cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr)); gap: 16px 24px; align-items: start; }
 .cur-ll-cases.one { display: block; }
-.cur-ll-cases + .cur-follow { margin-top: 12px; }
+.cur-ll-cases ~ :is(.cur-follow, .cur-note) { margin-top: 12px; }
 .cur-ll-cases section { display: grid; gap: 4px; justify-items: start; min-width: 0; }
 .cur-ll-cases h3 { margin: 0; font-size: 14.5px; font-weight: 800; }
 .cur-ll-cases h3 small { color: var(--muted); font-weight: 600; margin-inline-start: 6px; }

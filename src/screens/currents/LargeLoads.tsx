@@ -278,7 +278,7 @@ function Cases({ dockets, area, sel, open }: { dockets: LoadDocket[]; area: Load
   const list = dockets.filter((x) => settled || undecided(x.status))
   const rank = (x: LoadDocket) => (dueSoon(x) ? `0${x.due}` : undecided(x.status) ? (x.status === 'open' ? '2' : '1') : '3')
   const done = dockets.length - dockets.filter((x) => undecided(x.status)).length
-  const areas = LOAD_AREAS.filter(([a]) => (!area || a === area) && (a === 'ERCOT' ? !area || area === 'ERCOT' : list.some((x) => x.area === a)))
+  const areas = LOAD_AREAS.filter(([a]) => (!area || a === area) && list.some((x) => x.area === a))
   return (
     <>
       <div className="cur-ll-cases">
@@ -288,16 +288,13 @@ function Cases({ dockets, area, sel, open }: { dockets: LoadDocket[]; area: Load
           return (
             <section key={a}>
               <h3>{name}{mine.length > 0 && <small>{mine.length}</small>}</h3>
-              {a === 'ERCOT' && !mine.length ? (
-                <p className="cur-note">FERC does not regulate ERCOT’s rules. The Texas PUC decides, in Project 59142. <button className="cur-linkbtn" onClick={() => open({ item: 'batch-zero' })}>See Batch Zero</button></p>
-              ) : (
-                <ul>{first.map((x) => <DocketRow key={x.docket} x={x} open={open} on={sel === x.docket} />)}</ul>
-              )}
+              <ul>{first.map((x) => <DocketRow key={x.docket} x={x} open={open} on={sel === x.docket} />)}</ul>
               {first.length < mine.length && <button className="cur-follow" onClick={() => setMore([...more, a])}>{mine.length - first.length} more</button>}
             </section>
           )
         })}
       </div>
+      {(!area || area === 'ERCOT') && <p className="cur-note">ERCOT is not here because FERC does not regulate its rules. The Texas PUC decides, in Project 59142. <button className="cur-linkbtn" onClick={() => open({ item: 'batch-zero' })}>See Batch Zero</button></p>}
       {done > 0 && <button className="cur-follow" aria-pressed={settled} onClick={() => setSettled(!settled)}>{settled ? 'Hide decided cases' : `Show ${plural(done, 'decided case')}`}</button>}
     </>
   )
