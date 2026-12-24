@@ -3,8 +3,9 @@
 //
 // This file is the hand-read one. Every date, size and study length was read on LOADS_READ from
 // the document linked beside it: tariff filings at FERC, operators' slide decks, the statute.
-// They have no common format, so they do not refresh, and the tab says so. Where a source gives
-// only a month or calls a date a target, the date is a month or marked soft.
+// Where a source gives only a month or calls a date a target, the date is a month or marked soft.
+// Most dates are then looked after by load-dates.ts, which finds the same sentence in the source's
+// newer documents; the wording, sizes and study lengths change only by hand.
 //
 // The other layer refreshes: scripts/snapshot-currents-loads.ts reads each docket from FERC's
 // eLibrary into currents-loads.json (see currents-loads.ts). Comment deadlines, requested start
@@ -37,6 +38,8 @@ export interface LoadStep {
   soft?: boolean
   /** worth listing among the next dates across the country */
   key?: boolean
+  /** only true while the item's own docket has this status */
+  until?: 'deficient'
   u: string
 }
 export interface LoadItem {
@@ -233,7 +236,7 @@ export const LOAD_ITEMS: LoadItem[] = [
     facts: [['Size', '200 MW or more, with new generation'], ['Study', 'About 120 days'], ['Room for', '10 applications a period, three periods a year']],
     steps: [
       { from: '2026-11-30', t: 'FERC asks for more', k: 'decide', u: MISO_LARS_LETTER },
-      { from: '2027-01-29', t: 'MISO’s answer due', k: 'input', note: '60 days from the November 30 letter, by our count.', key: true, u: MISO_LARS_LETTER },
+      { from: '2027-01-29', t: 'MISO’s answer due', k: 'input', note: '60 days from the November 30 letter, by our count.', key: true, until: 'deficient', u: MISO_LARS_LETTER },
       { from: '2027-01', to: '2027-03', t: 'First period planned', k: 'study', note: 'MISO planned the first quarter of 2027, before FERC’s letter.', soft: true, u: MISO_LARS },
     ],
     dockets: ['ER27-25'],

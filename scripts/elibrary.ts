@@ -46,7 +46,7 @@ export async function ask(body: unknown): Promise<{ total: number; hits: Hit[] }
   }
 }
 // ---------- reading a letter or an order ----------
-export async function textOf(f: File): Promise<string> {
+export async function fileOf(f: File): Promise<Buffer> {
   // the library answers 520 when files are asked for too quickly
   let r: Response
   for (let tries = 0; ; tries++) {
@@ -55,7 +55,10 @@ export async function textOf(f: File): Promise<string> {
     await sleep(2500 * (tries + 1))
   }
   if (!r.ok) throw new Error(`eLibrary file HTTP ${r.status}`)
-  const buf = Buffer.from(await r.arrayBuffer())
+  return Buffer.from(await r.arrayBuffer())
+}
+export async function textOf(f: File): Promise<string> {
+  const buf = await fileOf(f)
   if (buf.subarray(0, 4).toString('latin1') === '%PDF') return prose((await pdfLines(buf, { from: 1, to: 22 })).filter((l) => lineText(l)))
   if (buf.subarray(0, 2).toString('latin1') === 'PK') {
     const xml = unzip(buf).get('word/document.xml')?.toString('utf8')

@@ -232,7 +232,6 @@ export const CYCLES: Cycle[] = [
     ],
   },
 ]
-export const cycleOf = (region: string) => CYCLES.find((c) => c.region === region)
 
 // ---------- the Bipartisan American Affordability and Jobs Act ----------
 export const BAAJA_SIGNED = '2026-12-03'

@@ -1,14 +1,16 @@
 // The Large Loads tab: every region's rules for connecting data centers and other big new
 // customers on one time axis, how long each study takes, and the FERC cases open now. Every
 // bar, date and docket opens a card with the dates in order, the documents and what FERC last did.
-// Dates come from src/data/large-loads.ts (read by hand); dockets from currents-loads.json (refreshed).
+// Dates start from src/data/large-loads.ts (read by hand) and move when currents-load-dates.json has
+// newer ones; dockets come from currents-loads.json. Both files are refreshed by the build.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { docketUrl } from '../../data/currents'
 import { documentUrl } from '../../data/currents-hot'
 import { LOAD_STATUS, undecided, type LoadDocket } from '../../data/currents-loads'
-import { areaName, FERC_DAYS, LOAD_AREAS, LOAD_DOCKETS, LOAD_ITEMS, LOAD_STATE, LOAD_STEP, LOAD_TOPICS, loadItem, loadStanding, LOADS_READ, loadStepEnd, STUDY_ROWS, type LoadArea, type LoadItem, type LoadStep, type LoadTopic } from '../../data/large-loads'
+import { areaName, FERC_DAYS, LOAD_AREAS, LOAD_DOCKETS, LOAD_STATE, LOAD_STEP, LOAD_TOPICS, loadStanding, LOADS_READ, loadStepEnd, STUDY_ROWS, type LoadArea, type LoadTopic } from '../../data/large-loads'
+import { changes, dead, liveItems, watched, type LiveItem, type LiveStep, type LoadDates } from '../../data/load-dates'
 import { endOf, startOf, type StepKind } from '../../data/planning-cycles'
-import { handoff, useLoads } from '../../data/planning-state'
+import { handoff, useLoadDates, useLoads } from '../../data/planning-state'
 import { useBackToClose } from '../../lib/backSwipe'
 import { ago } from '../../lib/time'
 import { useApp } from '../../state'
@@ -49,9 +51,39 @@ function docketDates(ids: string[], by: Map<string, LoadDocket>, now: number): D
 }
 const DATE_LABEL = { due: 'Comments due', eff: 'Asked to start' }
 
+const since = (at: string) => (ago(at) === 'now' ? 'just now' : `${ago(at)} ago`)
+const NEWS = { accepted: 'FERC accepted this', partly: 'FERC accepted part of this', rejected: 'FERC rejected this', withdrawn: 'This filing was withdrawn', answered: 'FERC’s questions were answered', deficient: 'FERC asked for more' }
+const stateOf = (i: LiveItem) => (i.news?.status === 'rejected' ? 'Rejected' : i.news?.status === 'withdrawn' ? 'Withdrawn' : i.news?.status === 'accepted' ? 'Accepted' : i.news?.status === 'partly' ? 'Accepted in part' : LOAD_STATE[i.state])
+
+// ---------- what has changed ----------
+/** Moved dates, FERC's rulings and new documents, or a line saying nothing has moved. */
+function Changes({ items, dates, open }: { items: LiveItem[]; dates: LoadDates; open: Open }) {
+  const [more, setMore] = useState(false)
+  const list = changes(items, dates).filter((c) => startOf(c.d) > Date.now() - 60 * DAY)
+  const seen = [dates.checked.ercot && `ERCOT ${since(dates.checked.ercot)}`, dates.checked.ferc && `FERC filings ${since(dates.checked.ferc)}`].filter(Boolean).join(', ')
+  if (!seen) return null
+  if (!list.length) return <p className="cur-note cur-ll-calm">No date has moved since {dayText(LOADS_READ)}. Checked {seen}.</p>
+  return (
+    <section className="cur-ll-changes" aria-label="What changed">
+      <h3>What changed<small>Checked {seen}</small></h3>
+      <ul>
+        {list.slice(0, more ? 20 : 4).map((c) => (
+          <li key={c.item + c.u + c.t}>
+            <button onClick={() => open({ item: c.item })}>
+              <small>{dayText(c.d)}</small>
+              <span><b>{items.find((i) => i.id === c.item)!.name}</b> {c.t}{c.was && c.now && <em><s>{span(c.was)}</s> {span(c.now)}</em>}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {list.length > 4 && <button className="cur-follow" onClick={() => setMore(!more)}>{more ? 'Fewer' : `${Math.min(20, list.length) - 4} more`}</button>}
+    </section>
+  )
+}
+
 // ---------- next up ----------
 interface Due { key: string; d: string; when: string; area: LoadArea; t: string; sub?: string; to: Pick; soft?: boolean }
-function nextDates(items: LoadItem[], dockets: LoadDocket[], now: number): Due[] {
+function nextDates(items: LiveItem[], dockets: LoadDocket[], now: number): Due[] {
   const out: Due[] = []
   for (const i of items) for (const s of i.steps) if (s.key && startOf(s.from) > now) out.push({ key: i.id + s.t, d: s.from, when: span(s), area: i.area, t: s.t, sub: i.name, to: { item: i.id }, soft: s.soft })
   // one operator's cases with the same deadline make one entry
@@ -116,7 +148,7 @@ function place(marks: Mark[], W: number) {
   })
 }
 
-function Board({ items, all, by, sel, open, only }: { items: LoadItem[]; all: boolean; by: Map<string, LoadDocket>; sel?: string; open: Open; only: (a: LoadArea) => void }) {
+function Board({ items, every: whole, all, by, sel, open, only }: { items: LiveItem[]; every: LiveItem[]; all: boolean; by: Map<string, LoadDocket>; sel?: string; open: Open; only: (a: LoadArea) => void }) {
   const [far, setFar] = useState(false)
   const [box, w] = useWidth<HTMLDivElement>()
   const wide = w >= 520
@@ -127,14 +159,14 @@ function Board({ items, all, by, sel, open, only }: { items: LoadItem[]; all: bo
   const month = (n: number) => Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + n, 1, 5)
   const t0 = month(-1)
   // far enough to take in the latest date anyone has given
-  const t1 = far ? Math.max(month(18), ...LOAD_ITEMS.flatMap((i) => i.steps.map(loadStepEnd))) + 30 * DAY : month(17)
+  const t1 = far ? Math.max(month(18), ...whole.flatMap((i) => i.steps.map(loadStepEnd))) + 30 * DAY : month(17)
   const x = (t: number) => ((Math.min(t1, Math.max(t0, t)) - t0) / (t1 - t0)) * W
   const every = Math.max(1, Math.ceil(46 / (W / ((t1 - t0) / (30.4 * DAY)))))
   const step = every > 6 ? 12 : every > 4 ? 6 : every === 4 ? 4 : every
   const ticks: number[] = []
   for (let n = -1; month(n) < t1; n++) if (new Date(month(n)).getUTCMonth() % step === 0) ticks.push(month(n))
-  const ahead = (i: LoadItem) => i.steps.filter((s) => loadStepEnd(s) > now)
-  const marks = (i: LoadItem): Mark[] => [
+  const ahead = (i: LiveItem) => i.steps.filter((s) => loadStepEnd(s) > now)
+  const marks = (i: LiveItem): Mark[] => [
     ...i.steps.filter((s) => loadStepEnd(s) > t0 && startOf(s.from) < t1).map((s): Mark => {
       const a = x(startOf(s.from))
       const pt = !s.to
@@ -143,7 +175,7 @@ function Board({ items, all, by, sel, open, only }: { items: LoadItem[]; all: bo
     ...docketDates(i.dockets ?? [], by, now).filter((d) => startOf(d.d) < t1).map((d): Mark => ({ key: d.k + d.d, a: Math.max(0, x(startOf(d.d)) - 6), b: Math.max(0, x(startOf(d.d)) - 6) + 12, t: DATE_LABEL[d.k], title: `${dayText(d.d)}: ${DATE_LABEL[d.k]}, ${d.dockets.join(', ')}`, shape: d.k, mute: ahead(i).some((s) => startOf(s.from) < t1) })),
   ]
   /** For a track with nothing left on the chart: its first date past the edge, or who it waits on. */
-  const quiet = (i: LoadItem) => {
+  const quiet = (i: LiveItem) => {
     const next = ahead(i)[0]
     const at = by.get(i.dockets?.[0] ?? '')
     return next ? `${span(next)}: ${next.t}` : at && undecided(at.status) && i.state === 'asked' ? LOAD_STATUS[at.status] : i.state === 'force' ? 'In force, no dates ahead' : 'No dates ahead'
@@ -158,7 +190,7 @@ function Board({ items, all, by, sel, open, only }: { items: LoadItem[]; all: bo
         </div>
         <div className="cur-seg" role="group" aria-label="Time shown">
           <button aria-pressed={!far} onClick={() => setFar(false)}>18 months</button>
-          <button aria-pressed={far} onClick={() => setFar(true)}>To {new Date(Math.max(...LOAD_ITEMS.flatMap((i) => i.steps.map(loadStepEnd))) - 2 * DAY).getUTCFullYear()}</button>
+          <button aria-pressed={far} onClick={() => setFar(true)}>To {new Date(Math.max(...whole.flatMap((i) => i.steps.map(loadStepEnd))) - 2 * DAY).getUTCFullYear()}</button>
         </div>
       </div>
       <div className="axis" style={{ marginInlineStart: side }}>
@@ -187,7 +219,7 @@ function Board({ items, all, by, sel, open, only }: { items: LoadItem[]; all: bo
                 <button key={i.id} className={sel === i.id ? 'row on' : 'row'} onClick={() => open({ item: i.id })} aria-haspopup="dialog">
                   <span className="who" style={wide ? { width: side } : undefined}>
                     <b>{i.name}</b>
-                    <small className={i.state}>{LOAD_STATE[i.state]}</small>
+                    <small className={dead(i) ? 'dead' : i.state}>{stateOf(i)}</small>
                   </span>
                   <span className="track" style={{ height: h }}>
                     {ticks.map((t) => <i key={t} className="grid" style={{ left: x(t) }} />)}
@@ -211,8 +243,25 @@ function Board({ items, all, by, sel, open, only }: { items: LoadItem[]; all: bo
 }
 
 // ---------- how long a study takes ----------
-function Studies({ area, open }: { area: LoadArea | ''; open: Open }) {
-  const rows = STUDY_ROWS
+/** Batch Zero's row is measured from its own dates, so it moves when they do. */
+function studyRows(items: LiveItem[]) {
+  const z = items.find((i) => i.id === 'batch-zero')
+  const days = (t: string) => {
+    const s = z?.steps.find((x) => x.t === t)
+    return s?.to ? Math.round((startOf(s.to) - startOf(s.from)) / DAY) : 0
+  }
+  const [study, commit, refine] = [days('Batch study'), days('Commit or leave'), days('Refinement study')]
+  if (!study || !commit || !refine) return STUDY_ROWS
+  const at = (t: string) => z!.steps.find((x) => x.t === t)!
+  return STUDY_ROWS.map((r) => (r.item !== 'batch-zero' ? r : {
+    ...r,
+    parts: r.parts.map((p, n) => ({ ...p, days: [study, commit, refine][n] })),
+    total: `About ${Math.round((study + commit + refine) / 30.4)} months`,
+    note: `Batch Zero: ${dayText(at('Batch study').from)} to ${dayText(at('Refinement study').to!)}`,
+  }))
+}
+function Studies({ area, items, open }: { area: LoadArea | ''; items: LiveItem[]; open: Open }) {
+  const rows = studyRows(items)
   const full = Math.max(...rows.map((r) => r.parts.reduce((n, p) => n + (p.most ?? p.days), 0)))
   const pct = (d: number) => `${(d / full) * 100}%`
   return (
@@ -301,7 +350,7 @@ function Cases({ dockets, area, sel, open }: { dockets: LoadDocket[]; area: Load
 }
 
 // ---------- the card ----------
-function Split({ s }: { s: NonNullable<LoadItem['split']> }) {
+function Split({ s }: { s: NonNullable<LiveItem['split']> }) {
   const most = Math.max(...s.rows.map((r) => r[1]))
   return (
     <div className="cur-ll-split">
@@ -316,12 +365,12 @@ function Split({ s }: { s: NonNullable<LoadItem['split']> }) {
     </div>
   )
 }
-function Dates({ i, by }: { i: LoadItem; by: Map<string, LoadDocket> }) {
+function Dates({ i, by }: { i: LiveItem; by: Map<string, LoadDocket> }) {
   const [all, setAll] = useState(false)
   const now = Date.now()
   const rows = [
-    ...i.steps.map((s: LoadStep) => ({ key: s.from + s.t, at: startOf(s.from), end: loadStepEnd(s), when: span(s), t: s.t, note: s.note, soft: s.soft, u: s.u, k: s.k as StepKind | undefined, shape: '' })),
-    ...docketDates(i.dockets ?? [], by, now).map((d) => ({ key: d.k + d.d, at: startOf(d.d), end: endOf(d.d), when: dayText(d.d), t: `${DATE_LABEL[d.k]}: ${d.dockets.join(', ')}`, note: undefined, soft: false, u: documentUrl((d.k === 'due' ? by.get(d.dockets[0])!.dueBy : by.get(d.dockets[0])!.id) ?? by.get(d.dockets[0])!.id), k: undefined, shape: d.k })),
+    ...i.steps.map((s: LiveStep) => ({ key: s.from + s.t, at: startOf(s.from), end: loadStepEnd(s), when: span(s), t: s.t, note: s.note, soft: s.soft, u: s.u, k: s.k as StepKind | undefined, shape: '', was: s.was, auto: s.auto })),
+    ...docketDates(i.dockets ?? [], by, now).map((d) => ({ key: d.k + d.d, at: startOf(d.d), end: endOf(d.d), when: dayText(d.d), t: `${DATE_LABEL[d.k]}: ${d.dockets.join(', ')}`, note: undefined, soft: false, u: documentUrl((d.k === 'due' ? by.get(d.dockets[0])!.dueBy : by.get(d.dockets[0])!.id) ?? by.get(d.dockets[0])!.id), k: undefined, shape: d.k, was: undefined, auto: undefined })),
   ].sort((a, b) => a.at - b.at || a.end - b.end)
   const past = rows.filter((r) => r.end <= now)
   const ahead = rows.filter((r) => r.end > now)
@@ -335,9 +384,10 @@ function Dates({ i, by }: { i: LoadItem; by: Map<string, LoadDocket> }) {
           <li key={r.key} className={r.end <= now ? 'past' : r.at <= now ? 'live' : ''}>
             <i className={r.shape} style={r.k && { background: KIND[r.k] }} />
             <div>
-              <small>{r.when}{r.soft ? ' (target)' : ''}{r.at <= now && r.end > now ? ' · under way' : ''}</small>
+              <small>{r.when}{r.soft ? (r.end <= now ? ' (target, now past)' : ' (target)') : ''}{r.at <= now && r.end > now ? ' · under way' : ''}</small>
               <ExtLink href={r.u}>{r.t}</ExtLink>
               {r.note && <p>{r.note}</p>}
+              {r.was && <p className="was">Moved from <s>{span(r.was)}</s> by “{r.auto!.t}”, {dayText(r.auto!.d)}: “{r.auto!.quote}”</p>}
             </div>
           </li>
         ))}
@@ -345,21 +395,30 @@ function Dates({ i, by }: { i: LoadItem; by: Map<string, LoadDocket> }) {
     </div>
   )
 }
-function ItemCard({ i, by, open }: { i: LoadItem; by: Map<string, LoadDocket>; open: Open }) {
-  const see = i.see ? loadItem(i.see) : undefined
+function ItemCard({ i, all, by, dates, open }: { i: LiveItem; all: LiveItem[]; by: Map<string, LoadDocket>; dates: LoadDates; open: Open }) {
+  const see = all.find((x) => x.id === i.see)
+  const w = watched(i, Date.now())
+  const checked = i.area === 'ERCOT' ? dates.checked.ercot : dates.checked.ferc
   const cases = (i.dockets ?? []).map((d) => by.get(d)).filter((x): x is LoadDocket => !!x)
   const now = loadStanding(i, Date.now())
   const lead = now.on ?? now.next
   return (
     <>
-      <p className="tags"><span className={`cur-ll-state ${i.state}`}>{LOAD_STATE[i.state]}</span>{areaName(i.area)} · {LOAD_TOPICS[i.topic]}</p>
+      <p className="tags"><span className={`cur-ll-state ${dead(i) ? 'dead' : i.state}`}>{stateOf(i)}</span>{areaName(i.area)} · {LOAD_TOPICS[i.topic]}</p>
       <h2>{i.name}</h2>
+      {i.news && <p className="news"><ExtLink href={i.news.u}>{NEWS[i.news.status]} on {dayText(i.news.d)}</ExtLink>{dead(i) ? '. Its later dates are unlikely to hold.' : '.'} The text below was written before that.</p>}
       <p>{i.what}</p>
       {lead && <p className="lead"><i style={{ background: KIND[lead.k] }} /><span><b>{now.on ? 'Now' : `Next, ${span(lead)}`}</b> {lead.t}{now.on && `, through ${dayText(lead.to!)}`}</span></p>}
       {i.facts && <dl>{i.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
       <h4>Dates</h4>
       <Dates key={i.id} i={i} by={by} />
       {i.split && <Split s={i.split} />}
+      {i.docs.length > 0 && (
+        <>
+          <h4>Posted since {dayText(LOADS_READ)}</h4>
+          <ul className="cur-mini">{i.docs.map((d) => <li key={d.u}><small>{dayText(d.d)}</small> <ExtLink href={d.u}>{d.t}</ExtLink></li>)}</ul>
+        </>
+      )}
       {cases.length > 0 && (
         <div className="cur-ll-cases one">
           <h4>At FERC</h4>
@@ -367,14 +426,14 @@ function ItemCard({ i, by, open }: { i: LoadItem; by: Map<string, LoadDocket>; o
         </div>
       )}
       {see && <button className="cur-follow" onClick={() => open({ item: see.id })}>See also: {see.name}</button>}
-      <p className="cur-note">From {i.sources.map((s, n) => <span key={s.u}>{n > 0 && '; '}<ExtLink href={s.u}>{s.t}</ExtLink></span>)}. Read by hand on {dayText(LOADS_READ)}.</p>
+      <p className="cur-note">From {i.sources.map((s, n) => <span key={s.u}>{n > 0 && '; '}<ExtLink href={s.u}>{s.t}</ExtLink></span>)}. Written on {dayText(LOADS_READ)}. {w.auto > 0 ? `${w.auto === w.ahead ? (w.auto === 1 ? 'Its coming date updates' : 'All its coming dates update') : `${w.auto} of its ${w.ahead} coming dates update`} when ${i.area === 'ERCOT' ? 'ERCOT posts a new schedule' : 'the operator files a new one'}${checked ? `, last checked ${since(checked)}` : ''}.` : w.ahead > 0 ? 'Its dates do not update on their own.' : ''}</p>
     </>
   )
 }
-function DocketCard({ x, open, go }: { x: LoadDocket; open: Open; go: (r: string) => void }) {
+function DocketCard({ x, all, open, go }: { x: LoadDocket; all: LiveItem[]; open: Open; go: (r: string) => void }) {
   const { followedDockets, toggleDocket } = useApp()
   const mine = followedDockets.includes(x.docket)
-  const items = LOAD_ITEMS.filter((i) => i.dockets?.includes(x.docket) && i.id !== 'show-cause')
+  const items = all.filter((i) => i.dockets?.includes(x.docket) && i.id !== 'show-cause')
   return (
     <>
       <p className="tags"><Status x={x} />{areaName(x.area)}{x.topic && ` · ${LOAD_TOPICS[x.topic]}`}</p>
@@ -432,6 +491,8 @@ function Sheet({ label, close, children }: { label: string; close: () => void; c
 
 export function LargeLoads({ go }: { go: (r: string) => void }) {
   const loads = useLoads()
+  const dates = useLoadDates()
+  const every = useMemo(() => liveItems(dates, loads, documentUrl), [dates, loads])
   const [asked] = useState(() => {
     const c = handoff.load
     delete handoff.load
@@ -444,12 +505,12 @@ export function LargeLoads({ go }: { go: (r: string) => void }) {
   const [box, width] = useWidth<HTMLDivElement>(0)
   const beside = width >= 860
   const by = useMemo(() => new Map(loads.dockets.map((x) => [x.docket, x])), [loads])
-  const items = LOAD_ITEMS.filter((i) => (!area || i.area === area) && (!topic || i.topic === topic))
+  const items = every.filter((i) => (!area || i.area === area) && (!topic || i.topic === topic))
   const dockets = loads.dockets.filter((x) => (!area || x.area === area) && (!topic || x.topic === topic))
   const next = nextDates(items, dockets, Date.now())
   // with room, a card is always open beside the board
   const cur: Pick | undefined = trail.at(-1) ?? (beside && items[0] ? { item: items[0].id } : undefined)
-  const item = cur && 'item' in cur ? loadItem(cur.item) : undefined
+  const item = cur && 'item' in cur ? every.find((i) => i.id === cur.item) : undefined
   const docket = cur && 'docket' in cur ? by.get(cur.docket) : undefined
   const pane = useRef<HTMLDivElement>(null)
   const top = () => requestAnimationFrame(() => (pane.current ?? document.querySelector('.cur-ll-sheet'))?.scrollTo({ top: 0 }))
@@ -473,18 +534,18 @@ export function LargeLoads({ go }: { go: (r: string) => void }) {
           {!beside && <button onClick={() => setTrail([])}>Close</button>}
         </div>
       )}
-      {item ? <ItemCard i={item} by={by} open={deeper} /> : <DocketCard x={docket!} open={deeper} go={go} />}
+      {item ? <ItemCard i={item} all={every} by={by} dates={dates} open={deeper} /> : <DocketCard x={docket!} all={every} open={deeper} go={go} />}
     </div>
   )
   const board = (
     <Mod title="Every region on one timeline" note="Tap a track for its dates, study steps and documents">
-      {items.length ? <Board items={items} all={!area} by={by} sel={item?.id} open={open} only={setArea} /> : <p className="cur-note">Nothing on file for this pairing. Try all topics.</p>}
-      <p className="cur-note">Bars and dots were read by hand on {dayText(LOADS_READ)} from the documents linked in each card, and do not refresh. A striped bar is a target or an estimate. Comment deadlines and requested start dates come from FERC’s library.</p>
+      {items.length ? <Board items={items} every={every} all={!area} by={by} sel={item?.id} open={open} only={setArea} /> : <p className="cur-note">Nothing on file for this pairing. Try all topics.</p>}
+      <p className="cur-note">A striped bar is a target or an estimate. ERCOT’s slide decks and the operators’ FERC filings are checked for new dates several times a day. Each card says which of its dates update on their own.</p>
     </Mod>
   )
   const studies = (
     <Mod title="How long a study takes" note="Shortest first">
-      <Studies area={area} open={open} />
+      <Studies area={area} items={every} open={open} />
     </Mod>
   )
   const waiting = dockets.filter((x) => undecided(x.status)).length
@@ -506,6 +567,7 @@ export function LargeLoads({ go }: { go: (r: string) => void }) {
         </div>
       </div>
       <NextUp list={next} open={open} />
+      <Changes items={items} dates={dates} open={open} />
       {beside ? (
         <div className="cur-ll-main">
           <div>

@@ -2,10 +2,12 @@
 // the wire, so only when a screen shows it) and the formula rate cases. Each is the
 // website's published copy; nothing is shown until it arrives.
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Kind } from './currents-atlas'
 import type { GridAsk } from './currents-search'
 import { EMPTY_LOADS, type LoadsData } from './currents-loads'
+import { EMPTY_LOAD_DATES, liveCycles, type LoadDates } from './load-dates'
+import { CYCLES } from './planning-cycles'
 import { EMPTY_RATES, type RatesData } from './currents-rates'
 import { EMPTY_PLANNING, unpackProjects, type PlacedProject, type PlanningData, type ProjectsFile } from './planning'
 
@@ -40,6 +42,7 @@ function shared<T>(load: () => Promise<T | null>) {
 const planning = shared<PlanningData>(async () => (import.meta.env.DEV ? ((await import('./currents-planning.json')).default as unknown as PlanningData) : published<PlanningData>('currents-planning.json')))
 const rates = shared<RatesData>(async () => (import.meta.env.DEV ? ((await import('./currents-rates.json')).default as unknown as RatesData) : published<RatesData>('currents-rates.json')))
 const loads = shared<LoadsData>(async () => (import.meta.env.DEV ? ((await import('./currents-loads.json')).default as unknown as LoadsData) : published<LoadsData>('currents-loads.json')))
+const loadDates = shared<LoadDates>(async () => (import.meta.env.DEV ? ((await import('./currents-load-dates.json')).default as unknown as LoadDates) : published<LoadDates>('currents-load-dates.json')))
 const projects = shared<{ at: string; list: PlacedProject[] }>(async () => {
   const f = import.meta.env.DEV ? ((await import('./currents-projects.json')).default as unknown as ProjectsFile) : await published<ProjectsFile>('currents-projects.json')
   return f?.rows?.length ? { at: f.updatedAt, list: unpackProjects(f) } : null
@@ -60,6 +63,12 @@ function useShared<T>(get: () => Promise<T | null>, on = true): { data: T | null
 export const usePlanning = () => useShared(planning).data ?? EMPTY_PLANNING
 export const useRates = () => useShared(rates).data ?? EMPTY_RATES
 export const useLoads = () => useShared(loads).data ?? EMPTY_LOADS
+export const useLoadDates = () => useShared(loadDates).data ?? EMPTY_LOAD_DATES
+/** Every region's planning cycle, with the ERCOT dates that are re-read from its newest schedule. */
+export function useCycles() {
+  const dates = useLoadDates()
+  return useMemo(() => liveCycles(CYCLES, dates), [dates])
+}
 export const useProjects = (on = true) => useShared(projects, on)
 
 // ---------- one screen handing another a place to start ----------
