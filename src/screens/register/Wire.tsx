@@ -69,7 +69,7 @@ export function WireList({ items, open, activeId, full }: { items: Item[]; open:
                     <button className={s.id === activeId ? 'wire-story on' : 'wire-story'} onClick={() => open(s)}>
                       <Monogram sourceId={s.sourceId} size={22} />
                       <span>
-                        <small>{s.tags.includes('opinion') ? 'Opinion · ' : ''}{outletOf(s)}{sourceById(s.sourceId).kind === 'gov' ? ' · official' : ''}</small>
+                        <small>{outletOf(s)}{sourceById(s.sourceId).kind === 'gov' ? ' · official' : ''}</small>
                         <strong>{s.title}</strong>
                       </span>
                     </button>

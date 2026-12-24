@@ -13,8 +13,12 @@ function headlineShare(s: Story, path: string): number {
   return words.length ? words.filter((w) => title.has(w)).length / words.length : 0
 }
 
-/** Each Journal article once, under its newest real headline; everything else is passed through in place. */
-export function oneWsj(list: Story[]): Story[] {
+/** The Journal's opinion pieces, which its World, U.S. and other news feeds mix in. Joe wants its reporting only. */
+const wsjOpinion = (s: Story) => /^https?:\/\/(www\.)?wsj\.com\/opinion\//.test(s.url) || (s.sourceId.startsWith('r-wsj') && /^opinion \|/i.test(s.title))
+
+/** Each Journal article once, under its newest real headline, opinion left out; everything else is passed through in place. */
+export function oneWsj(all: Story[]): Story[] {
+  const list = all.filter((s) => !wsjOpinion(s))
   const best = new Map<string, { s: Story; real: boolean; share: number }>()
   for (const s of list) {
     const path = article(s)
