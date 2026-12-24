@@ -86,7 +86,8 @@ export async function extractText(url: string, get: Fetcher, parse: (html: strin
 
 /** In a plain web page there is no native networking: ask the publisher directly, which works where they allow it (CORS). */
 export const webGet: Fetcher = async (url) => {
-  const r = await fetch(url, { credentials: 'omit' })
+  // A secure page may not read plain http addresses, which ESPN's feeds still use for recaps.
+  const r = await fetch(url.replace(/^http:/, 'https:'), { credentials: 'omit' })
   if (!r.ok) throw new Error(`${r.status}`)
   return r.text()
 }

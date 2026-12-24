@@ -19,6 +19,7 @@ import { Following, useFeed, useHighlights, useRanked, type Filter } from '../To
 import { searchFor } from '../Search'
 import { GameCard } from './NbaScores'
 import { HandleArt, Logo, TeamBar, usePick } from './parts'
+import { initials } from '../../lib/initials'
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'Top' },
@@ -284,7 +285,6 @@ export function NbaBeat() {
   const [who, setWho] = useState('all')
   const accounts = app.accounts.filter((a) => pick.all || !a.team || pick.has(a.team))
   const list = who === 'all' ? posts : posts.filter((p) => p.handle === who)
-  const initials = (n: string) => n.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
   // Fans: the picked teams' everyday Bluesky community feeds (no game needed).
   const fans = useMemo(() => {
     if (pick.all) return null

@@ -48,7 +48,9 @@ function Match({ m }: { m: TeamMatch }) {
 
 export function Tgl() {
   const { golf } = useApp()
-  const [lg, setLg] = useState<'tgl' | 'wtgl'>(() => (golf.matches.some((m) => m.tour === 'wtgl' && m.state !== 'post') && !golf.matches.some((m) => m.tour === 'tgl' && m.state === 'in') ? 'wtgl' : 'tgl'))
+  const [picked, setLg] = useState<'tgl' | 'wtgl' | null>(null)
+  // Until one is tapped, the league with a match to follow (the schedule can arrive after the page opens).
+  const lg = picked ?? (golf.matches.some((m) => m.tour === 'wtgl' && m.state !== 'post') && !golf.matches.some((m) => m.tour === 'tgl' && m.state === 'in') ? 'wtgl' : 'tgl')
   const list = golf.matches.filter((m) => m.tour === lg)
   const upcoming = list.filter((m) => m.state !== 'post')
   const results = list.filter((m) => m.state === 'post').reverse()

@@ -71,10 +71,12 @@ export function useBoard(ev?: GolfEvent): { board: GolfPlayer[] | null; loading:
   return { board: b?.length ? b : null, loading }
 }
 
-export function PlayerRow({ p, ev, onOpen, rounds, fav }: { p: GolfPlayer; ev: GolfEvent; onOpen: () => void; rounds?: boolean; fav?: boolean }) {
+export function PlayerRow({ p, ev, onOpen, rounds, fav }: { p: GolfPlayer; ev: GolfEvent; onOpen?: () => void; rounds?: boolean; fav?: boolean }) {
   const done = ev.state === 'post'
+  // No player card behind it (some tours have none): a plain row, not a button that does nothing.
+  const Row = onOpen ? 'button' : 'div'
   return (
-    <button className={`lb-row${p.out ? ' out' : ''}${fav ? ' fav' : ''}`} onClick={onOpen}>
+    <Row className={`lb-row${p.out ? ' out' : ''}${fav ? ' fav' : ''}`} onClick={onOpen}>
       <span className="lb-pos">{p.pos || '–'}</span>
       <span className="lb-name">
         <Flag src={p.flag} alt={p.country} />
@@ -92,7 +94,7 @@ export function PlayerRow({ p, ev, onOpen, rounds, fav }: { p: GolfPlayer; ev: G
           ))}
         </span>
       )}
-    </button>
+    </Row>
   )
 }
 

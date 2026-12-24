@@ -14,6 +14,7 @@ function WorldTable({ rows, source, at }: { rows: OwgrRow[]; source: { name: str
   return (
     <>
       <input className="lb-search wide" type="search" placeholder="Find a player" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a player" />
+      {q && !list.length && <p className="empty">No “{q}” in this ranking.</p>}
       <Cols min={270} max={3} down className="wr">
         {list.map((r) => (
           <div key={r.rank + r.name} className={r.rank <= 10 ? 'wr-row top' : 'wr-row'}>

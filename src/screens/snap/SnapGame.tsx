@@ -137,7 +137,7 @@ function Watch({ tv, link }: { tv?: string; link: string }) {
   const apps = NETWORKS.filter(([re]) => re.test(tv ?? '')).map(([, n, u]) => [n, u] as const)
   return (
     <div className="watch nfl-watch">
-      {tv && <span className="watch-btn">📺 {tv}</span>}
+      {tv && !apps.some(([n]) => n === tv) && <span className="watch-btn">📺 {tv}</span>}
       {apps.map(([n, u]) => (
         <a key={n} className="watch-btn" href={u} target="_blank" rel="noreferrer">
           {n}
