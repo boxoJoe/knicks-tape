@@ -139,7 +139,8 @@ export function burstIds(list: Story[], outlet: (s: Story) => string) {
 
 const registerFeed = lastAnswer((list: Story[]) => {
   const clean = list
-    .filter((s) => !offbeat(s.title, s.tags) && !socialOutlet(s.outlet) && !magFiller(s))
+    // (morning newsletters have their own pane: MorningSheets.tsx)
+    .filter((s) => !sourceById(s.sourceId).sheet && !offbeat(s.title, s.tags) && !socialOutlet(s.outlet) && !magFiller(s))
     .map((s) => (isLongRead(s) ? { ...s, tags: [...s.tags, 'feature' as StoryTag] } : s))
   const burst = burstIds(clean, outletOf)
   return burst.size ? clean.map((s) => (burst.has(s.id) && !s.tags.includes('breaking') ? { ...s, tags: [...s.tags, 'breaking' as StoryTag] } : s)) : clean

@@ -7,7 +7,6 @@ import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EMPTY_REGISTER, fetchLive, type RegisterData } from './register'
 import { firstCopy, published } from './published'
-import { useLastSeen } from '../lib/lastSeen'
 import { load, save, usePersistent } from '../lib/storage'
 
 export const REGISTER_REFRESH_MS = 5 * 60 * 1000
@@ -33,8 +32,6 @@ export function useRegisterState(active: boolean) {
   const [watchlist, setWatchlist] = usePersistent<string[]>('register.watch', [])
   // Topics, people or bills the reader follows: each gets its own row on the front page.
   const [follows, setFollows] = usePersistent<string[]>('register.follows', [])
-  // When the reader last had The Register open, as of the start of this visit.
-  const [since, setSince] = useLastSeen('register.lastSeen', active)
 
   const refreshRegister = useCallback(async () => {
     if (busy.current || offline) return
@@ -87,5 +84,5 @@ export function useRegisterState(active: boolean) {
     const has = follows.some((f) => f.toLowerCase() === k.toLowerCase())
     setFollows(has ? follows.filter((f) => f.toLowerCase() !== k.toLowerCase()) : [...follows, k].slice(-12))
   }
-  return { reg, regCheckedAt: checkedAt, refreshRegister, watchlist: new Set(watchlist), toggleWatch, follows, toggleFollow, regSince: since, markSeen: () => setSince(new Date().toISOString()) }
+  return { reg, regCheckedAt: checkedAt, refreshRegister, watchlist: new Set(watchlist), toggleWatch, follows, toggleFollow }
 }
