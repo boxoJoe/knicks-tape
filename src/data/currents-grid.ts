@@ -257,135 +257,6 @@ export function parseIsoneZonalForecast(text: string): Map<string, Point[]> {
   }
   return toSeries(by)
 }
-/** Five-minute reserve zone prices, newest interval: per product, the highest price across the reserve zones. */
-export function parseIsoneReservePrices(text: string): { at: string; rows: ReservePrice[] } | undefined {
-  const rows = isoneRows(text).map((r) => ({ zone: r[1], t: isoneStamp(r[2] ?? ''), p: [Number(r[6]), Number(r[7]), Number(r[8])] })).filter((r) => r.t)
-  const at = rows.map((r) => r.t).sort().at(-1)
-  if (!at) return undefined
-  const now = rows.filter((r) => r.t === at)
-  const out: ReservePrice[] = []
-  ;['10-minute spinning', '10-minute', '30-minute'].forEach((product, i) => {
-    const have = now.filter((r) => Number.isFinite(r.p[i]))
-    if (!have.length) return
-    const top = have.reduce((a, b) => (b.p[i] > a.p[i] ? b : a))
-    out.push({ product, price: round(top.p[i], 2), zone: have.some((r) => Math.abs(r.p[i] - top.p[i]) > 0.005) ? top.zone : undefined })
-  })
-  return out.length ? { at, rows: out } : undefined
-}
-// ---------- Reserve prices from SPP's and CAISO's own postings ----------
-function topReservePrices(rows: { t: string; zone: string; product: string; price: number }[]): { at: string; rows: ReservePrice[] } | undefined {
-  const at = rows.map((r) => r.t).sort().at(-1)
-  if (!at) return undefined
-  const by = new Map<string, { zone: string; price: number }[]>()
-  for (const r of rows.filter((x) => x.t === at)) by.set(r.product, [...(by.get(r.product) ?? []), r])
-  const out: ReservePrice[] = []
-  for (const [product, list] of by) {
-    const top = list.reduce((a, b) => (b.price > a.price ? b : a))
-    out.push({ product, price: round(top.price, 2), zone: list.some((r) => Math.abs(r.price - top.price) > 0.005) ? top.zone : undefined })
-  }
-  return out.length ? { at, rows: out } : undefined
-}
-/** SPP real-time market clearing prices for reserves, newest five-minute interval (RTBM-MCP). */
-export function parseSppReservePrices(text: string): { at: string; rows: ReservePrice[] } | undefined {
-  const cols: [RegExp, string][] = [[/^\s*Spin\s*$/i, 'Spinning'], [/^\s*Supp\s*$/i, 'Supplemental'], [/^\s*RegUPService\s*$/i, 'Regulation up'], [/^\s*RegDNService\s*$/i, 'Regulation down'], [/^\s*RampUP\s*$/i, 'Ramp up'], [/^\s*RampDN\s*$/i, 'Ramp down'], [/^\s*UncUP\s*$/i, 'Uncertainty']]
-  const rows: { t: string; zone: string; product: string; price: number }[] = []
-  for (const r of table(text)) {
-    const raw = (pick(r, /GMTIntervalEnd/i) ?? '').trim()
-    if (!raw) continue
-    const t = gmt(raw)
-    const zone = (pick(r, /Reserve ?Zone/i) ?? '').trim()
-    for (const [re, product] of cols) {
-      const price = num(pick(r, re))
-      if (Number.isFinite(price)) rows.push({ t, zone: zone ? `zone ${zone}` : '', product, price })
-    }
-  }
-  return topReservePrices(rows)
-}
-/** CAISO OASIS real-time ancillary service prices (PRC_INTVL_AS), newest fifteen-minute interval. */
-export function parseCaisoReservePrices(text: string): { at: string; rows: ReservePrice[] } | undefined {
-  const names: Record<string, string> = { SR: 'Spinning', NR: 'Non-spinning', RU: 'Regulation up', RD: 'Regulation down' }
-  const rows: { t: string; zone: string; product: string; price: number }[] = []
-  for (const r of table(text)) {
-    const start = pick(r, /^INTERVALSTARTTIME_GMT$/i, /START.*GMT/i) ?? ''
-    const product = names[(pick(r, /^ANC_TYPE$/i) ?? '').trim().toUpperCase()]
-    const price = num(pick(r, /^MW$/i, /PRC$/i, /PRICE/i))
-    if (!start || !product || !Number.isFinite(price)) continue
-    rows.push({ t: new Date(/[zZ]$|[+-]\d{2}:?\d{2}$/.test(start) ? start : `${start}Z`).toISOString(), zone: (pick(r, /^ANC_REGION$/i) ?? '').trim().replace(/^AS_/, '').replace(/_EXP$/, ''), product, price })
-  }
-  return topReservePrices(rows)
-}
-
-// ---------- Reserve prices from MISO's and ERCOT's own postings ----------
-const MISO_MCP: [RegExp, string][] = [[/^Gen ?Reg ?MCP$/i, 'Regulation'], [/^Gen ?Spin ?MCP$/i, 'Spinning'], [/^Gen ?Supp ?MCP$/i, 'Supplemental'], [/^STR ?MCP$/i, 'Short-term reserve'], [/^Rcp ?Up ?MCP$/i, 'Ramp up'], [/^Rcp ?Down ?MCP$/i, 'Ramp down']]
-/** MISO's real-time display feed "AncillaryServicesMCP": one row per reserve zone, a column per product. The first table is used. */
-export function parseMisoMcpRealTime(text: string, at: string): { at: string; rows: ReservePrice[] } | undefined {
-  const lines = text.split(/\r?\n/)
-  const h = lines.findIndex((l) => /GenRegMCP/i.test(l))
-  if (h < 0) throw new Error('no price table')
-  const end = lines.findIndex((l, i) => i > h && !l.trim())
-  const rows: { t: string; zone: string; product: string; price: number }[] = []
-  for (const r of table(lines.slice(h, end < 0 ? undefined : end).join('\n'))) {
-    const zone = (pick(r, /^\s*number\s*$/i, /zone/i) ?? '').trim()
-    for (const [k, v] of Object.entries(r)) {
-      const product = MISO_MCP.find(([re]) => re.test(k.trim()))?.[1]
-      const price = num(v)
-      if (product && Number.isFinite(price)) rows.push({ t: at, zone: zone ? `zone ${zone}` : '', product, price })
-    }
-  }
-  return topReservePrices(rows)
-}
-/** MISO's day-ahead ancillary services prices (market report "asm_exante_damcp"): by zone and product, a column per hour ending (EST). */
-export function parseMisoMcpDayAhead(text: string, nowMs: number): { at: string; rows: ReservePrice[]; dayAhead: boolean } | undefined {
-  const start = text.search(/Pnode\s*,\s*Zone\s*,\s*MCP Type/i)
-  if (start < 0) throw new Error('no zone table')
-  const e = new Date(nowMs - 5 * 3600e3)
-  const he = e.getUTCHours() + 1
-  const at = new Date(Date.UTC(e.getUTCFullYear(), e.getUTCMonth(), e.getUTCDate(), e.getUTCHours() + 5)).toISOString()
-  const rows: { t: string; zone: string; product: string; price: number }[] = []
-  for (const r of table(text.slice(start))) {
-    const product = MISO_MCP.find(([re]) => re.test((pick(r, /MCP Type/i) ?? '').trim()))?.[1]
-    const price = num(pick(r, new RegExp(`^\\s*HE\\s*0?${he}\\s*$`, 'i')))
-    const zone = (pick(r, /^\s*Zone\s*$/i) ?? '').replace(/\D+/g, '')
-    if (product && Number.isFinite(price)) rows.push({ t: at, zone: zone ? `zone ${zone}` : '', product, price })
-  }
-  const got = topReservePrices(rows)
-  return got ? { ...got, dayAhead: true } : undefined
-}
-const ERCOT_AS: Record<string, string> = { REGUP: 'Regulation up', REGDN: 'Regulation down', RRS: 'Responsive reserve', ECRS: 'Contingency reserve', NSPIN: 'Non-spinning' }
-/** ERCOT's real-time indicative clearing prices for capacity (one file per dispatch run, eleven intervals ahead): the nearest interval of the newest run. */
-export function parseErcotMcpRealTime(text: string): { at: string; rows: ReservePrice[] } | undefined {
-  const rows = table(text)
-    .map((r) => ({ run: usStamp(pick(r, /^RTDTimestamp/i) ?? '', 'America/Chicago') ?? '', end: usStamp(pick(r, /^IntervalEnding$/i) ?? '', 'America/Chicago') ?? '', r }))
-    .filter((x) => x.end)
-    .sort((a, b) => b.run.localeCompare(a.run) || a.end.localeCompare(b.end))
-  const first = rows[0]
-  if (!first) return undefined
-  const out: ReservePrice[] = []
-  for (const [k, product] of Object.entries(ERCOT_AS)) {
-    const price = num(pick(first.r, new RegExp(`^${k}$`, 'i')))
-    if (Number.isFinite(price)) out.push({ product, price: round(price, 2) })
-  }
-  return out.length ? { at: new Date(new Date(first.end).getTime() - 300e3).toISOString(), rows: out } : undefined
-}
-/** ERCOT's day-ahead clearing prices for capacity: one row per hour ending and service; this hour's. */
-export function parseErcotMcpDayAhead(text: string, nowMs: number): { at: string; rows: ReservePrice[]; dayAhead: boolean } | undefined {
-  const out: ReservePrice[] = []
-  let at = ''
-  for (const r of table(text)) {
-    const d = (pick(r, /^DeliveryDate$/i, /Delivery ?Date/i) ?? '').trim()
-    const he = Number((pick(r, /^HourEnding$/i, /Hour ?Ending/i) ?? '').trim().split(':')[0])
-    const start = Number.isFinite(he) ? usStamp(`${d} ${he - 1}:00`, 'America/Chicago') : null
-    if (!start || nowMs < new Date(start).getTime() || nowMs >= new Date(start).getTime() + 3600e3) continue
-    const product = ERCOT_AS[(pick(r, /^AncillaryType$/i, /Ancillary/i) ?? '').trim().toUpperCase()]
-    const price = num(pick(r, /^MCPC$/i))
-    if (product && Number.isFinite(price)) {
-      out.push({ product, price: round(price, 2) })
-      at = start
-    }
-  }
-  return out.length ? { at, rows: out, dayAhead: true } : undefined
-}
-
 // ---------- Generation on outage, from each operator's own daily postings ----------
 export type OutageRead = { totals: OutageTotal[]; series: { label: string; points: Point[] }[] }
 const nowPoint = (pts: Point[], nowMs: number) => pts.filter((p) => new Date(p.t).getTime() <= nowMs).at(-1) ?? pts[0]
@@ -539,22 +410,6 @@ export function parseNyisoZonalForecast(text: string): Map<string, Point[]> {
   }
   return toSeries(by)
 }
-/** Real-time ancillary service prices, newest interval: per product, the highest price across the zones. */
-export function parseNyisoReservePrices(text: string): { at: string; rows: ReservePrice[] } | undefined {
-  const cols: [RegExp, string][] = [[/10 Min Spin/i, '10-minute spinning'], [/10 Min Non/i, '10-minute non-spinning'], [/30 Min/i, '30-minute'], [/Regulation Capacity/i, 'Regulation']]
-  const rows = table(text).map((r) => ({ t: usStamp(pick(r, /^Time Stamp/i) ?? '', NY) ?? '', zone: (pick(r, /^Name$/i) ?? '').trim(), p: cols.map(([re]) => num(pick(r, re))) })).filter((r) => r.t)
-  const at = rows.map((r) => r.t).sort().at(-1)
-  if (!at) return undefined
-  const now = rows.filter((r) => r.t === at)
-  const out: ReservePrice[] = []
-  cols.forEach(([, product], i) => {
-    const have = now.filter((r) => Number.isFinite(r.p[i]))
-    if (!have.length) return
-    const top = have.reduce((a, b) => (b.p[i] > a.p[i] ? b : a))
-    out.push({ product, price: round(top.p[i], 2), zone: have.some((r) => Math.abs(r.p[i] - top.p[i]) > 0.005) ? zoneName(top.zone, 'NYISO') : undefined })
-  })
-  return out.length ? { at, rows: out } : undefined
-}
 /** Preliminary five-minute binding constraints: those binding in the last quarter hour. */
 export function parseIsoneConstraints(text: string, nowMs: number): Constraint[] {
   const by = new Map<string, Constraint>()
@@ -596,6 +451,28 @@ export function parsePjmViewerLmp(json: string): { prices: PriceRow[]; rt: Price
   })
   return { prices, rt: rt.map((s) => ({ label: pjmPlace(s.name), market: 'RT' as const, points: s.data.map((p) => ({ t: p.t, v: round(p.v, 2) })) })), da }
 }
+/**
+ * pjm.com's home page prints the newest cleared five-minute price of every zone and trading hub. It carries a
+ * clock, not the interval, so the interval is found by matching the four places the Data Viewer also publishes:
+ * all of them must agree to the cent with one recent interval, or the page is not used.
+ */
+export function parsePjmHomePrices(html: string, viewer: PriceSeries[]): PriceRow[] {
+  const page = new Map<string, number>()
+  for (const m of html.matchAll(/<li>\s*<div>([^<]+)<\/div>\s*<div>\s*([-($]*[\d,.]+\)?)\s*<\/div>/g)) {
+    const v = Number(m[2].replace(/[^\d.]/g, '')) * (/[-(]/.test(m[2]) ? -1 : 1)
+    if (Number.isFinite(v)) page.set(m[1].trim(), v)
+  }
+  const shared = [...page].flatMap(([node, v]) => {
+    const rt = viewer.find((x) => x.market === 'RT' && x.label === pjmPlace(node))?.points
+    return rt?.length ? [{ v, rt }] : []
+  })
+  if (shared.length < 3) throw new Error(`only ${shared.length} prices to check against`)
+  const at = shared[0].rt.slice(-6).map((p) => p.t).reverse().find((t) => shared.every((s) => Math.abs((s.rt.find((p) => p.t === t)?.v ?? Infinity) - s.v) < 0.011))
+  if (!at) throw new Error('prices do not match the Data Viewer')
+  // the page's third list is border interfaces, which have no day-ahead price to set beside them
+  return [...page].filter(([node]) => !PJM_BORDERS.test(node)).map(([node, rt]) => ({ node, label: pjmPlace(node), rt, at }))
+}
+const PJM_BORDERS = /^(HUDSONTP|IMO|LINDENVFT|MISO|NEPTUNE|NYIS|SOUTH)$/
 /** The dashboard's "LMP Snapshot" tiles: a place and its newest real-time price. */
 export function parsePjmViewerSnapshots(html: string, at: string): PriceRow[] {
   const out: PriceRow[] = []
@@ -621,23 +498,6 @@ export function parsePjmViewerReserves(json: string, at: string): Reserves | und
   const i = names.findIndex((n) => /^RTO synchronized/i.test(n))
   if (i < 0 || !Number.isFinite(actual[i])) return undefined
   return { mw: Math.round(actual[i]), floor: Number.isFinite(need[i]) && need[i] > 0 ? Math.round(need[i]) : undefined, label: 'Synchronized reserve across PJM', at }
-}
-const PJM_MCP: Record<string, string> = { SR: 'Synchronized reserve', NSR: 'Non-synchronized reserve', SECR: 'Secondary (30-minute) reserve', RUC: 'Regulation up', RDC: 'Regulation down' }
-/** Market clearing prices for reserves and regulation, newest interval: the higher of the RTO and Mid-Atlantic prices per product. */
-export function parsePjmViewerMcp(json: string): { at: string; rows: ReservePrice[] } | undefined {
-  const s = dvSeries(json).filter((x) => x.data.length)
-  const at = s.map((x) => x.data.at(-1)!.t).sort().at(-1)
-  if (!at) return undefined
-  const rows: ReservePrice[] = []
-  for (const [code, product] of Object.entries(PJM_MCP)) {
-    const now = s
-      .filter((x) => x.name.replace(/^(RTO|MAD)/, '') === code && new Date(at).getTime() - new Date(x.data.at(-1)!.t).getTime() <= 15 * 60e3)
-      .map((x) => ({ area: /^MAD/.test(x.name) ? 'Mid-Atlantic/Dominion' : 'RTO', v: x.data.at(-1)!.v }))
-    if (!now.length) continue
-    const top = now.reduce((a, b) => (b.v > a.v ? b : a))
-    rows.push({ product, price: round(top.v, 2), zone: now.some((x) => Math.abs(x.v - top.v) > 0.005) ? top.area : undefined })
-  }
-  return rows.length ? { at, rows } : undefined
 }
 /** The constraints table as the page draws it: time (Eastern), facility, contingency, shadow price. Only constraints binding in the last quarter hour count as "now". */
 export function parsePjmViewerConstraints(xml: string, nowMs: number): Constraint[] {
