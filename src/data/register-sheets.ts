@@ -22,6 +22,8 @@ export interface Sheet {
   eve?: boolean
   /** `url` always shows the newest edition, but only to a person in a browser (Axios turns programs away). */
   live?: boolean
+  /** Editions go out before this hour, New York time; later search hits are other stories that mention the newsletter. */
+  before?: number
   /** Sources whose headlines fill the sheet. */
   from: string[]
 }
@@ -29,7 +31,7 @@ export interface Sheet {
 /** FT, WSJ, Politico and AP lead, in the order Joe asked for (2026-12-24). */
 export const SHEETS: Sheet[] = [
   { id: 'ft', name: 'FirstFT', tab: 'FT', outlet: 'Financial Times', url: 'https://www.ft.com', edition: 'r-sheet-ft', pick: /^FirstFT:/, from: ['r-ft'] },
-  { id: 'wsj', name: 'WSJ Politics', tab: 'WSJ Politics', outlet: 'The Wall Street Journal', url: 'https://www.wsj.com/politics', edition: 'r-sheet-wsj', pick: /WSJ Politics Newsletter/i, from: ['r-wsj-pol'] },
+  { id: 'wsj', name: 'WSJ Politics', tab: 'WSJ Politics', outlet: 'The Wall Street Journal', url: 'https://www.wsj.com/politics', edition: 'r-sheet-wsj', pick: /WSJ Politics Newsletter/i, before: 9, from: ['r-wsj-pol'] },
   { id: 'politico', name: 'Playbook', tab: 'Politico', outlet: 'Politico', url: 'https://www.politico.com/newsletters/playbook', edition: 'r-sheet-playbook', from: ['r-politico', 'r-politico-hill'] },
   { id: 'ap', name: 'Morning Wire', tab: 'AP', outlet: 'The Associated Press', url: 'https://apnews.com/newsletters', pick: /\/newsletter\/morning-wire\//, eve: true, from: ['r-ap'] },
   { id: 'economist', name: 'The World in Brief', tab: 'Economist', outlet: 'The Economist', url: 'https://www.economist.com/the-world-in-brief', edition: 'r-sheet-economist', eve: true, from: ['r-economist', 'r-econ-us', 'r-econ-fin', 'r-econ-leaders', 'r-econ-briefing'] },
@@ -82,7 +84,7 @@ export function fillSheets(stories: Story[], now = Date.now(), limit = 5): Fille
   return SHEETS.flatMap((sheet) => {
     const own = sheet.from.flatMap((id) => by.get(id) ?? [])
     const editions = newest([...(sheet.edition ? (by.get(sheet.edition) ?? []) : []), ...(sheet.pick ? own.filter((s) => sheet.pick!.test(`${s.title} ${s.url}`)) : [])])
-      .filter((s) => now - time(s) < SHEET_KEEP_H * HOUR && (sheet.eve || isMorning(time(s))))
+      .filter((s) => now - time(s) < SHEET_KEEP_H * HOUR && (sheet.eve || isMorning(time(s))) && (!sheet.before || hourNY(time(s)) < sheet.before))
     // The same edition through both routes: the outlet's own listing wins.
     const last = editions[0] && editions.filter((s) => paperDay(time(s)) === paperDay(time(editions[0])))
     const found = last?.find((s) => s.sourceId !== sheet.edition) ?? last?.[0]
