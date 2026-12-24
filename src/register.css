@@ -340,6 +340,12 @@ span.odds { display: grid; grid-template-columns: minmax(60px, 40%) 1fr 40px aut
 .reg-long-row.lead .reg-long-dek { -webkit-line-clamp: 4; font-size: 15px; }
 
 /* ---- morning sheets: a tab per newsletter, then its front page ---- */
+.app .module.reg-sheets { padding-block: 0; }
+.reg-sheets-bar { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; text-align: start; }
+.reg-sheets-bar .h2 { flex: none; margin: 0; font-size: 17px; }
+.reg-sheets-bar small { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reg-sheets-bar .chev { color: var(--muted); font-size: 14px; }
+.reg-sheets > .reg-sheet { padding-bottom: 12px; }
 .reg-sheet-tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; border-bottom: 2px solid var(--ink); }
 .reg-sheet-tabs button { flex: none; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; font: 700 14px/1 var(--text); color: var(--muted); white-space: nowrap; border-radius: 8px 8px 0 0; }
 .reg-sheet-tabs button.on { background: var(--ink); color: var(--bg); }
