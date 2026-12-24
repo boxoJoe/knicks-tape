@@ -18,7 +18,7 @@ export interface Sheet {
   edition?: string
   /** What marks an edition among the outlet's own stories (headline or address): its link and summary beat a news search's. */
   pick?: RegExp
-  /** Editions come out the evening before. */
+  /** Editions come out overnight, or are updated through the day: any hour counts. */
   eve?: boolean
   /** `url` always shows the newest edition, but only to a person in a browser (Axios turns programs away). */
   live?: boolean
@@ -32,6 +32,7 @@ export const SHEETS: Sheet[] = [
   { id: 'wsj', name: 'WSJ Politics', tab: 'WSJ Politics', outlet: 'The Wall Street Journal', url: 'https://www.wsj.com/politics', edition: 'r-sheet-wsj', pick: /WSJ Politics Newsletter/i, from: ['r-wsj-pol'] },
   { id: 'politico', name: 'Playbook', tab: 'Politico', outlet: 'Politico', url: 'https://www.politico.com/newsletters/playbook', edition: 'r-sheet-playbook', from: ['r-politico', 'r-politico-hill'] },
   { id: 'ap', name: 'Morning Wire', tab: 'AP', outlet: 'The Associated Press', url: 'https://apnews.com/newsletters', pick: /\/newsletter\/morning-wire\//, eve: true, from: ['r-ap'] },
+  { id: 'economist', name: 'The World in Brief', tab: 'Economist', outlet: 'The Economist', url: 'https://www.economist.com/the-world-in-brief', edition: 'r-sheet-economist', eve: true, from: ['r-economist', 'r-econ-us', 'r-econ-fin', 'r-econ-leaders', 'r-econ-briefing'] },
   { id: 'axios', name: 'Axios AM', tab: 'Axios', outlet: 'Axios', url: 'https://www.axios.com/newsletters/axios-am', live: true, from: ['r-axios'] },
   { id: 'nyt', name: 'The Morning', tab: 'NYT', outlet: 'The New York Times', url: 'https://www.nytimes.com/newsletters', edition: 'r-sheet-nyt', from: ['r-nyt-pol'] },
   { id: 'punchbowl', name: 'Punchbowl News AM', tab: 'Punchbowl', outlet: 'Punchbowl News', url: 'https://punchbowl.news', from: ['r-punchbowl'] },
@@ -95,18 +96,18 @@ export function fillSheets(stories: Story[], now = Date.now(), limit = 5): Fille
       })
       .slice(0, limit)
     if (!edition && !headlines.length) return []
-    return [{ sheet, edition, today: !!edition && paperDay(time(edition)) === day, headlines }]
+    return [{ sheet, edition, today: !!edition && paperDay(time(edition)) >= day, headlines }]
   })
 }
 
 // Index pages and bare names that news search lists as editions.
-const NOT_EDITION = /^(most read|firstft|morning report|first thing|up first|playbook|the morning dispatch)?$/i
+const NOT_EDITION = /^(most read|firstft|morning report|first thing|up first|playbook|the morning dispatch|the world in brief)?$/i
 
 /** A sheet source's items: real editions only, each under its own headline. */
 export function sheetStories(src: Source, list: Story[]): Story[] {
   const want = src.feed?.match ? new RegExp(src.feed.match, 'i') : null
   return list
-    .map((s) => ({ ...s, outlet: undefined, title: s.title.replace(/\s*\|\s*First Thing$/i, '').replace(/^(First Thing|FirstFT):\s*/i, '').trim() }))
+    .map((s) => ({ ...s, outlet: undefined, title: s.title.replace(/\s*\|\s*First Thing$/i, '').replace(/^(First Thing|FirstFT|The World in Brief):\s*/i, '').trim() }))
     .filter((s) => !src.sheet?.hours || (hourNY(new Date(s.publishedAt).getTime()) >= src.sheet.hours[0] && hourNY(new Date(s.publishedAt).getTime()) < src.sheet.hours[1]))
     .filter((s) => !NOT_EDITION.test(s.title) && (!want || want.test(s.title)))
     .map((s) => ({ ...s, tags: s.tags.filter((t) => t !== 'breaking') }))
