@@ -18,7 +18,7 @@ export function MorningSheets({ open, activeId }: { open: (s: Story) => void; ac
   const app = useApp()
   const { feed, enabled } = app
   const [down, setDown] = useState(false)
-  const [pick, setPick] = usePersistent('register.sheet', 'wsj')
+  const [pick, setPick] = usePersistent('register.sheet', 'ft')
   const sheets = useMemo(() => fillSheets(feed.stories.filter((s) => enabled.has(s.sourceId))), [feed.stories, enabled])
   if (!sheets.length) return null
   const cur = sheets.find((s) => s.sheet.id === pick) ?? sheets[0]
@@ -43,9 +43,9 @@ export function MorningSheets({ open, activeId }: { open: (s: Story) => void; ac
         <header>
           <h3>{sheet.name}</h3>
           {sheet.outlet !== sheet.name && <small>{sheet.outlet}</small>}
-          <ExtLink href={sheet.url} className="reg-more">Open site ↗</ExtLink>
+          {!sheet.live && <ExtLink href={sheet.url} className="reg-more">Open site ↗</ExtLink>}
         </header>
-        <div className={edition && headlines.length ? 'reg-sheet-body two' : 'reg-sheet-body'}>
+        <div className={(edition || sheet.live) && headlines.length ? 'reg-sheet-body two' : 'reg-sheet-body'}>
           {edition && (
             <Keep on={app.saved.has(edition.id)} what={`newsletter: ${edition.title}`} toggle={() => app.toggleSaved(edition)}>
               <button className={edition.id === activeId ? 'reg-sheet-ed on' : 'reg-sheet-ed'} onClick={() => open(edition)}>
@@ -57,14 +57,21 @@ export function MorningSheets({ open, activeId }: { open: (s: Story) => void; ac
               </button>
             </Keep>
           )}
+          {!edition && sheet.live && (
+            <ExtLink href={sheet.url} className="reg-sheet-ed">
+              <small>Newest edition</small>
+              <strong>Read {sheet.name} on {sheet.outlet} ↗</strong>
+              <span>Opens in your browser. {sheet.outlet} doesn’t let apps show it here.</span>
+            </ExtLink>
+          )}
           {headlines.length > 0 && (
             <div>
-              {edition ? <h4>Also from {sheet.outlet}</h4> : <p className="reg-sub">{sheet.name} itself goes out by email. These are {sheet.outlet}’s own stories from overnight and this morning.</p>}
+              {edition || sheet.live ? <h4>Also from {sheet.outlet}</h4> : <p className="reg-sub">No {sheet.name} edition to show right now. These are {sheet.outlet}’s own stories from overnight and this morning.</p>}
               <ul>
                 {headlines.map((s) => (
                   <li key={s.id}>
                     <button className={s.id === activeId ? 'on' : undefined} onClick={() => open(s)}>
-                      {s.title} <small>{ago(s.publishedAt)}</small>
+                      {s.title.replace(/\u00a0/g, ' ')} <small>{ago(s.publishedAt)}</small>
                     </button>
                   </li>
                 ))}
