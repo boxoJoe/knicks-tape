@@ -1,7 +1,7 @@
 // Feed adapters: turn raw RSS / Atom / Reddit JSON into Story objects.
 // Pure string parsing (no DOM), so the same code runs in the iOS app, the
 // browser and Node (scripts/snapshot-feeds.mjs).
-import { freshEditions, sheetStories } from './register-sheets.ts'
+import { datedUrl, freshEditions, sheetStories } from './register-sheets.ts'
 import type { Source, Story, StoryTag, Voice } from './types'
 import { teamsIn } from './nba-teams.ts'
 
@@ -444,7 +444,7 @@ export async function fetchSource(src: Source, get: Fetcher): Promise<Story[]> {
   const { backup } = src.feed
   if (src.sheet) {
     // Morning newsletters: the outlet's own feed if it is current, else news search.
-    const own = await get(src.feed.url).then((xml) => parseRss(src, xml), (e) => { if (backup) return []; throw e })
+    const own = await get(datedUrl(src.feed.url)).then((xml) => parseRss(src, xml), (e) => { if (backup) return []; throw e })
     const list = src.agg ? own : freshEditions(src, own)
     return sheetStories(src, list.length || !backup ? list : parseRss({ ...src, agg: 'gnews' }, await get(backup)))
   }

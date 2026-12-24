@@ -1,7 +1,7 @@
 // The morning sheets: each newsroom's morning newsletter, on the Briefing. A sheet is the
 // newest morning edition (when the outlet publishes one on the web) plus the headlines the
-// outlet filed overnight and that morning. Newsletters that go out by email only have no
-// edition here: their sheet is the headlines and a link to the newsletter's own page.
+// outlet filed overnight and that morning. A newsletter that no
+// program may read has no edition here: its sheet is the headlines and a link to its own page.
 // Pure functions, shared by the app and the build.
 import { zoneDay, zoneFormat } from '../lib/dates.ts'
 import type { Source, Story } from './types.ts'
@@ -20,21 +20,23 @@ export interface Sheet {
   pick?: RegExp
   /** Editions come out the evening before. */
   eve?: boolean
+  /** `url` always shows the newest edition, but only to a person in a browser (Axios turns programs away). */
+  live?: boolean
   /** Sources whose headlines fill the sheet. */
   from: string[]
 }
 
+/** FT, WSJ, Politico and AP lead, in the order Joe asked for (2026-12-24). */
 export const SHEETS: Sheet[] = [
+  { id: 'ft', name: 'FirstFT', tab: 'FT', outlet: 'Financial Times', url: 'https://www.ft.com', edition: 'r-sheet-ft', pick: /^FirstFT:/, from: ['r-ft'] },
   { id: 'wsj', name: 'WSJ Politics', tab: 'WSJ Politics', outlet: 'The Wall Street Journal', url: 'https://www.wsj.com/politics', edition: 'r-sheet-wsj', pick: /WSJ Politics Newsletter/i, from: ['r-wsj-pol'] },
   { id: 'politico', name: 'Playbook', tab: 'Politico', outlet: 'Politico', url: 'https://www.politico.com/newsletters/playbook', edition: 'r-sheet-playbook', from: ['r-politico', 'r-politico-hill'] },
-  { id: 'axios', name: 'Axios AM', tab: 'Axios', outlet: 'Axios', url: 'https://www.axios.com/newsletters', from: ['r-axios'] },
+  { id: 'ap', name: 'Morning Wire', tab: 'AP', outlet: 'The Associated Press', url: 'https://apnews.com/newsletters', pick: /\/newsletter\/morning-wire\//, eve: true, from: ['r-ap'] },
+  { id: 'axios', name: 'Axios AM', tab: 'Axios', outlet: 'Axios', url: 'https://www.axios.com/newsletters/axios-am', live: true, from: ['r-axios'] },
+  { id: 'nyt', name: 'The Morning', tab: 'NYT', outlet: 'The New York Times', url: 'https://www.nytimes.com/newsletters', edition: 'r-sheet-nyt', from: ['r-nyt-pol'] },
   { id: 'punchbowl', name: 'Punchbowl News AM', tab: 'Punchbowl', outlet: 'Punchbowl News', url: 'https://punchbowl.news', from: ['r-punchbowl'] },
   { id: 'hill', name: 'Morning Report', tab: 'The Hill', outlet: 'The Hill', url: 'https://thehill.com/newsletters/morning-report/', edition: 'r-sheet-hill', from: ['r-hill'] },
-  { id: 'nyt', name: 'The Morning', tab: 'NYT', outlet: 'The New York Times', url: 'https://www.nytimes.com/newsletters', from: ['r-nyt-pol'] },
-  { id: 'semafor', name: 'Flagship', tab: 'Semafor', outlet: 'Semafor', url: 'https://www.semafor.com/newsletters', from: ['r-semafor'] },
-  { id: 'ap', name: 'Morning Wire', tab: 'AP', outlet: 'The Associated Press', url: 'https://apnews.com/newsletters', pick: /\/newsletter\/morning-wire\//, eve: true, from: ['r-ap'] },
   { id: 'npr', name: 'Up First', tab: 'NPR', outlet: 'NPR', url: 'https://www.npr.org/about-npr/471757314/newsletters', edition: 'r-sheet-npr', from: ['r-npr-pol', 'r-npr'] },
-  { id: 'ft', name: 'FirstFT', tab: 'FT', outlet: 'Financial Times', url: 'https://www.ft.com', edition: 'r-sheet-ft', pick: /^FirstFT:/, from: ['r-ft'] },
   { id: 'dispatch', name: 'The Morning Dispatch', tab: 'The Dispatch', outlet: 'The Dispatch', url: 'https://thedispatch.com/newsletter/morning/', edition: 'r-sheet-dispatch', from: [] },
   { id: 'guardian', name: 'First Thing', tab: 'Guardian', outlet: 'The Guardian', url: 'https://www.theguardian.com/us-news', edition: 'r-sheet-guardian', pick: /^First Thing:|\| First Thing$/, from: ['r-guardian-us'] },
 ]
@@ -105,9 +107,14 @@ export function sheetStories(src: Source, list: Story[]): Story[] {
   const want = src.feed?.match ? new RegExp(src.feed.match, 'i') : null
   return list
     .map((s) => ({ ...s, outlet: undefined, title: s.title.replace(/\s*\|\s*First Thing$/i, '').replace(/^(First Thing|FirstFT):\s*/i, '').trim() }))
+    .filter((s) => !src.sheet?.hours || (hourNY(new Date(s.publishedAt).getTime()) >= src.sheet.hours[0] && hourNY(new Date(s.publishedAt).getTime()) < src.sheet.hours[1]))
     .filter((s) => !NOT_EDITION.test(s.title) && (!want || want.test(s.title)))
     .map((s) => ({ ...s, tags: s.tags.filter((t) => t !== 'breaking') }))
 }
 /** A newsletter's own feed is used only if it carries recent editions; some old feeds still answer with stale ones. */
 export const freshEditions = (src: Source, list: Story[], now = Date.now()) =>
   list.filter((s) => (!src.sheet?.path || s.url.includes(src.sheet.path)) && now - new Date(s.publishedAt).getTime() < SHEET_KEEP_H * HOUR)
+
+/** A search address with {day} in it, filled in with today and yesterday: outlets that date their addresses (2026/12/24). */
+export const datedUrl = (url: string, now = Date.now()) =>
+  url.replace('%7Bday%7D', encodeURIComponent(zoneDay(NY, now).replace(/-/g, '/'))).replace('%7Byesterday%7D', encodeURIComponent(zoneDay(NY, now - 24 * HOUR).replace(/-/g, '/')))

@@ -28,7 +28,8 @@ export interface Source {
   mag?: 'features' | 'weekly'
   /** The Register: carries a morning newsletter for the Morning sheets, and stays out of the news lists.
    *  path: what an edition's address contains, to tell it from the rest of the outlet's feed. */
-  sheet?: { path?: string }
+  /** hours: when editions go out, New York time, to tell them from the outlet's other briefings. */
+  sheet?: { path?: string; hours?: [number, number] }
   /** Added after launch: on for everyone, even readers who saved their source list before it existed. */
   late?: boolean
   /** GolfGrip: equipment / gear outlet (feeds the Equipment tab). */
