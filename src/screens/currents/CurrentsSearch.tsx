@@ -89,6 +89,9 @@ export default function CurrentsSearch({ q, stories, news, open, go }: { q: stri
         handoff.view = 'regions'
         handoff.card = { region: to.region, cases: to.cases }
         return go('cur-planning')
+      case 'load':
+        handoff.load = { item: to.item }
+        return go('cur-loads')
       case 'plan':
         handoff.view = to.view
         return go('cur-planning')

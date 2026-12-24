@@ -59,6 +59,7 @@ export const SITE_FILES: SiteFile[] = [
   { site: 'currents-ferc.json', local: 'src/data/currents-ferc-text.json', seed: true, optional: true },
   { site: 'currents-wx.json', local: 'src/data/currents-wx.json', seed: true, optional: true },
   { site: 'currents-hot.json', local: 'src/data/currents-hot.json', seed: true, optional: true },
+  { site: 'currents-loads.json', local: 'src/data/currents-loads.json', seed: true, optional: true },
   { site: 'currents-rates.json', local: 'src/data/currents-rates.json', seed: true, optional: true },
   { site: 'currents-planning.json', local: 'src/data/currents-planning.json', seed: true, optional: true },
   { site: 'currents-projects.json', local: 'src/data/currents-projects.json', seed: true, optional: true },
