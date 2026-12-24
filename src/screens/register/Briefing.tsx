@@ -8,6 +8,7 @@ import { PostRow } from '../../components/Social'
 import { SourceBar } from '../../components/SourceBar'
 import { BreakingRows, VersionList } from '../../components/Topics'
 import { clusterStories, CONFLICTS, REGIONS, type Cluster } from '../../data/register'
+import { topLine } from '../../data/register-topline'
 import { longReads } from '../../data/register-quality'
 import { sourceById } from '../../data/sources'
 import { frontPage } from '../../data/storytools'
@@ -15,7 +16,7 @@ import type { Story, StoryTag } from '../../data/types'
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { searchFor } from '../Search'
-import { Bars, DESK_COLOR, DESKS, fmtDate, fmtTime, hourly, MastArt, matcher, Mod, outletOf, pct, QuoteTile, Spark, StoryList, useRegisterPosts, useRegisterStories, type Desk, askConflict, askWire } from './parts'
+import { Bars, DESK_COLOR, DESKS, fmtDate, fmtTime, hourly, MastArt, matcher, Mod, outletOf, pct, QuoteTile, Spark, StoryList, useRegisterPosts, useRegisterStories, type Desk, askConflict, askSignals, askWire } from './parts'
 import { MorningSheets } from './MorningSheets'
 import { useWire, WireList } from './Wire'
 import { REGISTER_REFRESH_MS } from '../../data/register-state'
@@ -28,15 +29,12 @@ function useClock(ms = 30000) {
   }, [ms])
 }
 
-function Masthead({ stories }: { stories: Story[] }) {
+function Masthead({ go }: { go: (r: string) => void }) {
   const { reg, feed } = useApp()
   useClock()
   const stamp = [feed.updatedAt, reg.updatedAt].filter(Boolean).sort().at(-1) ?? null
   const next = stamp ? Math.max(0, Math.ceil((new Date(stamp).getTime() + REGISTER_REFRESH_MS - Date.now()) / 60000)) : null
-  const lastHour = stories.filter((s) => Date.now() - new Date(s.publishedAt).getTime() < 3600e3).length
-  const bigQuakes = reg.quakes.filter((q) => q.mag >= 6 && Date.now() - new Date(q.time).getTime() < 864e5).length
-  const severe = reg.alerts.filter((a) => a.severity === 'Extreme').length
-  const vote = reg.votes[0]
+  const line = topLine(reg)
   return (
     <header className="hero reg-hero">
       <MastArt />
@@ -48,23 +46,23 @@ function Masthead({ stories }: { stories: Story[] }) {
           {next !== null && <span> · next {next || '<1'}m</span>}
         </p>
       </div>
-      <div className="strip reg-strip">
-        <div>
-          <span>Last hour</span>
-          <b>{lastHour}</b>
-          <small>stories filed</small>
+      {line.length > 0 && (
+        <div className="strip reg-strip">
+          {line.map((r) => (
+            <button
+              key={r.id}
+              onClick={() => {
+                if (r.to !== 'elections') askSignals(r.to)
+                go(r.to === 'elections' ? 'reg-elections' : 'reg-signals')
+              }}
+            >
+              <span>{r.label}</span>
+              <b className={r.dir === 'up' ? 'w' : r.dir === 'down' ? 'l' : undefined}>{r.value}</b>
+              <small>{r.note}</small>
+            </button>
+          ))}
         </div>
-        <div>
-          <span>Congress</span>
-          <b>{vote ? `${vote.yea}–${vote.nay}` : '—'}</b>
-          <small>{vote ? `${vote.chamber} · ${vote.result || vote.question}` : 'No recent votes'}</small>
-        </div>
-        <div>
-          <span>Alerts</span>
-          <b>{severe + bigQuakes}</b>
-          <small>{severe} extreme wx · {bigQuakes} M6+ quakes</small>
-        </div>
-      </div>
+      )}
     </header>
   )
 }
@@ -344,7 +342,7 @@ export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => voi
   )
   return (
     <div className="screen today reg-front">
-      <Masthead stories={all} />
+      <Masthead go={go} />
       <Breaking topics={page.breaking} open={open} />
       <MorningSheets open={open} activeId={activeId} />
       <Following stories={all} pick={(f) => searchFor('register', f, app.setSearchQ)} active={query} follows={app.follows} toggle={app.toggleFollow} />
