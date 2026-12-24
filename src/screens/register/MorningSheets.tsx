@@ -50,7 +50,7 @@ export function MorningSheets({ open, activeId }: { open: (s: Story) => void; ac
             <Keep on={app.saved.has(edition.id)} what={`newsletter: ${edition.title}`} toggle={() => app.toggleSaved(edition)}>
               <button className={edition.id === activeId ? 'reg-sheet-ed on' : 'reg-sheet-ed'} onClick={() => open(edition)}>
                 <small>
-                  {today ? `This morning, ${clockText(edition.publishedAt)}` : `Latest edition, ${day(edition.publishedAt)}`} <AccessBadge story={edition} subscribed={app.subscribed} />
+                  {today ? (sheet.eve ? 'Today’s edition' : `This morning, ${clockText(edition.publishedAt)}`) : `Latest edition, ${day(edition.publishedAt)}`} <AccessBadge story={edition} subscribed={app.subscribed} />
                 </small>
                 <strong>{edition.title}</strong>
                 {edition.dek && <span>{edition.dek}</span>}
