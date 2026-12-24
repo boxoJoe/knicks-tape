@@ -453,8 +453,8 @@ export function parsePjmViewerLmp(json: string): { prices: PriceRow[]; rt: Price
 }
 /**
  * pjm.com's home page prints the newest cleared five-minute price of every zone and trading hub. It carries a
- * clock, not the interval, so the interval is found by matching the four places the Data Viewer also publishes:
- * all of them must agree to the cent with one recent interval, or the page is not used.
+ * clock, not the interval, so the interval is found by matching the four places the Data Viewer also publishes,
+ * to the cent. A list that matches no recent interval is not used.
  */
 export function parsePjmHomePrices(html: string, viewer: PriceSeries[]): PriceRow[] {
   const page = new Map<string, number>()
@@ -462,15 +462,27 @@ export function parsePjmHomePrices(html: string, viewer: PriceSeries[]): PriceRo
     const v = Number(m[2].replace(/[^\d.]/g, '')) * (/[-(]/.test(m[2]) ? -1 : 1)
     if (Number.isFinite(v)) page.set(m[1].trim(), v)
   }
-  const shared = [...page].flatMap(([node, v]) => {
-    const rt = viewer.find((x) => x.market === 'RT' && x.label === pjmPlace(node))?.points
-    return rt?.length ? [{ v, rt }] : []
-  })
-  if (shared.length < 3) throw new Error(`only ${shared.length} prices to check against`)
-  const at = shared[0].rt.slice(-6).map((p) => p.t).reverse().find((t) => shared.every((s) => Math.abs((s.rt.find((p) => p.t === t)?.v ?? Infinity) - s.v) < 0.011))
-  if (!at) throw new Error('prices do not match the Data Viewer')
+  // The page refreshes its zone list a few minutes before its hub list, so each list is dated on its own.
+  const isHub = (node: string) => / HUB$/.test(node)
+  const dated = (hub: boolean) => {
+    const shared = [...page].flatMap(([node, v]) => {
+      const rt = isHub(node) === hub ? viewer.find((x) => x.market === 'RT' && x.label === pjmPlace(node))?.points : undefined
+      return rt?.length ? [{ v, rt }] : []
+    })
+    // the Data Viewer carries one hub and three zones
+    if (shared.length < (hub ? 1 : 3)) throw new Error(`only ${shared.length} ${hub ? 'hub' : 'zone'} prices to check against`)
+    return shared[0].rt.slice(-6).map((p) => p.t).filter((t) => shared.every((s) => Math.abs((s.rt.find((p) => p.t === t)?.v ?? Infinity) - s.v) < 0.011))
+  }
+  const zoneAt = dated(false).at(-1)
+  if (!zoneAt) throw new Error('zone prices do not match the Data Viewer')
+  // One hub is a thinner check than three zones, so its interval must be the zones' own or the only fit within ten minutes of it.
+  const hubFits = dated(true).filter((t) => Math.abs(Date.parse(t) - Date.parse(zoneAt)) <= 10 * 60e3)
+  const hubAt = hubFits.includes(zoneAt) ? zoneAt : hubFits.length === 1 ? hubFits[0] : undefined
   // the page's third list is border interfaces, which have no day-ahead price to set beside them
-  return [...page].filter(([node]) => !PJM_BORDERS.test(node)).map(([node, rt]) => ({ node, label: pjmPlace(node), rt, at }))
+  return [...page].flatMap(([node, rt]) => {
+    const at = isHub(node) ? hubAt : zoneAt
+    return at && !PJM_BORDERS.test(node) ? [{ node, label: pjmPlace(node), rt, at }] : []
+  })
 }
 const PJM_BORDERS = /^(HUDSONTP|IMO|LINDENVFT|MISO|NEPTUNE|NYIS|SOUTH)$/
 /** The dashboard's "LMP Snapshot" tiles: a place and its newest real-time price. */
