@@ -256,3 +256,26 @@
 .app:not(.folded):not(.split) .cur-dockets-screen .cur-filings .cur-dk { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
 .app.open .sn-divgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .sn-divgrid td:not(.tl) { white-space: nowrap; }
+
+/* ---------- live wire (Knicks Tape, The Register) ----------
+   Sideways it fills the screen until a story is opened: one line per headline, with the
+   outlet in its own column. "Show side panel" puts the day at a glance back beside it. */
+.wire-bar { display: contents; }
+.wire-view { justify-self: start; font-size: 13px; font-weight: 700; color: var(--accent-ink); min-height: 34px; }
+.app.wide:not(.split) .wire-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.app.wide:not(.split) .wire-bar > label { margin: 0; }
+.app.wide:not(.split) .wire-view { margin-inline-start: auto; }
+.app.wide:not(.split) :is(.lw-sub, .reg-wire > .reg-sub) { display: none; }
+.app.wide:not(.split) .content :is(.lw-row, .wire-row) { grid-template-columns: 72px minmax(0, 1fr); }
+.app.wide:not(.split) .content :is(.lw-story, .wire-story) { width: 100%; grid-template-columns: 30px minmax(0, 1fr); }
+.app.wide:not(.split) .content :is(.lw-story, .wire-story) > .mono { justify-self: center; }
+.app.wide:not(.split) .content :is(.lw-story, .wire-story) > span:not(.mono) { grid-template-columns: 130px minmax(0, 1fr); gap: 14px; align-items: baseline; }
+.app.wide:not(.split) .content :is(.lw-story, .wire-story) small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; }
+.app.wide:not(.split) .content :is(.lw-story, .wire-story) strong { padding-inline-end: 30px; }
+/* posts and videos line up with the headlines */
+.app.wide:not(.split) .content :is(.lw-post, .wire-post) .post-b { grid-template-columns: 130px minmax(0, 1fr); column-gap: 14px; align-items: baseline; align-content: start; }
+.app.wide:not(.split) .content :is(.lw-post, .wire-post) .post-m { padding: 0; }
+.app.wide:not(.split) .content :is(.lw-post, .wire-post) .post-m span { display: none; }
+.app.wide:not(.split) .content :is(.lw-post, .wire-post) .post-b > :not(.post-m) { grid-column: 2; }
+.app.wide:not(.split) .content :is(.lw-post, .wire-post) .post-t { padding-inline-end: 30px; }
+.app.wide:not(.split) .content .lw-video .video { column-gap: 54px; }
