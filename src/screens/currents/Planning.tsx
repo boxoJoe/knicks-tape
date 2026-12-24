@@ -53,7 +53,7 @@ function Docs({ docs }: { docs: PlanDoc[] }) {
   )
 }
 
-function RegionDetail({ r, planning, stories, open, show, start = false }: { r: PlanningRegion; start?: boolean; planning: PlanningData; stories: Story[]; open: (s: Story) => void; show: (v: PlanView, region: string) => void }) {
+function RegionDetail({ r, law, planning, stories, open, show, start = false }: { r: PlanningRegion; law: (id: string) => void; start?: boolean; planning: PlanningData; stories: Story[]; open: (s: Story) => void; show: (v: PlanView, region: string) => void }) {
   const { cur } = useApp()
   const rates = useRates()
   const [cases, setCases] = useState(start)
@@ -81,7 +81,7 @@ function RegionDetail({ r, planning, stories, open, show, start = false }: { r: 
           {openRates.map((x) => <button key={x.id} className="cur-follow" onClick={() => show('rates', x.id)}>{x.n} open rate case{x.n === 1 ? '' : 's'}</button>)}
         </div>
       )}
-      <Steps key={r.id} region={r.id} />
+      <Steps key={r.id} region={r.id} law={law} />
       {meeting && (
         <div className="cur-pd-s">
           <h4>Next planning meeting</h4>
@@ -138,10 +138,16 @@ function Overview({ planning, stories, open, show }: { planning: PlanningData; s
   // with room, the picked region opens beside the board, so one is always open
   const beside = width >= 860
   const [picked, setSel] = useState(asked?.region ?? '')
+  const [lawId, setLawId] = useState('')
+  const [lawFor, setLawFor] = useState('')
+  const showLaw = (id: string) => {
+    setLawId(id)
+    document.getElementById('cur-baaja')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
   const sel = picked || (beside ? 'PJM' : '')
   const detail = (id: string) => {
     const r = REGIONS.find((x) => x.id === id)
-    return r && <RegionDetail key={id} r={r} planning={planning} stories={stories} open={open} show={show} start={asked?.region === id && asked.cases} />
+    return r && <RegionDetail key={id} r={r} law={showLaw} planning={planning} stories={stories} open={open} show={show} start={asked?.region === id && asked.cases} />
   }
   const pick = (id: string) => {
     setSel(id)
@@ -150,9 +156,9 @@ function Overview({ planning, stories, open, show }: { planning: PlanningData; s
   const openRates = rates.cases.filter((c) => openCase(c.status))
   const latest = Object.entries(planning.regions).flatMap(([id, r]) => r.docs.filter((x) => !/minutes|agenda/i.test(x.t)).slice(0, 6).map((x) => ({ ...x, id }))).sort((a, b) => b.d.localeCompare(a.d)).filter((x, i, a) => a.slice(0, i).filter((y) => y.id === x.id).length < 2).slice(0, 8)
   const law = (
-    <Mod title="What BAAJA requires" note={<>The planning parts of the Bipartisan American Affordability and Jobs Act. <ExtLink href={BAAJA_FERC_URL}>FERC’s page</ExtLink></>}>
-      <LawBoard />
-    </Mod>
+    <div id="cur-baaja"><Mod title="What BAAJA requires" note={<>Its planning, interconnection, permit, rate and market deadlines. The law is the Bipartisan American Affordability and Jobs Act, signed December 3, 2026. <ExtLink href={BAAJA_FERC_URL}>FERC’s page</ExtLink></>}>
+      <LawBoard value={lawId} pick={setLawId} region={lawFor || sel || 'PJM'} setRegion={setLawFor} />
+    </Mod></div>
   )
   return (
     <div ref={box} className="cur-ov">
@@ -160,16 +166,16 @@ function Overview({ planning, stories, open, show }: { planning: PlanningData; s
       {beside ? (
         <div className="cur-pbx">
           <div>
-            <Mod title="Where each region stands"><Board value={sel} pick={(id) => id && setSel(id)} /></Mod>
+            <Mod title="Where each region stands"><Board value={sel} pick={(id) => id && setSel(id)} law={showLaw} /></Mod>
             {law}
           </div>
           <Mod title={PLACE[sel] ?? regionName(sel)}>{detail(sel)}</Mod>
         </div>
       ) : (
-        <Mod title="Where each region stands"><Board value={sel} pick={setSel} detail={detail} /></Mod>
+        <Mod title="Where each region stands"><Board value={sel} pick={setSel} law={showLaw} detail={detail} /></Mod>
       )}
-      <div className={beside ? undefined : 'pair w'}>
-        {!beside && law}
+      {!beside && law}
+      <div>
         <Mod title="Just posted" note={planning.updatedAt ? `Study documents from the regions’ own pages, read ${ago(planning.updatedAt)} ago` : 'Loading…'}>
           <ul className="cur-mini big cur-posted">
             {latest.map((x) => (
