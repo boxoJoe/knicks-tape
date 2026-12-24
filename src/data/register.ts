@@ -516,7 +516,9 @@ export function parseQuakes(raw: string): Quake[] {
 export const NWS_URL = 'https://api.weather.gov/alerts/active?status=actual&message_type=alert,update&severity=Extreme,Severe'
 export function parseNws(raw: string): WxAlert[] {
   const { features = [] } = JSON.parse(raw) as { features?: { id: string; properties: { event: string; areaDesc: string; severity: string; headline?: string; onset?: string; effective?: string; ends?: string; expires?: string; '@id'?: string } }[] }
-  return features.map((f) => ({
+  const rank = (severity: string) => (severity === 'Extreme' ? 0 : 1)
+  // worst first, so the build's cut to 80 alerts never drops an extreme one
+  return [...features].sort((a, b) => rank(a.properties.severity) - rank(b.properties.severity)).map((f) => ({
     id: f.id,
     event: f.properties.event,
     area: f.properties.areaDesc,
