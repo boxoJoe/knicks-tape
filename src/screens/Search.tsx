@@ -44,7 +44,7 @@ export function Search({ open, activeId, go }: { open: (s: Story) => void; activ
   // Currents ranks and matches like The Register; its follows are kept per app like the sports apps'.
   const regLike = reg || currents
   const sports = useRanked().list
-  const regStories = useRegisterStories()
+  const regStories = useRegisterStories(true)
   const all = regLike ? regStories : sports
   const follows = reg ? app.follows : app.teamFollows
   const toggle = reg ? app.toggleFollow : app.toggleTeamFollow

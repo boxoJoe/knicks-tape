@@ -1,6 +1,7 @@
 // Feed adapters: turn raw RSS / Atom / Reddit JSON into Story objects.
 // Pure string parsing (no DOM), so the same code runs in the iOS app, the
 // browser and Node (scripts/snapshot-feeds.mjs).
+import { isOpinionSource, opinionPieces } from './register-opinion.ts'
 import { datedUrl, freshEditions, sheetStories } from './register-sheets.ts'
 import type { Source, Story, StoryTag, Voice } from './types'
 import { teamsIn } from './nba-teams.ts'
@@ -103,7 +104,6 @@ export const DESK_RE: Partial<Record<StoryTag, RegExp>> = {
   economy: /\beconom(y|ic|ies|ists?)\b|inflation|federal reserve|\bthe fed\b|interest rates?|rate (cut|hike)|jobs report|unemployment|\bgdp\b|tariffs?\b|trade (deal|war|talks)|stock market|\bstocks\b|wall street|recession|deficit|debt ceiling|treasury (yield|secretary|department)|(oil|gas|consumer|housing|food) prices|consumer (spending|confidence)|\bopec\b|markets (fall|rise|slide|rally|tumble|drop|surge)|\bs&p 500|\bdow\b|layoffs/i,
   tech: /\bcyber|\bhack(ed|ers?|ing)?\b|ransomware|\bai\b|artificial intelligence|\btech\b|tiktok|data breach|semiconductor|chip (maker|export|ban|curbs)|\bchips act|openai|surveillance|spyware|\bnvidia\b|big tech/i,
   testimony: /testif|testimony|(senate|house|committee|confirmation|congressional|oversight|impeachment) hearing|hearing (on|before|into)|deposition|subpoena|grilled|before (the )?(house|senate)|questioned by (lawmakers|senators)|whistleblower|inspector general/i,
-  opinion: /^opinion|\bop-ed\b|\bcolumn:|^analysis:|^editorial/i,
 }
 const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?'
 const ROUNDUP_RE = new RegExp(
@@ -440,6 +440,11 @@ export function parseEspnNews(src: Source, raw: string): Story[] {
 }
 
 export async function fetchSource(src: Source, get: Fetcher): Promise<Story[]> {
+  const list = await readSource(src, get)
+  return src.topic === 'register' && isOpinionSource(src) ? opinionPieces(list) : list
+}
+
+async function readSource(src: Source, get: Fetcher): Promise<Story[]> {
   if (!src.feed || src.feed.type === 'youtube') return []
   const { backup } = src.feed
   if (src.sheet) {

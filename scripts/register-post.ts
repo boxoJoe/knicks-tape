@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { offbeat, socialOutlet } from '../src/data/adapters.ts'
 import { CONFLICTS, type RegisterData } from '../src/data/register.ts'
 import { longReads, MAG_KEEP_H } from '../src/data/register-quality.ts'
+import { isOpinion, OPINION_KEEP_H } from '../src/data/register-opinion.ts'
 import { fillSheets, SHEET_KEEP_H } from '../src/data/register-sheets.ts'
 import { sourceById } from '../src/data/sources.ts'
 import type { Post, Story, Video } from '../src/data/types.ts'
@@ -28,7 +29,7 @@ const read = <T,>(path: string, fallback: T): T => {
 const KEEP_H = 40 // hours a story stays on file (magazine pieces: MAG_KEEP_H)
 const mag = (s: Story) => !!sourceById(s.sourceId).mag
 const sheet = (s: Story) => !!sourceById(s.sourceId).sheet
-const keepH = (s: Story) => (mag(s) ? MAG_KEEP_H : sheet(s) ? SHEET_KEEP_H : KEEP_H)
+const keepH = (s: Story) => (mag(s) ? MAG_KEEP_H : sheet(s) ? SHEET_KEEP_H : isOpinion(s) ? OPINION_KEEP_H : KEEP_H)
 const FEATURES = 60 // long reads that ride in the front file
 const FRONT = 320 // stories in the file the front page loads first
 const BUCKET = 6 * 3600e3
@@ -80,8 +81,8 @@ const floor = (t: number) => Math.floor(t / BUCKET) * BUCKET
 const counted: Buckets = {}
 for (const s of all) {
   const t = new Date(s.publishedAt).getTime()
-  // (magazine pieces outlive the window; counting them would redraw settled steps)
-  if (sheet(s) || Number.isNaN(t) || age(s) >= KEEP_H * 3600e3) continue
+  // (magazine and opinion pieces outlive the window; counting them would redraw settled steps)
+  if (sheet(s) || isOpinion(s) || Number.isNaN(t) || age(s) >= KEEP_H * 3600e3) continue
   const k = String(floor(t))
   const b = (counted[k] ??= { total: 0 })
   b.total++
@@ -106,7 +107,10 @@ if (reg.updatedAt) {
 }
 
 // 4. front file first, the rest behind it
-const lead = new Set(all.slice(0, FRONT))
+// (opinion rides along with the news it ran beside, without taking the news stories' places)
+const newsOnly = all.filter((s) => !isOpinion(s)).slice(0, FRONT)
+const reach = newsOnly.at(-1)?.publishedAt ?? ''
+const lead = new Set([...newsOnly, ...all.filter((s) => isOpinion(s) && s.publishedAt >= reach)])
 // The shelf's own order, so weeklies are in the first file even when daily sites have newer pieces.
 const publisher = (s: Story) => s.outlet ?? sourceById(s.sourceId).name.replace(/: .*$/, '')
 for (const s of longReads(all, publisher).slice(0, FEATURES)) lead.add(s)

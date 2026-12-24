@@ -332,7 +332,10 @@ span.odds { display: grid; grid-template-columns: minmax(60px, 40%) 1fr 40px aut
 .reg-switch .subchip { white-space: nowrap; }
 .reg-world { scroll-margin-top: 96px; }
 
-.reg-wire-src { margin: 4px 0 2px; }
+.reg-wire .wire-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 6px 0 2px; }
+/* opinion tab (rows are the Long reads shelf's) */
+.reg-op-day { font: 700 12px/1 var(--text); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); padding: 14px 0 6px; border-bottom: 2px solid var(--ink); margin: 0; }
+.reg-op-by { font-size: 13px; font-weight: 600; color: var(--muted); }
 .reg-wire-src select { max-width: 230px; }
 .reg-outlets .more { display: block; font-weight: 700; border-bottom: 0; }
 /* folded: the label sits above, so the headlines and their dropdown get the full width */

@@ -1,9 +1,10 @@
 // The live wire: every story and newsroom post, newest first, with a
-// timestamp gutter. Breaking items are flagged; filter to just those.
+// timestamp gutter. Breaking items are flagged; a dropdown narrows it to those, and a
+// switch takes opinion pieces off it (they always have their own tab).
 // The Bluesky filter took over from The Register's beat tab: whole posts with the
 // articles they link to, back as far as each account is kept, and who is on the list.
 import { useMemo, useState } from 'react'
-import { Chips, Monogram } from '../../components/ui'
+import { Monogram } from '../../components/ui'
 import { Keep } from '../../components/Keep'
 import { WireViewButton } from '../../components/WireView'
 import { PostRow } from '../../components/Social'
@@ -13,22 +14,35 @@ import { wsjName } from '../../data/register-wsj'
 import { useApp } from '../../state'
 import { fmtTime, notCongressGov, outletOf, takeWire, useRegisterFeed, useRegisterPosts, type WireFilter as F } from './parts'
 import { dateText } from '../../lib/dates'
+import { useShared } from '../../lib/storage'
 
 type Item = { t: string; story?: Story; post?: Post }
 
 /** Who an item on the wire comes from: the outlet, or the account for a post. */
 const from = (i: Item) => (i.story ? outletOf(i.story) : wsjName(i.post!.name || i.post!.handle))
 
+/** The Opinion switch, kept on this device. It rules the front page's side wire too. */
+const useWireOpinion = () => useShared<boolean>('register.wireOpinion', true)
+
+const FILTERS: { id: F; label: string }[] = [
+  { id: 'all', label: 'Everything' },
+  { id: 'breaking', label: 'Breaking' },
+  { id: 'stories', label: 'Stories' },
+  { id: 'posts', label: 'Bluesky' },
+  { id: 'official', label: 'Official' },
+]
+
 /** Everything as it lands: stories and newsroom posts, newest first. The Bluesky filter also keeps older posts. */
 export function useWire(f: F = 'all', limit = 250, source = '') {
   const stories = useRegisterFeed()
   const posts = useRegisterPosts()
+  const [opinion] = useWireOpinion()
   return useMemo(() => {
     const cutoff = Date.now() - 36 * 3600e3
     const breaking = /\bbreaking\b|just in|developing|live updates/i
     const everything: Item[] = [
       // Congress.gov's feed is on the Congress tab; it crowds the wire.
-      ...stories.filter(notCongressGov).map((s) => ({ t: s.publishedAt, story: s })),
+      ...stories.filter((s) => notCongressGov(s) && (opinion || !s.tags.includes('opinion'))).map((s) => ({ t: s.publishedAt, story: s })),
       ...posts.map((p) => ({ t: p.createdAt, post: p })),
     ]
     let list = everything.filter((i) => (new Date(i.t).getTime() > cutoff || (f === 'posts' && i.post)) && new Date(i.t).getTime() < Date.now() + 5 * 60e3)
@@ -43,7 +57,7 @@ export function useWire(f: F = 'all', limit = 250, source = '') {
     if (source) list = list.filter((i) => from(i) === source)
     const items = list.sort((a, b) => b.t.localeCompare(a.t)).slice(0, limit)
     return { items, sources, total: list.length }
-  }, [stories, posts, f, limit, source])
+  }, [stories, posts, opinion, f, limit, source])
 }
 
 /** The wire's rows: an hour heading, then time, outlet and headline (or the post; `full` shows all of it). */
@@ -69,7 +83,7 @@ export function WireList({ items, open, activeId, full }: { items: Item[]; open:
                     <button className={s.id === activeId ? 'wire-story on' : 'wire-story'} onClick={() => open(s)}>
                       <Monogram sourceId={s.sourceId} size={22} />
                       <span>
-                        <small>{outletOf(s)}{sourceById(s.sourceId).kind === 'gov' ? ' · official' : ''}</small>
+                        <small>{outletOf(s)}{sourceById(s.sourceId).kind === 'gov' ? ' · official' : ''}{s.tags.includes('opinion') ? ' · opinion' : ''}</small>
                         <strong>{s.title}</strong>
                       </span>
                     </button>
@@ -96,6 +110,7 @@ export function Wire({ open, activeId, wide }: { open: (s: Story) => void; activ
   const [f, setF] = useState<F>(() => takeWire() ?? 'all')
   const [source, setSource] = useState('')
   const [shown, setShown] = useState(PAGE)
+  const [opinion, setOpinion] = useWireOpinion()
   const { items, sources, total } = useWire(f, shown, source)
   const pickFilter = (v: F) => {
     setF(v)
@@ -111,7 +126,22 @@ export function Wire({ open, activeId, wide }: { open: (s: Story) => void; activ
     <div className="screen reg-wire">
       <p className="reg-sub">Everything as it lands, newest first. Refreshes every 5 minutes; pull down to check now.</p>
       <div className="wire-bar">
-        <Chips value={f} onChange={pickFilter} options={[{ id: 'all', label: 'Everything' }, { id: 'breaking', label: 'Breaking' }, { id: 'stories', label: 'Stories' }, { id: 'posts', label: 'Bluesky' }, { id: 'official', label: 'Official' }]} />
+        <label className="reg-sort">
+          Show
+          <select value={f} onChange={(e) => pickFilter(e.target.value as F)} aria-label="What the wire shows">
+            {FILTERS.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className="reg-sort">
+          Opinion
+          <button role="switch" aria-checked={opinion} aria-label="Opinion pieces on the wire" className={opinion ? 'switch on' : 'switch'} onClick={() => setOpinion(!opinion)}>
+            <span />
+          </button>
+        </span>
         <label className="reg-sort reg-wire-src">
           Source
           <select value={source} onChange={(e) => pickSource(e.target.value)} aria-label="Filter the wire by source">

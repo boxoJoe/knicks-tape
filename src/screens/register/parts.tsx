@@ -7,6 +7,7 @@ import { isRoundup, offbeat, socialOutlet } from '../../data/adapters'
 import { rankCurrents } from '../../data/currents-quality'
 import { isLongRead, magFiller, rankRegister } from '../../data/register-quality'
 import { clusterStories, type Quote } from '../../data/register'
+import { sortOpinion } from '../../data/register-opinion'
 import { oneWsj, wsjName } from '../../data/register-wsj'
 import type { Story, StoryTag } from '../../data/types'
 import { Block, Cols } from '../../components/Cols'
@@ -139,14 +140,16 @@ export function burstIds(list: Story[], outlet: (s: Story) => string) {
 }
 
 const registerFeed = lastAnswer((list: Story[]) => {
-  const clean = oneWsj(list)
-    // (morning newsletters have their own pane: MorningSheets.tsx)
-    .filter((s) => !sourceById(s.sourceId).sheet && !offbeat(s.title, s.tags) && !socialOutlet(s.outlet) && !magFiller(s))
+  // (morning newsletters have their own pane: MorningSheets.tsx)
+  const clean = sortOpinion(oneWsj(list.filter((s) => !sourceById(s.sourceId).sheet)), outletOf)
+    .filter((s) => !offbeat(s.title, s.tags) && !socialOutlet(s.outlet) && !magFiller(s))
     .map((s) => (isLongRead(s) ? { ...s, tags: [...s.tags, 'feature' as StoryTag] } : s))
-  const burst = burstIds(clean, outletOf)
+  const burst = burstIds(clean.filter((s) => !s.tags.includes('opinion')), outletOf)
   return burst.size ? clean.map((s) => (burst.has(s.id) && !s.tags.includes('breaking') ? { ...s, tags: [...s.tags, 'breaking' as StoryTag] } : s)) : clean
 })
 const registerRanked = lastAnswer((list: Story[]) => rankRegister(list, outletOf))
+// The front page and the desks are reporting. Magazine features keep their place on the Long reads shelf.
+const reporting = lastAnswer((list: Story[]) => list.filter((s) => !s.tags.includes('opinion') || s.tags.includes('feature')))
 const currentsRanked = lastAnswer((list: Story[]) => rankCurrents(list, outletOf))
 /** Panes shared with the sports apps ask for these lists too, and there never use them. */
 const useOwnDesk = () => {
@@ -154,7 +157,7 @@ const useOwnDesk = () => {
   return brand === 'register' || brand === 'currents'
 }
 
-/** The Register's stories: sports and lifestyle items out, bursts of coverage flagged as breaking. */
+/** The Register's stories, opinion included and tagged: sports and lifestyle items out, bursts of coverage flagged as breaking. */
 export function useRegisterFeed() {
   const list = useFeed('all')
   const on = useOwnDesk()
@@ -162,12 +165,13 @@ export function useRegisterFeed() {
 }
 
 /** The Register's ranked stories: fresh, breaking first, the most reliable newsrooms boosted (register-quality.ts).
+ *  Opinion pieces have their own tab and stay out, unless asked for (Search).
  *  Currents has its own ranking, by outlet and by subject (currents-quality.ts). */
-export function useRegisterStories() {
+export function useRegisterStories(withOpinion = false) {
   const list = useRegisterFeed()
   const on = useOwnDesk()
   const { brand } = useApp()
-  return useMemo(() => (!on ? list : brand === 'currents' ? currentsRanked(list) : registerRanked(list)), [list, on, brand])
+  return useMemo(() => (!on ? list : brand === 'currents' ? currentsRanked(list) : withOpinion ? registerRanked(list) : reporting(registerRanked(list))), [list, on, brand, withOpinion])
 }
 
 /** Newsroom posts, minus the sports and lifestyle ones. */
