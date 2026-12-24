@@ -23,7 +23,7 @@ export const wireFrom = (i: WireItem) => (i.story ? outletName(i.story) : i.post
 const keyOf = (i: WireItem) => i.story?.id ?? i.post?.id ?? `v:${i.video!.id}`
 const isBreaking = (i: WireItem) => (i.story ? i.story.tags.includes('breaking') : i.post ? BREAKING_POST.test(i.post.text) : false)
 
-export function useLiveWire(f: WireFilter = 'all', limit = 250, source = '') {
+export function useLiveWire(f: WireFilter = 'all', limit = 600, source = '') {
   const app = useApp()
   // Ranked stories are already junk-filtered and carry the Breaking tag for bursts of coverage.
   const { list: stories } = useRanked()
@@ -112,7 +112,7 @@ const FILTERS: { id: WireFilter; label: string }[] = [
 export function LiveWire({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
   const [f, setF] = useState<WireFilter>('all')
   const [source, setSource] = useState('')
-  const { items, sources } = useLiveWire(f, 250, source)
+  const { items, sources } = useLiveWire(f, 600, source)
   // A source picked under one filter may have nothing under the next; keep it listed.
   const listed = source && !sources.some((x) => x.name === source) ? [{ name: source, count: 0 }, ...sources] : sources
   return (

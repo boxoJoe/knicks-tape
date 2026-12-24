@@ -60,7 +60,9 @@ const all = [...byId.values()]
   .filter((s) => age(s) > -3600e3 && (freshIds.has(s.id) || age(s) < KEEP_H * 3600e3))
   .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
   .filter((s) => {
-    const k = `${s.sourceId}|${s.outlet ?? ''}|${s.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 70)}`
+    // Knicks Tape's Google searches overlap: one outlet's story found by several of them is one story.
+    const from = !BRAND && sourceById(s.sourceId).agg === 'gnews' ? 'gnews' : s.sourceId
+    const k = `${from}|${s.outlet ?? ''}|${s.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 70)}`
     return !seenTitle.has(k) && seenTitle.add(k)
   })
   .slice(0, 1500)

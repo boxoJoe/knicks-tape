@@ -26,17 +26,21 @@ export const SOURCES: Source[] = [
   // News – free
   { id: 'nypost', name: 'New York Post', short: 'NYP', kind: 'news', access: 'free', url: 'https://nypost.com/new-york-knicks/', feed: { type: 'rss', url: 'https://nypost.com/new-york-knicks/feed/' }, color: '#c8102e' },
   { id: 'knickswire', name: 'Knicks Wire', short: 'KW', kind: 'news', access: 'free', url: 'https://knickswire.usatoday.com', feed: { type: 'rss', url: 'https://knickswire.usatoday.com/feed/' }, fullText: true, color: '#009bff' },
-  { id: 'hoopshype', name: 'HoopsHype', short: 'HH', kind: 'news', access: 'free', url: 'https://hoopshype.com/team/new-york-knicks/', color: '#e0262b' },
+  { id: 'hoopshype', name: 'HoopsHype', short: 'HH', kind: 'news', access: 'free', url: 'https://hoopshype.com/team/new-york-knicks/', agg: 'gnews', late: true, feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=intitle:Knicks+site:hoopshype.com+when:2d&hl=en-US&gl=US&ceid=US:en' }, color: '#e0262b' },
   { id: 'si', name: 'Knicks On SI', short: 'SI', kind: 'news', access: 'free', url: 'https://www.si.com/nba/knicks', color: '#0a0a0a' },
   { id: 'espn', name: 'ESPN', short: 'E', kind: 'news', access: 'free', url: 'https://www.espn.com/nba/team/_/name/ny/new-york-knicks', feed: { type: 'rss', url: 'https://www.espn.com/espn/rss/nba/news', knicksOnly: true }, color: '#d00' },
   { id: 'cbs', name: 'CBS Sports', short: 'CBS', kind: 'news', access: 'free', url: 'https://www.cbssports.com/nba/teams/NY/new-york-knicks/', feed: { type: 'rss', url: 'https://www.cbssports.com/rss/headlines/nba/', knicksOnly: true }, color: '#0d3a7a' },
   { id: 'bing', name: 'Bing News', short: 'B', kind: 'news', access: 'free', agg: 'bing', url: 'https://www.bing.com/news/search?q=New+York+Knicks', feed: { type: 'rss', url: 'https://www.bing.com/news/search?q=%22New+York+Knicks%22&qft=sortbydate%3d%221%22&format=rss', knicksOnly: true }, color: '#00809d' },
   { id: 'gnews', name: 'Google News', short: 'G', kind: 'news', access: 'free', agg: 'gnews', url: 'https://news.google.com', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=%22New+York+Knicks%22+when:2d&hl=en-US&gl=US&ceid=US:en' }, color: '#4285f4' },
+  // The search above only finds stories that spell out "New York Knicks", and Google returns 100 at most. These two
+  // fill in the rest of the day: every headline that says Knicks, and what is written about the latest game.
+  { id: 'gnews-knicks', name: 'Google News: Knicks headlines', short: 'G', kind: 'news', access: 'free', agg: 'gnews', late: true, url: 'https://news.google.com', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=intitle:Knicks+when:1d&hl=en-US&gl=US&ceid=US:en' }, color: '#4285f4' },
+  { id: 'gnews-game', name: 'Google News: Knicks games', short: 'G', kind: 'news', access: 'free', agg: 'gnews', late: true, url: 'https://news.google.com', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=Knicks+(loss+OR+win+OR+beat+OR+rout+OR+recap+OR+takeaways+OR+postgame+OR+grades)+when:1d&hl=en-US&gl=US&ceid=US:en', knicksOnly: true }, color: '#4285f4' },
 
-  // News – paid / metered (headlines + link out)
-  { id: 'athletic', name: 'The Athletic', short: 'TA', kind: 'news', access: 'paid', url: 'https://www.nytimes.com/athletic/nba/team/knicks/', color: '#1a1a1a' },
-  { id: 'daily-news', name: 'NY Daily News', short: 'DN', kind: 'news', access: 'metered', url: 'https://www.nydailynews.com/sports/basketball/knicks/', color: '#0b4d8f' },
-  { id: 'newsday', name: 'Newsday', short: 'ND', kind: 'news', access: 'paid', url: 'https://www.newsday.com/sports/basketball/knicks', color: '#00467f' },
+  // News – paid / metered (headlines + link out). They publish no Knicks feed, so their headlines come from news search.
+  { id: 'athletic', name: 'The Athletic', short: 'TA', kind: 'news', access: 'paid', url: 'https://www.nytimes.com/athletic/nba/team/knicks/', agg: 'gnews', late: true, feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=intitle:Knicks+site:nytimes.com/athletic+when:2d&hl=en-US&gl=US&ceid=US:en' }, color: '#1a1a1a' },
+  { id: 'daily-news', name: 'NY Daily News', short: 'DN', kind: 'news', access: 'metered', url: 'https://www.nydailynews.com/sports/basketball/knicks/', agg: 'gnews', late: true, feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=intitle:Knicks+site:nydailynews.com+when:2d&hl=en-US&gl=US&ceid=US:en' }, color: '#0b4d8f' },
+  { id: 'newsday', name: 'Newsday', short: 'ND', kind: 'news', access: 'paid', url: 'https://www.newsday.com/sports/basketball/knicks', agg: 'gnews', late: true, feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=intitle:Knicks+site:newsday.com+when:2d&hl=en-US&gl=US&ceid=US:en' }, color: '#00467f' },
   { id: 'sny', name: 'SNY', short: 'SNY', kind: 'news', access: 'free', url: 'https://sny.tv/teams/knicks', color: '#00539b' },
 
   // Social – posts come from Bluesky (free public API); see BLUESKY below
