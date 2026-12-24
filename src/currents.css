@@ -874,6 +874,49 @@
 .cur-steps strong a { color: inherit; }
 .cur-steps li p { color: var(--muted); font-size: 13px; }
 
+.cur-after { display: grid; gap: 3px; padding: 10px 12px; border-radius: 10px; background: var(--bg); }
+#cur-baaja { scroll-margin-top: 70px; min-width: 0; }
+.cur-lb { display: grid; gap: 14px; min-width: 0; }
+.cur-lb > .chips { margin: 0; }
+.cur-lb-chart { display: grid; gap: 8px; min-width: 0; }
+.cur-lb h4 { margin: 0; font-size: 13px; font-weight: 700; color: var(--muted); }
+.cur-lb .track { position: relative; overflow: hidden; }
+.cur-lb .track > * { position: absolute; }
+.cur-lb .grid, .cur-lb .now { top: 0; bottom: 0; width: 1px; background: var(--line); }
+.cur-lb .now, .cur-lb .key .today { width: 2px; background: #f59e0b; }
+.cur-lb .key .today { height: 13px; }
+.cur-lb i.di.open { background: var(--surface); border: 2.5px solid light-dark(#be123c, #fb7185); }
+.cur-lb .track button { display: flex; align-items: center; gap: 4px; padding: 0 6px 0 3px; border-radius: 8px; }
+.cur-lb .track button.back { flex-direction: row-reverse; padding: 0 3px 0 6px; }
+.cur-lb .track button em { font: 600 11.5px/1.2 var(--text); white-space: nowrap; background: var(--surface); }
+.cur-lb .track button.linked em { text-decoration: underline; text-decoration-color: light-dark(#be123c, #fb7185); text-underline-offset: 3px; text-decoration-thickness: 2px; }
+.cur-lb .track button.on { background: light-dark(#be123c, #fb7185); color: light-dark(#fff, #1f0a10); z-index: 2; }
+.cur-lb .track button.on em { background: none; font-weight: 750; }
+.cur-lb .track button.on i.di { background: light-dark(#fff, #1f0a10); border-color: light-dark(#fff, #1f0a10); }
+.cur-lb .track button.past:not(.on) { opacity: 0.5; }
+.cur-lb .axis { position: relative; height: 16px; font-size: 11.5px; color: var(--muted); }
+.cur-lb .axis span { position: absolute; white-space: nowrap; }
+.cur-lb .key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.cur-lb .key span { display: inline-flex; align-items: center; gap: 6px; }
+.cur-lb-card { display: grid; gap: 9px; padding: 14px; border-radius: 14px; background: var(--bg); min-width: 0; }
+.cur-lb-card .hd { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.cur-lb-card .hd small { color: light-dark(#be123c, #fb7185); font-size: 13px; font-weight: 700; }
+.cur-lb-card .hd h4 { font-size: 19px; line-height: 1.2; letter-spacing: -0.01em; color: var(--ink); margin-top: 2px; }
+.cur-lb-card .step { display: flex; gap: 6px; flex: none; }
+.cur-lb-card .step button { display: grid; place-items: center; padding: 0 0 3px; width: 40px; height: 40px; border-radius: 50%; background: var(--surface2); font-size: 22px; line-height: 1; }
+.cur-lb-card .step button:disabled { opacity: 0.35; }
+.cur-lb-card p { margin: 0; font-size: 14.5px; line-height: 1.45; }
+.cur-lb-card ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 4px; font-size: 14px; line-height: 1.4; }
+.cur-lb-card > small { color: var(--muted); font-size: 12.5px; }
+.cur-lb-card .chain { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.cur-lb-card .chain li { position: relative; }
+.cur-lb-card .chain li:not(:last-child)::after { content: '›'; position: absolute; right: -12px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.cur-lb-card .chain button { display: grid; text-align: start; padding: 6px 10px; border-radius: 9px; background: var(--surface); font-size: 13px; font-weight: 650; }
+.cur-lb-card .chain small { color: var(--muted); font-size: 11.5px; font-weight: 500; }
+.cur-lb-card .chain button[aria-current='true'] { box-shadow: inset 0 0 0 2px light-dark(#be123c, #fb7185); }
+.cur-lb-card .me { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.cur-lb-card .me p { flex: 1 1 220px; font-size: 14px; }
+.cur-lb-now { margin: 0; padding-inline-start: 18px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.4; }
 .cur-law { list-style: none; margin: 0; padding: 0; display: grid; }
 .cur-law li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; padding: 11px 0; border-top: 1px solid var(--line); }
 .cur-law li:first-child { border-top: 0; padding-top: 2px; }

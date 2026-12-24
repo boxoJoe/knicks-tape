@@ -31,11 +31,24 @@ export interface Cycle {
   region: string
   /** the study's name */
   name: string
+  /** what a reader has to know before the dates make sense */
+  lead?: string
   sources: { t: string; u: string }[]
+  /** when the dates were read, if later than the rest */
+  read?: string
   steps: Step[]
+  /** a standing meeting, too frequent to chart */
+  meets?: { t: string; u: string; d: string[] }
+  /** the process that follows this one, when it has no dates yet */
+  after?: { t: string; what: string; u: string }
 }
 
 const ERCOT_RPG = 'https://www.ercot.com/committees/other/rpg'
+const ERCOT_NEEDS = 'https://www.ercot.com/files/docs/2026/12/21/2026-Report-on-Existing-and-Potential-Electric-System-Constraints-and-Needs.pptx'
+const ERCOT_STATUS = 'https://www.ercot.com/files/docs/2026/12/14/3.-Ongoing-Regional-Planning-Group-RPG-Submission-Status-Updates-2026-Economic-Study.pdf'
+const ERCOT_BATCH = 'https://www.datacenterdynamics.com/en/news/ercot-pushes-texas-data-center-grid-connection-study-results-back-to-october-2027/'
+const ERCOT_RULES = 'https://www.ercot.com/files/docs/2026/11/30/11-Interconnection-and-Grid-Analysis-Update.pdf'
+const ERCOT_CTP = 'https://www.ercot.com/files/docs/2026/11/30/10-System-Planning-and-Weatherization-Update.pdf'
 const NYISO_PSC = 'https://www.iso-ne.com/static-assets/documents/100042/2026-12-11_a2.3_nyiso_updates_on_comprehensive_system_planning_process.pdf'
 
 export const CYCLES: Cycle[] = [
@@ -130,16 +143,32 @@ export const CYCLES: Cycle[] = [
   },
   {
     region: 'ERCOT',
-    name: 'Yearly studies and Regional Planning Group',
+    name: 'Batch Zero in place of the 2026 regional plan',
+    read: '2026-12-24',
+    lead: 'Texas regulators excused ERCOT from its usual yearly Regional Transmission Plan on June 18, 2026. The Batch Zero study of large loads will produce the next transmission plan instead, and a new yearly process is being written to follow it. Projects that large loads do not drive are still reviewed one at a time.',
     sources: [
-      { t: 'ERCOT: Regional Planning Group', u: ERCOT_RPG },
-      { t: 'ERCOT: planning update to its board, Nov 30, 2026', u: 'https://www.ercot.com/files/docs/2026/11/30/10-System-Planning-and-Weatherization-Update.pdf' },
+      { t: 'ERCOT: constraints and needs report, Dec 21, 2026', u: ERCOT_NEEDS },
+      { t: 'ERCOT: project status update, Dec 15, 2026', u: ERCOT_STATUS },
+      { t: 'DCD: Batch Zero dates ERCOT gave regulators on Dec 17, 2026', u: ERCOT_BATCH },
+      { t: 'ERCOT: large load rule changes, Dec 2026', u: ERCOT_RULES },
     ],
     steps: [
-      { from: '2026-12-18', t: 'Long-term assessment posted', k: 'decide' },
-      { from: '2026-12-21', t: 'Constraints and needs report posted', k: 'decide' },
-      ...['2027-01-14', '2027-02-15', '2027-03-16', '2027-04-20', '2027-05-18', '2027-06-15', '2027-07-20', '2027-08-17', '2027-09-07', '2027-10-14', '2027-11-11', '2027-12-15'].map((from): Step => ({ from, t: 'Planning group meets', k: 'input', u: ERCOT_RPG })),
+      { from: '2026-06-18', t: '2026 regional plan excused', k: 'decide', note: 'The state commission also approved the Batch Zero rules that day.', u: ERCOT_NEEDS },
+      { from: '2026-12-10', t: 'Batch Zero audit posted', k: 'decide', note: 'ERCOT qualified 344 large loads, 180,072 MW at peak, and disqualified 18. It had paused the study on the governor’s August 3 order.', u: ERCOT_NEEDS },
+      { from: '2026-12-15', t: '2026 economic study dropped', k: 'decide', note: 'ERCOT will take no more projects based on savings alone until it has new cases built from Batch Zero.', u: ERCOT_STATUS },
+      { from: '2026-12-18', t: 'Long-term assessment posted', k: 'decide', note: 'Done every other year, looking up to 15 years out. The next is due in 2028.', u: 'https://www.ercot.com/gridinfo/planning' },
+      { from: '2026-12-21', t: 'Constraints and needs report posted', k: 'decide', u: ERCOT_NEEDS },
+      { from: '2027-01', t: 'Batch Zero cases posted', k: 'study', note: 'The starting grid models go up on ERCOT’s secure site.', u: 'https://www.ercot.com/services/comm/mkt_notices/M-A121026-01', key: true },
+      { from: '2027-01', to: '2027-03', t: 'Last separate project reviews', k: 'study', note: 'ERCOT plans to name its preferred options for the Muscovy and Voss Lake, San Antonio area and Rockhound to Longshore projects, then hand them to Batch Zero. Newer large-load projects go straight into the batch study.', u: ERCOT_STATUS },
+      { from: '2027-01', to: '2027-03', t: 'Rules for later batches posted', k: 'input', soft: true, note: 'They cover Batch 1 onward and how batches fit the Comprehensive Transmission Plan. ERCOT says early 2027. In September it had aimed for board approval by spring.', u: ERCOT_RULES, key: true },
+      { from: '2027-02', t: 'Request to move the April 9 deadline', k: 'decide', note: 'The current rules call for Batch Zero results by April 9, 2027, so ERCOT needs an exemption.', u: ERCOT_BATCH },
+      { from: '2027-04', to: '2027-10-08', t: 'Batch Zero study', k: 'study', u: ERCOT_BATCH },
+      { from: '2027-10-08', t: 'Batch Zero results', k: 'decide', note: 'How much power each load can have, and when.', u: ERCOT_BATCH, key: true },
+      { from: '2027-12-07', t: 'Loads must commit', k: 'input', note: 'Developers sign and post money to keep their share.', u: ERCOT_BATCH, key: true },
+      { from: '2028-03', t: 'Batch Zero transmission plan', k: 'decide', note: 'The list of lines to build.', u: ERCOT_BATCH, key: true },
     ],
+    meets: { t: 'Regional Planning Group', u: ERCOT_RPG, d: ['2027-01-14', '2027-02-15', '2027-03-16', '2027-04-20', '2027-05-18', '2027-06-15', '2027-07-20', '2027-08-17', '2027-09-07', '2027-10-14', '2027-11-11', '2027-12-15'] },
+    after: { t: 'Comprehensive Transmission Plan', what: 'ERCOT’s design starts a cycle every 12 months. Each runs about 20 months: a 6-month batch study, 2 months for loads to commit, then a 12-month reliability study, ending in one transmission plan a year. No start date is set.', u: ERCOT_CTP },
   },
   {
     region: 'SERTP',
@@ -207,24 +236,78 @@ export const BAAJA_LAW_URL = 'https://www.ferc.gov/sites/default/files/2026-12/B
 export const BAAJA_FERC_URL = 'https://www.ferc.gov/BAAJA'
 /** region: every planning region FERC oversees (all but ERCOT). operator: the grid operators among them. nation: agencies only. */
 export type LawScope = 'region' | 'operator' | 'nation'
+export type LawTopic = 'plan' | 'connect' | 'permit' | 'cost' | 'market'
+export const LAW_TOPICS: Record<LawTopic, string> = { plan: 'Planning', connect: 'Interconnection', permit: 'Permits', cost: 'Data centers and rates', market: 'Markets and technology' }
 export interface LawDate {
+  id: string
   d: LooseDay
+  topic: LawTopic
   t: string
   /** shorter still, for the chart */
   s: string
   who: string
   what: string
+  /** what the law says it has to contain */
+  has?: string[]
+  /** what follows, where no date can be given */
+  then?: string
   sec: string
   scope: LawScope
+  /** grid operators or regions have to file something, rather than an agency act */
+  files?: boolean
+  /** counted from another deadline, so it moves if that one is met early */
+  soft?: boolean
+  /** the date that comes after this one in the same chain */
+  next?: string
+  /** a planning date for the regions' own timelines */
+  board?: boolean
   u?: string
 }
+/** Days and months are counted from the signing on December 3, 2026, in the law's own words. */
 export const BAAJA: LawDate[] = [
-  { d: '2027-01-15', t: 'Comments on FERC’s priorities due', s: 'Comments due', who: 'Anyone', what: 'FERC wants comments, five pages at most, on what to do first under the law.', sec: 'FERC notice', scope: 'nation', u: BAAJA_FERC_URL },
-  { d: '2027-06-01', t: 'Interregional planning rule', s: 'Joint planning rule', who: 'FERC', what: 'A rule making every region plan jointly with each neighbor. Regions already under Order No. 1920 are covered for their own regional plans, but not for the joint ones.', sec: 'Sec. 2103', scope: 'region' },
-  { d: '2027-12-03', t: 'Congestion study, local planning and grid technology rules', s: 'Study and rules', who: 'DOE and FERC', what: 'DOE’s national study of transmission constraints, repeated every three years. FERC rules letting states send local transmission plans for investigation, and on advanced grid technology and data access.', sec: 'Secs. 2103, 2104, 2109, 2111', scope: 'nation' },
-  { d: '2028-06-03', t: 'One process for plans and hookups', s: 'Combined process rule', who: 'FERC', what: 'A rule making grid operators combine generator interconnection with regional planning, looking 20 years out at least every two years.', sec: 'Sec. 2106', scope: 'operator' },
-  { d: '2028-12-03', t: 'Regions file their processes', s: 'Regions file', who: 'Every region', what: 'Regional and joint interregional processes are due at FERC, which can add up to six months. Grid operators also file their combined process. First plans start within a year of approval.', sec: 'Secs. 2103, 2106', scope: 'region' },
+  { id: 'eia', d: '2027-01-01', topic: 'cost', t: 'Data center power use on the federal utility survey', s: 'Data center survey', who: 'Energy Information Administration', what: 'The yearly survey of utilities, Form 861, has to count data centers and other computing sites separately. The law sets this 90 days before April 1.', sec: 'Sec. 2114', scope: 'nation' },
+  { id: 'comments', d: '2027-01-15', topic: 'plan', t: 'Comments on FERC’s priorities due', s: 'Comments due', who: 'Anyone', what: 'FERC wants comments, five pages at most, on what to do first under the law.', sec: 'FERC notice', scope: 'nation', next: 'interregional', board: true, u: BAAJA_FERC_URL },
+  { id: 'pricing', d: '2027-03-03', topic: 'cost', t: 'New transmission pricing policy for data centers', s: 'Data center pricing', who: 'FERC', what: 'FERC has to rewrite its 1994 pricing policy and propose a rule to match.', has: ['Data centers pay the average cost of the grid plus a share of the new cost they cause', 'What they pay comes off other customers’ transmission bill', 'A lower rate for data centers that accept service that can be cut'], sec: 'Sec. 2107', scope: 'nation', next: 'pricing-final' },
+  { id: 'interregional', d: '2027-06-01', topic: 'plan', t: 'Interregional planning rule', s: 'Joint planning rule', who: 'FERC', what: 'A rule making every region plan jointly with each neighbor. Regions already under Order No. 1920 are covered for their own regional plans, but not for the joint ones.', has: ['Neighbors share one set of assumptions and models, on one schedule', 'One list of benefits, from reliability to lower losses, for choosing lines and splitting costs', 'Customers who get little or no benefit cannot be made to pay', 'A line picked this way meets most of the tests for a federal construction permit'], sec: 'Sec. 2103', scope: 'region', next: 'file', board: true },
+  { id: 'forests', d: '2027-06-01', topic: 'permit', t: 'Quicker review for lines on federal land', s: 'Federal land reviews', who: 'Interior and Agriculture', what: 'Each department has to exempt some grid work from full environmental review.', has: ['Lines in approved corridors', 'Upgrades and new wire in existing rights-of-way', 'Batteries on land that was already disturbed'], sec: 'Sec. 2214', scope: 'nation' },
+  { id: 'community', d: '2027-06-01', topic: 'cost', t: 'Data center help for local governments', s: 'Local toolkit', who: 'DOE', what: 'DOE has to open an assistance program and publish a plain-English toolkit for towns, counties and tribes weighing data centers.', sec: 'Sec. 2117', scope: 'nation' },
+  { id: 'btm', d: '2027-06-01', topic: 'market', t: 'Grid operators file rules for behind-the-meter power', s: 'Behind-the-meter filings', who: 'Grid operators with FERC markets', what: 'Batteries, fuel cells and generators from 5 kW to 5 MW on customers’ sites, once pooled to 100 kW, get a way into the wholesale markets.', sec: 'Sec. 2108', scope: 'operator', files: true, next: 'btm-ferc' },
+  { id: 'btm-ferc', d: '2027-11-28', topic: 'market', t: 'FERC rules on the behind-the-meter filings', s: 'FERC decides', who: 'FERC', what: 'FERC has 180 days from each filing to approve it or order changes. This date assumes a filing on the last day.', sec: 'Sec. 2108', scope: 'operator', soft: true, next: 'btm-law' },
+  { id: 'doe', d: '2027-12-03', topic: 'plan', t: 'DOE’s national congestion study', s: 'DOE congestion study', who: 'DOE', what: 'A study of where the grid is short of capacity, done with states, tribes and the planning regions.', has: ['It may name areas where shortages hurt customers', 'States and tribes comment before the report'], then: 'Repeated every three years, so again by December 2030.', sec: 'Sec. 2103', scope: 'nation', board: true },
+  { id: 'local', d: '2027-12-03', topic: 'plan', t: 'State challenges to local transmission plans', s: 'Local plan challenges', who: 'FERC', what: 'A rule letting state commissions send a utility’s local transmission planning to FERC for investigation.', has: ['FERC either dismisses the referral with reasons or opens an investigation', 'The state can put up to three people on the team', 'First findings within 120 days of the public notice'], sec: 'Sec. 2104', scope: 'nation' },
+  { id: 'queues', d: '2027-12-03', topic: 'connect', t: 'FERC opens a rule on faster interconnection studies', s: 'Queue automation', who: 'FERC', what: 'The proposal has to get transmission providers using automation and AI to study generator requests.', then: 'FERC has to return to it at least every four years.', sec: 'Sec. 2110', scope: 'nation' },
+  { id: 'data', d: '2027-12-03', topic: 'connect', t: 'Grid data opened to developers', s: 'Grid data rule', who: 'FERC, with DOE', what: 'At least one rule or order on sharing grid data, and a published standard for running interconnection studies automatically.', has: ['Requested grid data comes within 15 days unless FERC sets another limit', 'Complaints decided within 60 days when FERC finds a violation'], sec: 'Sec. 2111', scope: 'nation' },
+  { id: 'gets', d: '2027-12-03', topic: 'market', t: 'Rule on grid-enhancing technology', s: 'Grid technology rule', who: 'FERC', what: 'Utilities have to check their systems for places where better wire and controls pay for themselves.', has: ['Where benefits beat costs, the utility has to install them', 'Decisions are reported to FERC', 'FERC sets a penalty for utilities that do not'], sec: 'Sec. 2109', scope: 'nation' },
+  { id: 'pricing-final', d: '2028-03-02', topic: 'cost', t: 'Final data center transmission rate rule', s: 'Final rate rule', who: 'FERC', what: 'Due one year after FERC proposes it. This date assumes the proposal comes on its last day.', sec: 'Sec. 2107', scope: 'nation', soft: true },
+  { id: 'combined', d: '2028-06-03', topic: 'plan', t: 'One process for plans and hookups', s: 'Combined process rule', who: 'FERC', what: 'A rule making grid operators combine generator interconnection with regional planning.', has: ['Looks 20 years out at demand and generation', 'Publishes places to connect, with a fixed fee per megawatt set in advance', 'One decision point, nonrefundable security and penalties for dropping out late'], sec: 'Sec. 2106', scope: 'operator', next: 'file', board: true },
+  { id: 'permits', d: '2028-06-03', topic: 'permit', t: 'Rules for one federal lead on line permits', s: 'Lead agency rules', who: 'Federal agencies', what: 'The deadline to update the rules and agreements for coordinating federal permits on transmission lines. FERC leads for lines it permits, Interior for lines on its offshore leases.', sec: 'Sec. 2101', scope: 'nation' },
+  { id: 'btm-law', d: '2028-06-03', topic: 'market', t: 'Old behind-the-meter limits become unlawful', s: 'Old limits end', who: 'Grid operators with FERC markets', what: 'From this date, market rules that shut out qualifying customer-sited power are treated as unjust and unreasonable.', sec: 'Sec. 2108', scope: 'operator' },
+  { id: 'file', d: '2028-12-03', topic: 'plan', t: 'Regions file their processes', s: 'Regions file', who: 'Every region', what: 'Regional and joint interregional processes are due at FERC. Grid operators also file their combined process.', then: 'Once FERC approves, the first cycle starts within a year and repeats at least every four years. The operators’ combined process runs at least every two.', sec: 'Secs. 2103, 2106', scope: 'region', files: true, next: 'late', board: true },
+  { id: 'offshore', d: '2028-12-03', topic: 'permit', t: 'Offshore cable routes and permit rule', s: 'Offshore routes', who: 'Interior and DOE', what: 'Preferred routes for offshore transmission cables, and a final rule on federal approvals for them.', then: 'Routes are reviewed at least every three years.', sec: 'Sec. 2252', scope: 'nation' },
+  { id: 'late', d: '2029-06-03', topic: 'plan', t: 'Latest date for a region that missed the filing', s: 'Last extension', who: 'Every region', what: 'FERC can give a region that did not file up to six more months.', sec: 'Sec. 2103', scope: 'region', files: true, soft: true },
 ]
+export const lawDate = (id?: string) => BAAJA.find((b) => b.id === id)
+/** The dates that lead to one date and follow from it, in order. */
+export function lawChain(id: string): LawDate[] {
+  const ids = new Set([id])
+  // everything upstream, then everything downstream
+  for (let grew = true; grew; ) {
+    const n = ids.size
+    for (const b of BAAJA) if (b.next && ids.has(b.next)) ids.add(b.id)
+    grew = ids.size > n
+  }
+  for (let b = lawDate(id)?.next; b; b = lawDate(b)?.next) ids.add(b)
+  return BAAJA.filter((b) => ids.has(b.id))
+}
+/** Parts of the law with no deadline, because they took effect when it was signed. */
+export const LAW_NOW: { t: string; sec: string }[] = [
+  { t: 'FERC can permit lines of 230 kV and up that it finds in the national interest, with the state’s year to act counted from the day the state application is filed.', sec: 'Sec. 2101' },
+  { t: 'Work that keeps or adds capacity in an existing right-of-way needs no federal environmental review.', sec: 'Sec. 2102' },
+  { t: 'Incumbent utilities have no federal right of first refusal on lines picked in regional plans, unless a FERC rule in force at signing says otherwise.', sec: 'Sec. 2105' },
+  { t: 'FERC has clear authority over how grid operators are governed.', sec: 'Sec. 2116' },
+]
+/** The dates shown over the regions' own timelines. */
+export const LAW_BOARD = BAAJA.filter((b) => b.board)
 
 // ---------- reading the dates ----------
 const DAY = 864e5
@@ -247,7 +330,7 @@ export function standing(c: Cycle | undefined, now: number) {
 /** The federal dates that put a duty on one region. */
 export const lawFor = (region: string): LawDate[] => {
   const r = PLANNING_REGIONS.find((x) => x.id === region)
-  return r ? BAAJA.filter((b) => b.scope === 'region' || (b.scope === 'operator' && r.market)) : []
+  return r ? LAW_BOARD.filter((b) => b.scope === 'region' || (b.scope === 'operator' && r.market)) : []
 }
 export const order1920For = (region: string): { d: string; t: string }[] => {
   const r = PLANNING_REGIONS.find((x) => x.id === region)
