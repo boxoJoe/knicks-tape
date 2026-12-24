@@ -132,6 +132,7 @@ export function Fighters() {
   return (
     <div className="screen">
       <input className="search" type="search" placeholder={`Search ${all.length} fighters`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search fighters" />
+      {q && !list.length && <p className="empty">No “{q}” here. This list has everyone on a recent or upcoming card.</p>}
       <ul className="settings fighters">
         {list.slice(0, 150).map((x) => {
           const next = x.fights.find((y) => y.b.state !== 'post')

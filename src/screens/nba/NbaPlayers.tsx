@@ -82,6 +82,7 @@ export function NbaPlayers() {
               <input type="checkbox" checked={minGp} onChange={(e) => setMinGp(e.target.checked)} /> Regulars only (played 40% of the games)
             </label>
           )}
+          {q && nbaTeams.players.length > 0 && !list.length && <p className="empty">No player matches “{q}”.</p>}
           <div className="scroll">
             <table className="ptab">
               <thead>
@@ -132,6 +133,7 @@ function Rosters({ q, injured }: { q: string; injured: Map<string, { status: str
   return (
     <>
       {pick.all && <p className="legend-note">Pick teams above to open their rosters, or tap a team.</p>}
+      {q && nbaTeams.players.length > 0 && !nbaTeams.players.some((p) => teams.includes(p.team) && p.name.toLowerCase().includes(q.toLowerCase())) && <p className="empty">No player matches “{q}”.</p>}
       {teams.map((id) => {
         const t = nbaTeam(id)
         const players = nbaTeams.players.filter((p) => p.team === id && (!q || p.name.toLowerCase().includes(q.toLowerCase()))).sort((a, b) => b.min - a.min)

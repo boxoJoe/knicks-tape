@@ -265,6 +265,7 @@ export function NbaInjuries() {
       <TeamBar />
       <input className="nba-search" type="search" placeholder="Find a player" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a player" />
       {teams.length === 0 && <p className="empty">No injuries listed for your teams.</p>}
+      {teams.length > 0 && !nba.injuries.some((i) => pick.has(i.team) && match(i.name)) && <p className="empty">No “{q}” on the injury report.</p>}
       <Cols min={290} className="gap">
       {teams.map((id) => {
         const list = nba.injuries.filter((i) => i.team === id && match(i.name))

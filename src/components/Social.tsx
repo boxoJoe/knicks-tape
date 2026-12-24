@@ -1,5 +1,6 @@
 import type { Post, Video } from '../data/types'
 import { sourceById } from '../data/sources'
+import { initials } from '../lib/initials'
 import { ago } from '../lib/time'
 import { Icon } from './Icon'
 import { Keep } from './Keep'
@@ -8,7 +9,6 @@ import { useApp } from '../state'
 import { isArticleLink, openRouted, routedUrl } from '../lib/readOn'
 
 const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n))
-const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 
 /** Super tight post row: one meta line, the text, one counts line. */
 /** `full` (The Register's beat): the whole post with its line breaks, plus the headline and summary of the article it links to. */

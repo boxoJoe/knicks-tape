@@ -28,7 +28,7 @@
 :root[data-brand='register'] .reg-hero .mast-art { position: absolute; inset: 0; width: 100%; height: 100%; color: light-dark(#0f1d33, #efe6d2); opacity: 0.13; }
 .reg-mast { position: relative; padding: calc(var(--safe-t) + 8px) 12px 6px; text-align: center; border-bottom: 3px double currentColor; margin-inline: 12px; }
 :root[data-brand='register'] .reg-hero .reg-mast h1 { font: 700 clamp(30px, 6vw, 42px)/1 var(--serif); letter-spacing: -0.02em; text-shadow: none; margin-bottom: 4px; padding-inline: 44px; white-space: nowrap; }
-.reg-edition { margin: 0; font: 600 11px/1.4 var(--text); letter-spacing: 0.04em; padding-inline: 40px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; opacity: 0.8; }
+.reg-edition { margin: 0; font: 600 11px/1.4 var(--text); letter-spacing: 0.02em; padding-inline: 32px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; opacity: 0.8; }
 .reg-edition span { color: #c8102e; }
 .reg-strip { position: relative; background: #0f1d33 !important; color: #efe6d2; }
 .reg-strip span { color: #ff8a9b !important; letter-spacing: 0.06em; text-transform: uppercase; }

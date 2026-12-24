@@ -3,7 +3,7 @@
 // "My players" are pinned to the top.
 import { useMemo, useState } from 'react'
 import { Icon } from '../../components/Icon'
-import { BOARD_TOURS, featured, tourById, tourEvents, type GolfEvent, type TourId } from '../../data/golf'
+import { BOARD_TOURS, featured, tourById, tourEvents, type GolfEvent, type GolfPlayer, type TourId } from '../../data/golf'
 import { tvLine } from '../../data/golf-watch'
 import { gameTime } from '../../lib/time'
 import { tap } from '../../lib/haptics'
@@ -27,6 +27,7 @@ export function Leaderboard({ wide }: { wide: boolean }) {
   const { card, openPlayer } = usePlayerCard()
   const favIds = useMemo(() => new Set(favs.map((f) => f.id)), [favs])
   const rows = (board ?? []).filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()))
+  const onOpen = (p: GolfPlayer) => (ev && ev.tour !== 'more' && ev.tour !== 'world' ? () => openPlayer(p.id, p.name, ev.tour) : undefined)
   const mine = rows.filter((p) => favIds.has(p.id))
   // A cut line between the last player who made it and the first who didn't.
   const firstOut = rows.findIndex((p) => p.out)
@@ -92,7 +93,7 @@ export function Leaderboard({ wide }: { wide: boolean }) {
                   </h2>
                   <div className="lb">
                     {mine.map((p) => (
-                      <PlayerRow key={`m${p.id}`} p={p} ev={ev} rounds={wide} fav onOpen={() => ev.tour !== 'more' && ev.tour !== 'world' && openPlayer(p.id, p.name, ev.tour)} />
+                      <PlayerRow key={`m${p.id}`} p={p} ev={ev} rounds={wide} fav onOpen={onOpen(p)} />
                     ))}
                   </div>
                 </section>
@@ -112,10 +113,11 @@ export function Leaderboard({ wide }: { wide: boolean }) {
                     </span>
                   )}
                 </div>
+                {q && !rows.length && <p className="empty sm">Nobody on this leaderboard matches “{q}”.</p>}
                 {rows.map((p, i) => (
                   <div key={p.id} style={{ display: 'contents' }}>
                     {i === firstOut && firstOut > 0 && <div className="cut-line">{ev.state === 'post' ? 'Cut' : 'Cut line'}{ev.cut ? ` · ${ev.cut}` : ''}</div>}
-                    <PlayerRow p={p} ev={ev} rounds={wide} fav={favIds.has(p.id)} onOpen={() => ev.tour !== 'more' && ev.tour !== 'world' && openPlayer(p.id, p.name, ev.tour)} />
+                    <PlayerRow p={p} ev={ev} rounds={wide} fav={favIds.has(p.id)} onOpen={onOpen(p)} />
                   </div>
                 ))}
               </div>

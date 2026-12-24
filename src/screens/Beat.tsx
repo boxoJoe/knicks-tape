@@ -6,6 +6,7 @@ import { useApp } from '../state'
 import { Cols } from '../components/Cols'
 import { Chips } from '../components/ui'
 import { BeatCrowd, hasBeatCrowd, useGameOn } from '../components/GameCrowd'
+import { initials } from '../lib/initials'
 
 // `open`/`activeId` are kept so callers don't change; the beat is posts only now.
 // Apps with a Game Day also get its fan comments here: beside the writers on the
@@ -16,7 +17,6 @@ export function Beat(_: { open: (s: Story) => void; activeId?: string }) {
   const [who, setWho] = useState('all')
   const [shown, setShown] = useState(60)
   const posts = who === 'all' ? app.feed.posts : app.feed.posts.filter((p) => p.handle === who)
-  const initials = (n: string) => n.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
   const gameOn = useGameOn(app.brand)
   const [side, setSide] = useState<'writers' | 'fans'>(gameOn ? 'fans' : 'writers')
   const writers = (
