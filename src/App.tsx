@@ -42,7 +42,7 @@ const { FightNight, Events, Rankings, Fighters, MyPicks } = apps.ufc.screens
 const { Leaderboard, GolfSchedule, GolfStandings, Tgl, Equipment, GolfWatch, MyPlayers } = apps.golf.screens
 const { GiantsGameDay, GiantsSchedule, GiantsStandings, GiantsScores, GiantsRoster, GiantsStats, GiantsOffice, GiantsFantasy } = apps.giants.screens
 const { Ballpark, NyySchedule, NyyStandings, NyyStats, NyyMoves, NyyScores } = apps.nyy.screens
-const { Briefing, RegisterRail, Wire, Congress, Hearings, Elections, World, Signals } = apps.register.screens
+const { Briefing, RegisterRail, Wire, Opinion, Congress, Hearings, Elections, World, Signals } = apps.register.screens
 const { StripAll, StripClassics, StripNews, StripRail, StripToday } = apps.strip.screens
 const { CurrentsToday, Grid, Dockets, Meetings, Planning, Brattle, News, NewsRail } = apps.currents.screens
 const { SnapGame, SnapScores, SnapSchedule, SnapStandings, SnapTeams, SnapStats, SnapFans, SnapMoves } = apps.snap.screens
@@ -56,7 +56,7 @@ type Route =
   | 'ufc' | 'ufc-fight' | 'ufc-events' | 'ufc-beat' | 'ufc-watch' | 'ufc-rankings' | 'ufc-fighters' | 'ufc-picks' | 'ufc-rumors' | 'ufc-saved' | 'ufc-sources'
   | 'golf' | 'golf-board' | 'golf-schedule' | 'golf-standings' | 'golf-tgl' | 'golf-gear' | 'golf-watch' | 'golf-beat' | 'golf-mine' | 'golf-saved' | 'golf-sources'
   | 'nyg' | 'nyg-game' | 'nyg-scores' | 'nyg-standings' | 'nyg-schedule' | 'nyg-watch' | 'nyg-roster' | 'nyg-stats' | 'nyg-office' | 'nyg-fantasy' | 'nyg-rumors' | 'nyg-saved' | 'nyg-sources'
-  | 'reg' | 'reg-wire' | 'reg-congress' | 'reg-hearings' | 'reg-elections' | 'reg-world' | 'reg-signals' | 'reg-saved' | 'reg-sources'
+  | 'reg' | 'reg-wire' | 'reg-opinion' | 'reg-congress' | 'reg-hearings' | 'reg-elections' | 'reg-world' | 'reg-signals' | 'reg-saved' | 'reg-sources'
   | 'strip' | 'strip-classics' | 'strip-all' | 'strip-news' | 'strip-beat' | 'strip-saved' | 'strip-sources'
   | 'snap' | 'snap-search' | 'snap-scores' | 'snap-game' | 'snap-schedule' | 'snap-standings' | 'snap-teams' | 'snap-stats' | 'snap-watch' | 'snap-fans' | 'snap-moves' | 'snap-saved' | 'snap-sources'
   | 'nba' | 'nba-search' | 'nba-scores' | 'nba-game' | 'nba-schedule' | 'nba-standings' | 'nba-players' | 'nba-stats' | 'nba-injuries' | 'nba-watch' | 'nba-beat' | 'nba-rumors' | 'nba-saved' | 'nba-sources'
@@ -176,6 +176,7 @@ const REGISTER_NAV: NavItem[] = [
   { id: 'reg', label: 'Briefing', icon: 'today', title: 'Briefing' },
   { id: 'reg-search', label: 'Search', icon: 'search', title: 'Search' },
   { id: 'reg-wire', label: 'Live wire', short: 'Wire', icon: 'wire', title: 'Live wire' },
+  { id: 'reg-opinion', label: 'Opinion', icon: 'quote', title: 'Opinion' },
   { id: 'reg-congress', label: 'Congress', icon: 'capitol', title: 'Congress & White House' },
   { id: 'reg-world', label: 'World', icon: 'globe', title: 'World' },
   { id: 'reg-signals', label: 'Signals', icon: 'pulse', title: 'Signals' },
@@ -225,7 +226,7 @@ const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; ho
   ufc: { nav: UFC_NAV, tabs: ['ufc', 'ufc-search', 'ufc-fight', 'ufc-events', 'ufc-beat', 'ufc-watch'], reader: ['ufc', 'ufc-search', 'ufc-saved', 'ufc-rumors'], home: 'ufc' },
   nba: { nav: NBA_NAV, tabs: ['nba', 'nba-scores', 'nba-game', 'nba-search', 'nba-watch', 'nba-standings'], reader: ['nba', 'nba-search', 'nba-saved', 'nba-rumors'], home: 'nba' },
   nyy: { nav: NYY_NAV, tabs: ['nyy', 'nyy-search', 'nyy-game', 'nyy-schedule', 'nyy-stats', 'nyy-stove'], reader: ['nyy', 'nyy-search', 'nyy-saved', 'nyy-stove'], home: 'nyy' },
-  register: { nav: REGISTER_NAV, tabs: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals'], reader: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections', 'reg-saved'], home: 'reg' },
+  register: { nav: REGISTER_NAV, tabs: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals'], reader: ['reg', 'reg-search', 'reg-wire', 'reg-opinion', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections', 'reg-saved'], home: 'reg' },
   currents: { nav: CURRENTS_NAV, tabs: ['cur', 'cur-search', 'cur-map', 'cur-grid', 'cur-dockets', 'cur-brattle'], reader: ['cur', 'cur-search', 'cur-dockets', 'cur-meetings', 'cur-planning', 'cur-brattle', 'cur-news', 'cur-saved'], home: 'cur' },
   strip: { nav: STRIP_NAV, tabs: ['strip', 'strip-classics', 'strip-all', 'strip-news'], reader: ['strip', 'strip-news', 'strip-saved'], home: 'strip' },
   golf: { nav: GOLF_NAV, tabs: ['golf', 'golf-search', 'golf-board', 'golf-gear', 'golf-watch', 'golf-standings'], reader: ['golf', 'golf-search', 'golf-saved', 'golf-gear'], home: 'golf' },
@@ -236,7 +237,7 @@ const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; ho
 
 
 // Inner display, landscape. Data-heavy sections use the whole screen until a story is opened beside them.
-const FULL_UNTIL_READ: Route[] = ['cur', 'cur-dockets', 'cur-meetings', 'cur-planning', 'cur-brattle', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections']
+const FULL_UNTIL_READ: Route[] = ['cur', 'cur-dockets', 'cur-meetings', 'cur-planning', 'cur-brattle', 'reg-opinion', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections']
 // Lists keep the reading pane; this is what it shows until a story is picked.
 const sideKind = (r: Route): SideKind => (/search$/.test(r) ? 'search' : /wire$/.test(r) ? 'wire' : /saved$/.test(r) ? 'saved' : /(rumors|moves|stove)$/.test(r) ? 'rumors' : 'news')
 
@@ -508,6 +509,8 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         return <Briefing open={open} activeId={story?.id} wide={posture === 'wide'} go={(r) => go(r as Route)} />
       case 'reg-wire':
         return <Wire open={open} activeId={story?.id} wide={posture === 'wide' && !story} />
+      case 'reg-opinion':
+        return <Opinion open={open} activeId={story?.id} />
       case 'reg-congress':
         return <Congress open={open} activeId={story?.id} />
       case 'reg-hearings':

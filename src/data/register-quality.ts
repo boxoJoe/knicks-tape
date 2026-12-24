@@ -30,7 +30,7 @@ export function rankRegister(list: Story[], outlet: (s: Story) => string, now = 
     let h = 50 + sourceWeight(s) - ageH * (src.mag ? 1 : 3)
     if (s.tags.includes('breaking') && ageH < 6) h += 18
     if (src.kind === 'gov') h -= 6 // official releases are on their own shelves
-    if (s.tags.includes('opinion')) h -= 10
+    if (s.tags.includes('opinion') && !src.mag) h -= 10
     return { s, h }
   })
   scored.sort((a, b) => b.h - a.h)

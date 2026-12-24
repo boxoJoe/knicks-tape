@@ -231,6 +231,10 @@ still build a full day), computes the conflict lines, and splits the stories
 into `register-data.json` (the newest 320, loaded first) and
 `register-more.json` (the rest, loaded behind the first screen).
 
+Opinion (`src/data/register-opinion.ts`): columns and editorials from the papers'
+opinion feeds, kept four days, on their own tab and on the live wire while its
+Opinion switch is on. The front page and the desks leave them out.
+
 Sources are in `src/data/register-sources.ts` (wires, public broadcasters,
 papers of record, specialist outlets, and the government's own feeds). The
 intelligence data is `scripts/snapshot-register.ts` -> `src/data/register.json`
