@@ -727,6 +727,9 @@ async function pjmViewer(p: IsoSnapshot): Promise<{ s: IsoSnapshot; own?: Viewer
     let more = await step('PJM zone + hub prices (pjm.com)', async () => parsePjmHomePrices(await get('https://www.pjm.com/', { headers: { Accept: 'text/html' } }), lmp.rt), [] as PriceRow[])
     // without it, the dashboard's snapshot tiles still give four more zones
     if (!more.length) more = await step('PJM price snapshots (Data Viewer)', async () => parsePjmViewerSnapshots(await get(`${PJM_VIEWER}/pages/public/dashboard.jsf`), at), [] as PriceRow[], true)
+    // a list that could not be dated this time keeps its last prices, under their own time, for up to 20 minutes
+    const recent = iso(new Date(now.getTime() - 20 * 60e3))
+    more.push(...p.prices.filter((x) => Number.isFinite(x.rt) && x.at && x.at >= recent && !more.some((y) => y.node === x.node)).map(({ node, label, rt, at }) => ({ node, label, rt, at })))
     more = more.filter((x) => !lmp.prices.some((y) => y.node === x.node))
     const prices = [...lmp.prices, ...more]
     // the traded hubs lead, Western first; then the other hubs, the whole footprint and the zones
