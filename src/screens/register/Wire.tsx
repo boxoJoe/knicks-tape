@@ -5,6 +5,7 @@
 import { useMemo, useState } from 'react'
 import { Chips, Monogram } from '../../components/ui'
 import { Keep } from '../../components/Keep'
+import { WireViewButton } from '../../components/WireView'
 import { PostRow } from '../../components/Social'
 import { sourceById } from '../../data/sources'
 import type { Post, Story } from '../../data/types'
@@ -88,7 +89,8 @@ export function WireList({ items, open, activeId, full }: { items: Item[]; open:
 /** Rows shown before "Show more". */
 const PAGE = 250
 
-export function Wire({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
+/** `wide`: the inner display sideways with no story open, where the wire can fill the screen. */
+export function Wire({ open, activeId, wide }: { open: (s: Story) => void; activeId?: string; wide?: boolean }) {
   const { accounts } = useApp()
   const [f, setF] = useState<F>(() => takeWire() ?? 'all')
   const [source, setSource] = useState('')
@@ -107,23 +109,26 @@ export function Wire({ open, activeId }: { open: (s: Story) => void; activeId?: 
   return (
     <div className="screen reg-wire">
       <p className="reg-sub">Everything as it lands, newest first. Refreshes every 5 minutes; pull down to check now.</p>
-      <Chips value={f} onChange={pickFilter} options={[{ id: 'all', label: 'Everything' }, { id: 'breaking', label: 'Breaking' }, { id: 'stories', label: 'Stories' }, { id: 'posts', label: 'Bluesky' }, { id: 'official', label: 'Official' }]} />
-      <label className="reg-sort reg-wire-src">
-        Source
-        <select value={source} onChange={(e) => pickSource(e.target.value)} aria-label="Filter the wire by source">
-          <option value="">All sources</option>
-          {listed.map((x) => (
-            <option key={x.name} value={x.name}>
-              {x.name} ({x.count})
-            </option>
-          ))}
-        </select>
-        {source && (
-          <button className="reg-more" onClick={() => pickSource('')}>
-            Clear
-          </button>
-        )}
-      </label>
+      <div className="wire-bar">
+        <Chips value={f} onChange={pickFilter} options={[{ id: 'all', label: 'Everything' }, { id: 'breaking', label: 'Breaking' }, { id: 'stories', label: 'Stories' }, { id: 'posts', label: 'Bluesky' }, { id: 'official', label: 'Official' }]} />
+        <label className="reg-sort reg-wire-src">
+          Source
+          <select value={source} onChange={(e) => pickSource(e.target.value)} aria-label="Filter the wire by source">
+            <option value="">All sources</option>
+            {listed.map((x) => (
+              <option key={x.name} value={x.name}>
+                {x.name} ({x.count})
+              </option>
+            ))}
+          </select>
+          {source && (
+            <button className="reg-more" onClick={() => pickSource('')}>
+              Clear
+            </button>
+          )}
+        </label>
+        {wide && <WireViewButton />}
+      </div>
       <WireList items={items} open={open} activeId={activeId} full={f === 'posts' || !!source} />
       {!items.length && <p className="empty">{source ? `Nothing from ${source} here${f === 'posts' ? '' : ' in the last day and a half'}.` : 'Nothing on the wire yet.'}</p>}
       {total > items.length && (

@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Chips, Monogram } from '../components/ui'
 import { Keep } from '../components/Keep'
+import { WireViewButton } from '../components/WireView'
 import { KeepVideo, PostRow } from '../components/Social'
 import { sourceById } from '../data/sources'
 import { outletName } from '../data/storytools'
@@ -109,7 +110,8 @@ const FILTERS: { id: WireFilter; label: string }[] = [
   { id: 'videos', label: 'Videos' },
 ]
 
-export function LiveWire({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
+/** `wide`: the inner display sideways with no story open, where the wire can fill the screen. */
+export function LiveWire({ open, activeId, wide }: { open: (s: Story) => void; activeId?: string; wide?: boolean }) {
   const [f, setF] = useState<WireFilter>('all')
   const [source, setSource] = useState('')
   const { items, sources } = useLiveWire(f, 250, source)
@@ -118,23 +120,26 @@ export function LiveWire({ open, activeId }: { open: (s: Story) => void; activeI
   return (
     <div className="screen lw-screen">
       <p className="lw-sub">Every Knicks story, beat post and video as it lands, newest first. Pull down to check now.</p>
-      <Chips value={f} onChange={setF} options={FILTERS} />
-      <label className="lw-src">
-        Source
-        <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Filter the wire by source">
-          <option value="">All sources</option>
-          {listed.map((x) => (
-            <option key={x.name} value={x.name}>
-              {x.name} ({x.count})
-            </option>
-          ))}
-        </select>
-        {source && (
-          <button className="lw-clear" onClick={() => setSource('')}>
-            Clear
-          </button>
-        )}
-      </label>
+      <div className="wire-bar">
+        <Chips value={f} onChange={setF} options={FILTERS} />
+        <label className="lw-src">
+          Source
+          <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Filter the wire by source">
+            <option value="">All sources</option>
+            {listed.map((x) => (
+              <option key={x.name} value={x.name}>
+                {x.name} ({x.count})
+              </option>
+            ))}
+          </select>
+          {source && (
+            <button className="lw-clear" onClick={() => setSource('')}>
+              Clear
+            </button>
+          )}
+        </label>
+        {wide && <WireViewButton />}
+      </div>
       <LiveWireList items={items} open={open} activeId={activeId} />
       {!items.length && <p className="empty">{source ? `Nothing from ${source} in the last two days.` : f === 'breaking' ? 'No breaking Knicks news right now.' : 'Nothing on the wire yet.'}</p>}
     </div>

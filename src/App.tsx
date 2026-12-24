@@ -18,6 +18,7 @@ import { LiveWire, WirePane } from './screens/LiveWire'
 import { Search, searchFor } from './screens/Search'
 import { SidePane, type SideKind } from './components/SidePane'
 import { Guard } from './components/Guard'
+import { useWireBeside } from './components/WireView'
 import { AppProvider, useApp } from './state'
 import * as apps from './apps'
 import { usePersistent } from './lib/storage'
@@ -348,7 +349,9 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
     document.querySelector('.content')?.scrollTo({ top: 0 })
   }
 
-  const split = posture === 'wide' && READER_ROUTES.includes(route) && !(FULL_UNTIL_READ.includes(route) && !story)
+  const [wireBeside] = useWireBeside()
+  const fullUntilRead = FULL_UNTIL_READ.includes(route) || (/wire$/.test(route) && !wireBeside)
+  const split = posture === 'wide' && READER_ROUTES.includes(route) && !(fullUntilRead && !story)
   const sheet = !split && story !== null
   // Opening the reader beside a full-width section narrows it: keep what was tapped under the finger.
   const tapped = useRef<{ el: Element; y: number } | null>(null)
@@ -358,12 +361,13 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   }
   useEffect(() => {
     const box = document.querySelector<HTMLElement>('.content')
-    if (!box || !FULL_UNTIL_READ.includes(route)) return
+    if (!box || !(FULL_UNTIL_READ.includes(route) || /wire$/.test(route))) return
     const t = tapped.current
+    if (t?.el.matches('.wire-view')) return // the switch sits at the top: nothing to keep in place
     // Two frames: columns re-flow to the new width first.
     let f = requestAnimationFrame(() => {
       f = requestAnimationFrame(() => {
-        const el = t && box.contains(t.el) ? t.el : split ? box.querySelector('.story.active, .wire-story.on') : null
+        const el = t && box.contains(t.el) ? t.el : split ? box.querySelector('.story.active, .wire-story.on, .lw-story.on') : null
         if (!el) return
         const shift = el.getBoundingClientRect().top - (t?.y ?? 160)
         if (Math.abs(shift) > 4) box.scrollTo({ top: box.scrollTop + shift, behavior: 'instant' })
@@ -391,7 +395,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'today':
         return <Today open={open} activeId={story?.id} wide={posture === 'wide'} />
       case 'wire':
-        return <LiveWire open={open} activeId={story?.id} />
+        return <LiveWire open={open} activeId={story?.id} wide={posture === 'wide' && !story} />
       case 'watch':
         return <Watch />
       case 'beat':
@@ -503,7 +507,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'reg':
         return <Briefing open={open} activeId={story?.id} wide={posture === 'wide'} go={(r) => go(r as Route)} />
       case 'reg-wire':
-        return <Wire open={open} activeId={story?.id} />
+        return <Wire open={open} activeId={story?.id} wide={posture === 'wide' && !story} />
       case 'reg-congress':
         return <Congress open={open} activeId={story?.id} />
       case 'reg-hearings':
