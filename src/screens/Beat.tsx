@@ -31,7 +31,7 @@ export function Beat(_: { open: (s: Story) => void; activeId?: string }) {
         {posts.length ? (
           <Cols className="posts" min={300}>
             {posts.slice(0, shown).map((p) => (
-              <PostRow key={p.id} p={p} full={app.brand === 'register'} />
+              <PostRow key={p.id} p={p} />
             ))}
           </Cols>
         ) : (

@@ -1,5 +1,7 @@
 // The live wire: every story and newsroom post, newest first, with a
 // timestamp gutter. Breaking items are flagged; filter to just those.
+// The Bluesky filter took over from The Register's beat tab: whole posts with the
+// articles they link to, back as far as each account is kept, and who is on the list.
 import { useMemo, useState } from 'react'
 import { Chips, Monogram } from '../../components/ui'
 import { Keep } from '../../components/Keep'
@@ -7,27 +9,27 @@ import { PostRow } from '../../components/Social'
 import { sourceById } from '../../data/sources'
 import type { Post, Story } from '../../data/types'
 import { useApp } from '../../state'
-import { fmtTime, notCongressGov, outletOf, useRegisterFeed, useRegisterPosts } from './parts'
+import { fmtTime, notCongressGov, outletOf, takeWire, useRegisterFeed, useRegisterPosts, type WireFilter as F } from './parts'
 import { dateText } from '../../lib/dates'
 
 type Item = { t: string; story?: Story; post?: Post }
-type F = 'all' | 'breaking' | 'stories' | 'posts' | 'official'
 
-/** Everything as it lands: stories and newsroom posts, newest first. */
 /** Who an item on the wire comes from: the outlet, or the account for a post. */
 const from = (i: Item) => (i.story ? outletOf(i.story) : i.post!.name || i.post!.handle)
 
+/** Everything as it lands: stories and newsroom posts, newest first. The Bluesky filter also keeps older posts. */
 export function useWire(f: F = 'all', limit = 250, source = '') {
   const stories = useRegisterFeed()
   const posts = useRegisterPosts()
   return useMemo(() => {
     const cutoff = Date.now() - 36 * 3600e3
     const breaking = /\bbreaking\b|just in|developing|live updates/i
-    let list: Item[] = [
+    const everything: Item[] = [
       // Congress.gov's feed is on the Congress tab; it crowds the wire.
       ...stories.filter(notCongressGov).map((s) => ({ t: s.publishedAt, story: s })),
       ...posts.map((p) => ({ t: p.createdAt, post: p })),
-    ].filter((i) => new Date(i.t).getTime() > cutoff && new Date(i.t).getTime() < Date.now() + 5 * 60e3)
+    ]
+    let list = everything.filter((i) => (new Date(i.t).getTime() > cutoff || (f === 'posts' && i.post)) && new Date(i.t).getTime() < Date.now() + 5 * 60e3)
     if (f === 'breaking') list = list.filter((i) => (i.story ? i.story.tags.includes('breaking') : breaking.test(i.post!.text)))
     if (f === 'stories') list = list.filter((i) => i.story && sourceById(i.story.sourceId).kind !== 'gov')
     if (f === 'posts') list = list.filter((i) => i.post)
@@ -38,19 +40,20 @@ export function useWire(f: F = 'all', limit = 250, source = '') {
     const sources = [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, count]) => ({ name, count }))
     if (source) list = list.filter((i) => from(i) === source)
     const items = list.sort((a, b) => b.t.localeCompare(a.t)).slice(0, limit)
-    return { items, sources }
+    return { items, sources, total: list.length }
   }, [stories, posts, f, limit, source])
 }
 
-/** The wire's rows: an hour heading, then time, outlet and headline (or the post). */
-export function WireList({ items, open, activeId }: { items: Item[]; open: (s: Story) => void; activeId?: string }) {
+/** The wire's rows: an hour heading, then time, outlet and headline (or the post; `full` shows all of it). */
+export function WireList({ items, open, activeId, full }: { items: Item[]; open: (s: Story) => void; activeId?: string; full?: boolean }) {
   const app = useApp()
+  const weekAgo = Date.now() - 6 * 864e5
   let lastHour = ''
   return (
       <ol className="wire">
         {items.map((i) => {
           const d = new Date(i.t)
-          const hour = dateText(d, { weekday: 'short', hour: 'numeric' })
+          const hour = dateText(d, d.getTime() < weekAgo ? { month: 'short', day: 'numeric', hour: 'numeric' } : { weekday: 'short', hour: 'numeric' })
           const head = hour !== lastHour
           lastHour = hour
           const s = i.story
@@ -71,7 +74,7 @@ export function WireList({ items, open, activeId }: { items: Item[]; open: (s: S
                   </Keep>
                 ) : (
                   <div className="wire-post">
-                    <PostRow p={i.post!} />
+                    <PostRow p={i.post!} full={full} />
                   </div>
                 )}
               </div>
@@ -82,19 +85,32 @@ export function WireList({ items, open, activeId }: { items: Item[]; open: (s: S
   )
 }
 
+/** Rows shown before "Show more". */
+const PAGE = 250
+
 export function Wire({ open, activeId }: { open: (s: Story) => void; activeId?: string }) {
-  const [f, setF] = useState<F>('all')
+  const { accounts } = useApp()
+  const [f, setF] = useState<F>(() => takeWire() ?? 'all')
   const [source, setSource] = useState('')
-  const { items, sources } = useWire(f, 250, source)
+  const [shown, setShown] = useState(PAGE)
+  const { items, sources, total } = useWire(f, shown, source)
+  const pickFilter = (v: F) => {
+    setF(v)
+    setShown(PAGE)
+  }
+  const pickSource = (v: string) => {
+    setSource(v)
+    setShown(PAGE)
+  }
   // A source picked under one filter may have nothing under the next; keep it listed.
   const listed = source && !sources.some((x) => x.name === source) ? [{ name: source, count: 0 }, ...sources] : sources
   return (
     <div className="screen reg-wire">
       <p className="reg-sub">Everything as it lands, newest first. Refreshes every 5 minutes; pull down to check now.</p>
-      <Chips value={f} onChange={setF} options={[{ id: 'all', label: 'Everything' }, { id: 'breaking', label: 'Breaking' }, { id: 'stories', label: 'Stories' }, { id: 'posts', label: 'Bluesky' }, { id: 'official', label: 'Official' }]} />
+      <Chips value={f} onChange={pickFilter} options={[{ id: 'all', label: 'Everything' }, { id: 'breaking', label: 'Breaking' }, { id: 'stories', label: 'Stories' }, { id: 'posts', label: 'Bluesky' }, { id: 'official', label: 'Official' }]} />
       <label className="reg-sort reg-wire-src">
         Source
-        <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Filter the wire by source">
+        <select value={source} onChange={(e) => pickSource(e.target.value)} aria-label="Filter the wire by source">
           <option value="">All sources</option>
           {listed.map((x) => (
             <option key={x.name} value={x.name}>
@@ -103,13 +119,33 @@ export function Wire({ open, activeId }: { open: (s: Story) => void; activeId?: 
           ))}
         </select>
         {source && (
-          <button className="reg-more" onClick={() => setSource('')}>
+          <button className="reg-more" onClick={() => pickSource('')}>
             Clear
           </button>
         )}
       </label>
-      <WireList items={items} open={open} activeId={activeId} />
-      {!items.length && <p className="empty">{source ? `Nothing from ${source} here in the last day and a half.` : 'Nothing on the wire yet.'}</p>}
+      <WireList items={items} open={open} activeId={activeId} full={f === 'posts' || !!source} />
+      {!items.length && <p className="empty">{source ? `Nothing from ${source} here${f === 'posts' ? '' : ' in the last day and a half'}.` : 'Nothing on the wire yet.'}</p>}
+      {total > items.length && (
+        <button className="crowd-more" onClick={() => setShown((n) => n + PAGE)}>
+          Show {Math.min(PAGE, total - items.length)} more
+        </button>
+      )}
+      {f === 'posts' && (
+        <section className="sec">
+          <h2 className="h2">Who's on the wire</h2>
+          <div className="xlist">
+            {accounts.map((a) => (
+              <a key={a.handle} href={`https://bsky.app/profile/${a.handle}`} target="_blank" rel="noreferrer" className="xacct">
+                <b>{a.name}</b>
+                <span>
+                  @{a.handle.replace('.bsky.social', '')} · {a.role}
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   )
 }
