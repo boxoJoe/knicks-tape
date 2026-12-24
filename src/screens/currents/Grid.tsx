@@ -11,6 +11,7 @@ import { handoff } from '../../data/planning-state'
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { ExtLink, Mod } from '../register/parts'
+import { boardGroups, WHOLE } from '../../data/currents-reserves'
 import { capacityMargin, leadReservePrice, priceColor, sharedBy, STRESS_COLOR } from '../../data/currents-grid'
 import { useArrive } from './arrive'
 import { DriverList, MixArea, MixBars, PriceLadder, RenewablesChart, ReserveGauge, StressBadge, useDiagnosis } from './Diagnosis'
@@ -324,6 +325,52 @@ function PricePanel({ s, height, pick }: { s: IsoSnapshot; height?: number; pick
   )
 }
 
+// Said under the table where an operator's regions need explaining.
+const RESERVE_NOTE: Partial<Record<IsoId, string>> = {
+  PJM: 'PJM posts real-time prices openly; its day-ahead ones are read once a day through Grid Status.',
+  SPP: 'SPP runs two separate grids: its main eastern footprint, which sets the headline price, and a western one. Reserves in one cannot serve the other.',
+  CAISO: 'California’s regions sit inside one another, and each figure is that region’s own part of the price.',
+  ISONE: 'Energy reserve is what the day-ahead market pays to cover any gap between cleared supply and forecast load. Day-ahead prices are for all of New England.',
+}
+/** Every reserve product the operator buys, by region: real-time beside day-ahead. Regions with the same prices share a line. */
+function ReservePrices({ s }: { s: IsoSnapshot }) {
+  const b = s.reserveBoard
+  const cell = (v?: number) => (v === undefined ? '—' : fmtPrice(v))
+  if (!b) return null
+  return (
+    <>
+      <div className="cur-table-wrap">
+        <table className="cur-table cur-rp">
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th className="n">Real-time</th>
+              <th className="n">Day-ahead</th>
+              <th className="n">DA high</th>
+            </tr>
+          </thead>
+          {boardGroups(b.rows).map((g) => (
+            <tbody key={g.product}>
+              {g.lines.map((l, i) => (
+                <tr key={l.areas[0]} className={(l.rt ?? l.da ?? 0) >= 100 ? 'hot' : undefined}>
+                  <td>
+                    {i === 0 && <strong>{g.product}</strong>}
+                    {!(g.lines.length === 1 && l.areas[0] === WHOLE) && <small>{g.lines.length === 1 && l.areas.length > 1 ? 'All regions' : l.areas.join(', ')}</small>}
+                  </td>
+                  <td className="n"><b>{cell(l.rt)}</b></td>
+                  <td className="n">{cell(l.da)}</td>
+                  <td className="n">{cell(l.high)}</td>
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
+      <p className="cur-note">$ per MW of reserve for an hour{b.rtAt ? `, real-time as of ${fmtClock(b.rtAt)}` : ''}. Day-ahead is what that market cleared for this hour, and DA high is its dearest hour today. Near zero means reserves are plentiful; prices climb into the hundreds when the operator is short. {RESERVE_NOTE[s.id]}</p>
+    </>
+  )
+}
+
 function ConstraintPanel({ s, pick }: { s: IsoSnapshot; pick?: string }) {
   const [m, setM] = useState<'RT' | 'DA'>(pick ? (pick.slice(0, 2) as 'RT' | 'DA') : s.constraints.some((c) => c.market === 'RT') ? 'RT' : 'DA')
   const list = s.constraints.filter((c) => c.market === m).sort((a, b) => Math.abs(b.shadow) - Math.abs(a.shadow))
@@ -514,22 +561,11 @@ export function useIsoSections(id: IsoId, height?: number, ask?: GridAsk) {
         <DriverList drivers={diag[id].drivers} s={cur.isos[id]} />
       </Mod>
     ) },
-    { key: 'reserves', label: 'Reserves', show: ((!!s.reserves && sharedBy(cur, (x) => !!x.reserves)) || (!!s.reservePrices && sharedBy(cur, (x) => !!x.reservePrices))), node: (
-        <Mod title="Reserves" note={s.reservePrices ? 'What is held back, and what the market pays for it' : undefined}>
+    { key: 'reserves', label: 'Reserves', show: ((!!s.reserves && sharedBy(cur, (x) => !!x.reserves)) || (!!s.reserveBoard && sharedBy(cur, (x) => !!x.reserveBoard))), node: (
+        <Mod title="Reserves" note={s.reserveBoard ? 'What is held back, and what the market pays for it' : undefined}>
           {!!s.reserves && sharedBy(cur, (x) => !!x.reserves) && <ReserveGauge s={s} />}
-          {!!s.reservePrices && sharedBy(cur, (x) => !!x.reservePrices) && (
-            <>
-              <ul className="cur-rp">
-                {s.reservePrices.rows.map((r) => (
-                  <li key={r.product} className={r.price >= 100 ? 'hot' : undefined}>
-                    <span>{r.product}</span>
-                    <b>{fmtPrice(r.price)}</b>
-                    <small>{r.zone ? `highest in ${r.zone}` : 'every reserve zone'}</small>
-                  </li>
-                ))}
-              </ul>
-              <p className="cur-note">{s.reservePrices.dayAhead ? 'Day-ahead market clearing prices for this hour' : 'Real-time clearing prices'}, $ per MW of reserve for an hour, as of {fmtClock(s.reservePrices.at)}, from the operator’s own postings. Near zero means reserves are plentiful; prices climb into the hundreds when the operator is short.</p>
-            </>
+          {!!s.reserveBoard && sharedBy(cur, (x) => !!x.reserveBoard) && (
+            <ReservePrices s={s} />
           )}
         </Mod>
     ) },

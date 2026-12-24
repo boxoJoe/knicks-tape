@@ -174,6 +174,19 @@ export interface ReservePrice {
   /** The zone that set it, when zones differ. */
   zone?: string
 }
+/** One reserve product in one region: real-time, day-ahead for this hour, and the day-ahead day's highest hour. $/MW per hour. */
+export interface ReserveBoardRow {
+  product: string
+  area: string
+  rt?: number
+  da?: number
+  high?: number
+}
+export interface ReserveBoard {
+  rtAt?: string
+  daAt?: string
+  rows: ReserveBoardRow[]
+}
 export interface IsoSnapshot {
   id: IsoId
   status?: GridStatus
@@ -205,6 +218,8 @@ export interface IsoSnapshot {
   /** Reserve (ancillary service) clearing prices in real time, $/MW per hour. */
   /** dayAhead: the prices are the day-ahead market's for this hour, where no real-time price is posted openly */
   reservePrices?: { at: string; rows: ReservePrice[]; dayAhead?: boolean }
+  /** Every reserve product by region, real-time beside day-ahead. */
+  reserveBoard?: ReserveBoard
   missing?: string[]
 }
 
@@ -809,7 +824,7 @@ export function pjmItems(json: string): PjmItem[] {
   const j = JSON.parse(json) as { items?: PjmItem[] }
   return j.items ?? []
 }
-export const PJM_HUBS: Record<string, string> = { 'WESTERN HUB': 'Western hub', 'EASTERN HUB': 'Eastern hub', 'AEP-DAYTON HUB': 'AEP-Dayton hub', 'N ILLINOIS HUB': 'N. Illinois hub', 'DOMINION HUB': 'Dominion hub', 'NEW JERSEY HUB': 'New Jersey hub', 'OHIO HUB': 'Ohio hub', 'WEST INT HUB': 'West interface hub' }
+export const PJM_HUBS: Record<string, string> = { 'WESTERN HUB': 'Western hub', 'EASTERN HUB': 'Eastern hub', 'AEP-DAYTON HUB': 'AEP-Dayton hub', 'N ILLINOIS HUB': 'N. Illinois hub', 'DOMINION HUB': 'Dominion hub', 'NEW JERSEY HUB': 'New Jersey hub', 'OHIO HUB': 'Ohio hub', 'WEST INT HUB': 'West interface hub', 'CHICAGO HUB': 'Chicago hub', 'CHICAGO GEN HUB': 'Chicago Gen hub', 'AEP GEN HUB': 'AEP Gen hub', 'ATSI GEN HUB': 'ATSI Gen hub' }
 const pjmT = (v: unknown) => (typeof v === 'string' ? new Date(v.endsWith('Z') ? v : `${v}Z`).toISOString() : '')
 
 // ---------- EIA hourly grid monitor (api.eia.gov v2: needs a free key) ----------
