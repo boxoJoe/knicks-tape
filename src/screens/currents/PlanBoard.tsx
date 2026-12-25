@@ -2,7 +2,7 @@
 // cycle on one time axis with the federal dates over it. The dates of the new law open its own pane.
 import { useState, type ReactNode } from 'react'
 import { PLANNING_REGIONS } from '../../data/currents'
-import { BAAJA, LAW_BOARD, type Cycle, CYCLES_READ, endOf, lawFor, order1920For, standing, startOf, STEP_LABEL, stepEnd, type Step, type StepKind } from '../../data/planning-cycles'
+import { BAAJA, LAW_ACTORS, LAW_BOARD, lawAction, type LawActor, type LawDate, type Cycle, CYCLES_READ, endOf, lawFor, order1920For, standing, startOf, STEP_LABEL, stepEnd, type Step, type StepKind } from '../../data/planning-cycles'
 import { useCycles } from '../../data/planning-state'
 import { ExtLink } from '../register/parts'
 import { useWidth } from './parts'
@@ -11,6 +11,9 @@ import { dayText, regionName } from './planning-parts'
 /** Same three hues as the project colors, checked for color-blind separation on both themes. */
 const KIND_COLOR: Record<StepKind, string> = { study: 'light-dark(#0891b2, #0e9bbd)', input: 'light-dark(#c2570c, #e07b1f)', decide: 'light-dark(#7c5cd6, #8f74e8)' }
 const DAY = 864e5
+export const ACTORS = Object.keys(LAW_ACTORS) as LawActor[]
+/** Who has to act on a BAAJA date. */
+export const ActorPill = ({ b }: { b: LawDate }) => <i className={`cur-act ${b.by}`}>{lawAction(b)}</i>
 export const daysTo = (t: number) => Math.max(0, Math.ceil((t - Date.now()) / DAY))
 export const span = (s: Step) => {
   if (!s.to) return dayText(s.from)
@@ -19,14 +22,14 @@ export const span = (s: Step) => {
 }
 
 // ---------- next up ----------
-interface Due { key: string; at: number; when: string; t: string; who: string; region?: string; law?: string; tag?: 'BAAJA' | 'Order 1920'; kind?: StepKind; note?: string; u?: string; exact: boolean }
+interface Due { key: string; at: number; when: string; t: string; who: string; region?: string; law?: string; b?: LawDate; tag?: 'BAAJA' | 'Order 1920'; kind?: StepKind; note?: string; u?: string; exact: boolean }
 function dues(cycles: Cycle[], now: number): Due[] {
   const out: Due[] = []
   for (const c of cycles)
     for (const s of c.steps)
       if (s.key && startOf(s.from) > now)
         out.push({ key: `${c.region}${s.t}`, at: startOf(s.from), when: span(s), t: s.t, who: PLACE[c.region] ?? regionName(c.region), region: c.region, kind: s.k, note: s.note, u: s.u ?? c.sources[0].u, exact: s.from.length > 7 })
-  for (const b of BAAJA) if ((b.board || b.id === 'pricing') && endOf(b.d) > now) out.push({ key: `baaja-${b.id}`, at: startOf(b.d), when: dayText(b.d), t: b.t, who: b.who, tag: 'BAAJA', law: b.id, note: b.what, exact: true })
+  for (const b of BAAJA) if ((b.board || b.id === 'pricing') && endOf(b.d) > now) out.push({ key: `baaja-${b.id}`, at: startOf(b.d), when: dayText(b.d), t: b.t, who: b.by === 'other' && b.who !== 'Anyone' ? b.who : '', tag: 'BAAJA', law: b.id, b, note: b.duty, exact: true })
   // regions that share a filing date share a row
   const filings = new Map<string, string[]>()
   for (const r of PLANNING_REGIONS) for (const f of order1920For(r.id)) if (endOf(f.d) > now) filings.set(f.d, [...new Set([...(filings.get(f.d) ?? []), regionName(r.id)])])
@@ -65,7 +68,7 @@ export function NextUp({ pick, law }: { pick: (region: string) => void; law: (id
                 <span>{daysTo(lead.at) === 1 ? 'day' : 'days'}</span>
               </div>
               <div>
-                <small>{lead.tag && <i className={lead.tag === 'BAAJA' ? 'law' : 'rule'}>{lead.tag}</i>}{lead.when} · {lead.who}</small>
+                <small>{lead.tag && <i className={lead.tag === 'BAAJA' ? 'law' : 'rule'}>{lead.tag}</i>}{lead.b && <ActorPill b={lead.b} />}{lead.when}{lead.who && ` · ${lead.who}`}</small>
                 <strong>{lead.law ? <button className="cur-linkbtn" onClick={() => law(lead.law!)}>{lead.t}</button> : lead.u ? <ExtLink href={lead.u}>{lead.t}</ExtLink> : lead.t}</strong>
                 {lead.note && <p>{lead.note}</p>}
               </div>
@@ -84,7 +87,7 @@ export function NextUp({ pick, law }: { pick: (region: string) => void; law: (id
               <li key={d.key}>
                 <time>{d.when}</time>
                 <span>
-                  <small>{d.tag && <i className={d.tag === 'BAAJA' ? 'law' : 'rule'}>{d.tag}</i>}{d.who}</small>
+                  <small>{d.tag && <i className={d.tag === 'BAAJA' ? 'law' : 'rule'}>{d.tag}</i>}{d.b && <ActorPill b={d.b} />}{d.who}</small>
                   {d.region ? <button onClick={() => pick(d.region!)}>{d.t}</button> : d.law ? <button onClick={() => law(d.law!)}>{d.t}</button> : d.u ? <ExtLink href={d.u}>{d.t}</ExtLink> : <b>{d.t}</b>}
                 </span>
               </li>
@@ -153,7 +156,6 @@ export function Board({ value, pick, law, detail }: { value: string; pick: (id: 
     const m = new Date(t).getUTCMonth()
     if (m % every === 0) months.push(t)
   }
-  const laws = LAW_BOARD.filter((b) => inside(b.d))
   const axis = (
     <div className="axis" style={{ marginInlineStart: side }}>
       {months.map((t) => x(t) < W - 18 && (
@@ -168,7 +170,7 @@ export function Board({ value, pick, law, detail }: { value: string; pick: (id: 
     <>
       {months.map((t) => <i key={t} className="grid" style={{ left: x(t) }} />)}
       <i className="now" style={{ left: x(now) }} />
-      {lawFor(region).filter((b) => inside(b.d)).map((b) => <i key={b.d} className="lawline" style={{ left: x(startOf(b.d)) }} title={`${dayText(b.d)}: ${b.t}`} />)}
+      {lawFor(region).filter((b) => inside(b.d)).map((b) => <i key={b.d} className={`lawline ${b.by}`} style={{ left: x(startOf(b.d)) }} title={`${dayText(b.d)}, ${lawAction(b)}: ${b.t}`} />)}
     </>
   )
   return (
@@ -177,7 +179,8 @@ export function Board({ value, pick, law, detail }: { value: string; pick: (id: 
         <div className="key">
           {(Object.keys(STEP_LABEL) as StepKind[]).map((k) => <span key={k}><i style={{ background: KIND_COLOR[k] }} />{STEP_LABEL[k]}</span>)}
           <span><i className="sq" />Order 1920 filing</span>
-          <span><i className="di" />BAAJA date</span>
+          <span><i className="di ferc" />BAAJA: FERC acts</span>
+          <span><i className="di rto" />BAAJA: RTOs and regions act</span>
           <span><i className="today" />Today</span>
         </div>
         <div className="cur-seg" role="group" aria-label="Time shown">
@@ -191,20 +194,32 @@ export function Board({ value, pick, law, detail }: { value: string; pick: (id: 
           <b>BAAJA</b>
           <small>All {BAAJA.length} dates ›</small>
         </button>
-        <div className="track" style={{ height: 40 }} onClick={(e) => e.target === e.currentTarget && law('')}>
-          {months.map((t) => <i key={t} className="grid" style={{ left: x(t) }} />)}
-          <i className="now" style={{ left: x(now) }} />
-          {laws.map((b, i) => {
-            const at = x(startOf(b.d))
-            const wide = b.s.length * TEXT + 8
-            const next = laws[i + 1] ? x(startOf(laws[i + 1].d)) - 8 : W
-            // near the right edge a name reads back toward the middle
-            const back = at + 8 + wide > next && !laws[i + 1]
+        <div className="cur-pb-acts">
+          {ACTORS.map((who) => {
+            const all = LAW_BOARD.filter((b) => b.by === who && endOf(b.d) > now)
+            if (!all.length) return null
+            const placed = lanes(all.filter((b) => inside(b.d)).map((b): Mark => ({ key: b.id, a: x(startOf(b.d)) - 6, b: x(startOf(b.d)) + 10, t: b.s, when: dayText(b.d), past: false, shape: 'pt' })), W, 3)
             return (
-              <button key={b.id} onClick={() => law(b.id)} className={back ? 'lawpt back' : 'lawpt'} style={back ? { right: W - at - 6, top: 21 } : { left: at - 6 }} title={`${dayText(b.d)}: ${b.t}`}>
-                <i className="di" />
-                {(back || at + 8 + wide <= next) && <em>{b.s}</em>}
-              </button>
+              <section key={who} aria-label={LAW_ACTORS[who]}>
+                <h4>{LAW_ACTORS[who]}</h4>
+                {placed.length ? (
+                  <div className="track" style={{ height: Math.max(...placed.map((p) => p.k + 1)) * 21 }}>
+                    {months.map((t) => <i key={t} className="grid" style={{ left: x(t) }} />)}
+                    <i className="now" style={{ left: x(now) }} />
+                    {placed.map(({ m, k, label }) => {
+                      const b = all.find((y) => y.id === m.key)!
+                      return (
+                        <button key={b.id} onClick={() => law(b.id)} className={label === 'before' ? 'lawpt back' : 'lawpt'} style={{ top: k * 21, ...(label === 'before' ? { right: W - m.a - 12 } : { left: m.a }) }} title={`${m.when}: ${b.t}`}>
+                          <i className={`di ${who}`} />
+                          {label && <em>{b.s}</em>}
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <button className="later" onClick={() => law(all[0].id)}><i className={`di ${who}`} />First planning deadline {dayText(all[0].d)}: {all[0].s}</button>
+                )}
+              </section>
             )
           })}
         </div>
@@ -257,7 +272,7 @@ export function Board({ value, pick, law, detail }: { value: string; pick: (id: 
           })}
         </section>
       ))}
-      <p className="cur-note">Tap a region for its dates, documents and filings, or a BAAJA date for what the law requires. Each one says when its dates were read and links the source. A month with no day is as exact as the source.</p>
+      <p className="cur-note">Tap a region for its dates, documents and filings, or a BAAJA date for what the law requires. A red line across a region is a date for FERC to act, and a blue one is a date for the region itself. Each one says when its dates were read and links the source. A month with no day is as exact as the source.</p>
     </div>
   )
 }
@@ -269,9 +284,9 @@ export function Steps({ region, law }: { region: string; law: (id: string) => vo
   if (!c) return null
   const now = Date.now()
   const rows = [
-    ...c.steps.map((s) => ({ at: startOf(s.from), end: stepEnd(s), when: span(s), t: s.t, note: s.note, soft: s.soft, u: s.u, color: KIND_COLOR[s.k], tag: '' as const, id: '' })),
-    ...order1920For(region).map((f) => ({ at: startOf(f.d), end: endOf(f.d), when: dayText(f.d), t: f.t, note: undefined, soft: false, u: undefined, color: '', tag: 'Order 1920' as const, id: '' })),
-    ...lawFor(region).map((b) => ({ at: startOf(b.d), end: endOf(b.d), when: dayText(b.d), t: b.t, note: b.what, soft: false, u: undefined, color: '', tag: 'BAAJA' as const, id: b.id })),
+    ...c.steps.map((s) => ({ at: startOf(s.from), end: stepEnd(s), when: span(s), t: s.t, note: s.note, soft: s.soft, u: s.u, color: KIND_COLOR[s.k], tag: '' as const, id: '', b: undefined })),
+    ...order1920For(region).map((f) => ({ at: startOf(f.d), end: endOf(f.d), when: dayText(f.d), t: f.t, note: undefined, soft: false, u: undefined, color: '', tag: 'Order 1920' as const, id: '', b: undefined })),
+    ...lawFor(region).map((b) => ({ at: startOf(b.d), end: endOf(b.d), when: dayText(b.d), t: b.t, note: b.duty, soft: false, u: undefined, color: '', tag: 'BAAJA' as const, id: b.id, b })),
   ].sort((a, b) => a.at - b.at || a.end - b.end)
   const past = rows.filter((r) => r.end <= now)
   const ahead = rows.filter((r) => r.end > now)
@@ -286,9 +301,9 @@ export function Steps({ region, law }: { region: string; law: (id: string) => vo
       <ol>
         {shown.map((r) => (
           <li key={r.when + r.t} className={r.end <= now ? 'past' : r.at <= now ? 'live' : ''}>
-            <i className={r.tag === 'BAAJA' ? 'di' : r.tag ? 'sq' : ''} style={r.color ? { background: r.color } : undefined} />
+            <i className={r.b ? `di ${r.b.by}` : r.tag ? 'sq' : ''} style={r.color ? { background: r.color } : undefined} />
             <div>
-              <small>{r.when}{r.soft ? ' (tentative)' : ''}{r.at <= now && r.end > now ? ' · under way' : ''}{r.tag ? ` · ${r.tag}` : ''}</small>
+              <small>{r.when}{r.soft ? ' (tentative)' : ''}{r.at <= now && r.end > now ? ' · under way' : ''}{r.tag ? ` · ${r.tag}` : ''}{r.b && <> <ActorPill b={r.b} /></>}</small>
               <strong>{r.id ? <button className="cur-linkbtn" onClick={() => law(r.id)}>{r.t}</button> : r.u ? <ExtLink href={r.u}>{r.t}</ExtLink> : r.t}</strong>
               {r.note && <p>{r.note}</p>}
             </div>
