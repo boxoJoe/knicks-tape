@@ -1,34 +1,45 @@
-// The weather map on the Grid tab: every zone under a grid-straining warning, colored by kind, with the
-// seven market footprints outlined over it. Tap a zone for its warnings; opening a row in the list
+// The weather map on the Grid tab, for one region: the zones in its footprint under a warning, colored
+// by kind, with the country around it faded back. Tap a zone for its warnings; opening a row in the list
 // beside it goes to that warning here. Two fingers move the map, so one finger still scrolls the page.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { GeoJSONSource, Map as MlMap, Marker, StyleSpecification } from 'maplibre-gl'
+import type { GeoJSONSource, Map as MlMap, StyleSpecification } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { isoById, ISOS, type WeatherAlert } from '../../data/currents'
+import { isoById, type WeatherAlert, type WxRegion } from '../../data/currents'
 import geo from '../../data/currents-geo.json'
-import { wxKind, type WxShapes } from '../../data/currents-wx'
+import { footprints, wxKind, type WxShapes } from '../../data/currents-wx'
 import { fmtDay } from './parts'
 
 type Data = Parameters<GeoJSONSource['setData']>[0]
-const FOOTPRINTS = (geo as unknown as { regions: { features: { properties: { id: string; c: [number, number] } }[] } }).regions.features.filter((f) => isoById(f.properties.id))
-const USA: [[number, number], [number, number]] = [[-124.8, 24.5], [-66.9, 49.4]]
+const PRINTS = footprints(geo as unknown as Parameters<typeof footprints>[0])
+type Box = [[number, number], [number, number]]
+const USA: Box = [[-124.8, 24.5], [-66.9, 49.4]]
+function boxOf(pts: [number, number][]): Box {
+  const [x, y] = [pts.map((p) => p[0]), pts.map((p) => p[1])]
+  return [[Math.min(...x), Math.min(...y)], [Math.max(...x), Math.max(...y)]]
+}
+const printsOf = (r: WxRegion) => PRINTS.filter((f) => (r === 'outside' ? !isoById(f.id) : f.id === r))
+const frameOf = (r: WxRegion) => (r === 'outside' ? USA : boxOf(printsOf(r).flatMap((f) => f.polygons.flatMap((p) => p[0]))))
 const isDark = () => document.documentElement.dataset.theme === 'dark' || (document.documentElement.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
 const BARE = (dark: boolean): StyleSpecification => ({ version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': dark ? '#0b1220' : '#e6ecf2' } }] })
 const EMPTY = { type: 'FeatureCollection', features: [] } as unknown as Data
 
-function addLayers(map: MlMap, dark: boolean) {
+function addLayers(map: MlMap, dark: boolean, region: WxRegion) {
+  const polygons = printsOf(region).flatMap((f) => f.polygons)
   if (!map.getSource('wx')) map.addSource('wx', { type: 'geojson', data: EMPTY })
-  if (!map.getSource('iso')) map.addSource('iso', { type: 'geojson', data: { type: 'FeatureCollection', features: FOOTPRINTS } as unknown as Data })
+  if (!map.getSource('iso')) map.addSource('iso', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: polygons } } as unknown as Data })
+  // everything but the footprint, to fade it back
+  if (!map.getSource('rest')) map.addSource('rest', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-179, -80], [179, -80], [179, 84], [-179, 84], [-179, -80]], ...polygons.map((p) => p[0])] } } as unknown as Data })
   const add = (l: Parameters<MlMap['addLayer']>[0]) => {
     if (!map.getLayer(l.id)) map.addLayer(l)
   }
+  if (region !== 'outside') add({ id: 'rest', type: 'fill', source: 'rest', paint: { 'fill-color': dark ? '#0b1220' : '#e6ecf2', 'fill-opacity': 0.62 } })
   add({ id: 'wx-fill', type: 'fill', source: 'wx', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['case', ['get', 'dim'], 0.14, ['get', 'warn'], 0.58, 0.32] } })
   add({ id: 'wx-line', type: 'line', source: 'wx', paint: { 'line-color': ['get', 'color'], 'line-width': 0.7, 'line-opacity': ['case', ['get', 'dim'], 0.3, 0.9] } })
   add({ id: 'iso-line', type: 'line', source: 'iso', paint: { 'line-color': dark ? '#e2e8f0' : '#0b1220', 'line-width': 1.3, 'line-opacity': 0.75 } })
   add({ id: 'wx-on', type: 'line', source: 'wx', filter: ['get', 'on'], paint: { 'line-color': dark ? '#ffffff' : '#0b1220', 'line-width': 1.8 } })
 }
 
-export default function WeatherMap({ alerts, shapes, open, onOpen }: { alerts: WeatherAlert[]; shapes: WxShapes | null | false; open: string | null; onOpen: (id: string | null) => void }) {
+export default function WeatherMap({ region, alerts, shapes, open, onOpen }: { region: WxRegion; alerts: WeatherAlert[]; shapes: WxShapes | null | false; open: string | null; onOpen: (id: string | null) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MlMap | null>(null)
   const [ready, setReady] = useState(0)
@@ -45,23 +56,16 @@ export default function WeatherMap({ alerts, shapes, open, onOpen }: { alerts: W
   useEffect(() => {
     let dead = false
     let map: MlMap | null = null
-    const labels: Marker[] = []
     ;(async () => {
       const ml = await import('maplibre-gl')
       if (dead || !box.current) return
       const dark = isDark()
-      map = new ml.Map({ container: box.current, style: BARE(dark), bounds: USA, fitBoundsOptions: { padding: 10 }, minZoom: 1.5, maxZoom: 10, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, cooperativeGestures: true })
+      map = new ml.Map({ container: box.current, style: BARE(dark), bounds: frameOf(region), fitBoundsOptions: { padding: 16 }, minZoom: 1.5, maxZoom: 10, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, cooperativeGestures: true })
       map.touchZoomRotate.disableRotation()
       map.addControl(new ml.NavigationControl({ showCompass: false }), 'top-right')
       mapRef.current = map
-      for (const f of FOOTPRINTS) {
-        const el = document.createElement('div')
-        el.className = 'cur-wxiso'
-        el.textContent = isoById(f.properties.id)!.short
-        labels.push(new ml.Marker({ element: el }).setLngLat(f.properties.c).addTo(map))
-      }
       map.on('load', () => {
-        addLayers(map!, dark)
+        addLayers(map!, dark, region)
         setReady((n) => n + 1)
       })
       map.on('click', (e) => {
@@ -74,8 +78,10 @@ export default function WeatherMap({ alerts, shapes, open, onOpen }: { alerts: W
         const style = (await r.json()) as StyleSpecification
         if (dead) return
         map.once('styledata', () => {
-          addLayers(map!, dark)
+          addLayers(map!, dark, region)
           setReady((n) => n + 1)
+          // once drawn, the credits fold behind their (i), so they don't cover the south of a small map
+          map!.once('idle', () => box.current?.querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'))
         })
         // country names would sit under the markets' own
         map.setStyle({ ...style, layers: style.layers.filter((l) => !/country/.test(l.id) || l.type !== 'symbol') })
@@ -85,10 +91,11 @@ export default function WeatherMap({ alerts, shapes, open, onOpen }: { alerts: W
     })()
     return () => {
       dead = true
-      labels.forEach((m) => m.remove())
       map?.remove()
       mapRef.current = null
     }
+    // the section is remounted for each region
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // One shape per warning and zone; advisories underneath, warnings on top.
@@ -114,12 +121,10 @@ export default function WeatherMap({ alerts, shapes, open, onOpen }: { alerts: W
     if (!map || !ready) return
     const pts = alerts.find((a) => a.id === open)?.zones?.flatMap((z) => zones?.[z]?.rings.flat() ?? []) ?? []
     if (pts.length) {
-      const [x, y] = [pts.map((p) => p[0]), pts.map((p) => p[1])]
-      const b: [[number, number], [number, number]] = [[Math.min(...x), Math.min(...y)], [Math.max(...x), Math.max(...y)]]
-      map.fitBounds(b, { padding: 50, maxZoom: 6, duration: 800 })
+      map.fitBounds(boxOf(pts), { padding: 50, maxZoom: 7, duration: 800 })
       wasOpen.current = true
     } else if (!open && wasOpen.current) {
-      map.fitBounds(USA, { padding: 10, duration: 800 })
+      map.fitBounds(frameOf(region), { padding: 16, duration: 800 })
       wasOpen.current = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -152,7 +157,7 @@ export default function WeatherMap({ alerts, shapes, open, onOpen }: { alerts: W
       <p className="cur-note">
         {shapes === false ? 'The warning outlines did not load; the list still has every warning. ' : shapes === null ? 'Loading the warning outlines. ' : ''}
         {bare ? 'The street map did not load here, so only the grids and warnings are drawn. ' : ''}
-        Shaded: areas under a warning (darker) or advisory (lighter). Outlined: the {ISOS.length} markets, approximately. Tap an area for its warnings.
+        Shaded: areas under a warning (darker) or advisory (lighter). Outlined: {region === 'outside' ? 'the planning regions with no market' : `${isoById(region)!.short}’s footprint`}, approximately. Tap an area for its warnings.
         {missing ? ` ${missing} of ${all.length} areas are still being drawn in.` : ''}
         {far.length ? ` Zoom out for ${far.map((s) => (s === 'AK' ? 'Alaska' : 'Hawaii')).join(' and ')}.` : ''}
       </p>

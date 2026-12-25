@@ -63,3 +63,35 @@ export function parseZone(json: string): WxZone | null {
     .filter((r) => r.length >= 4)
   return rings.length ? { name: f.properties.name, rings } : null
 }
+
+const inside = ([x, y]: [number, number], ring: Ring) => {
+  let hit = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i]
+    const [xj, yj] = ring[j]
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit
+  }
+  return hit
+}
+export interface Footprint { id: string; polygons: Ring[][] }
+type FootprintFile = { regions: { features: { properties: { id: string }; geometry: { type: string; coordinates: unknown } }[] } }
+export const footprints = (geo: FootprintFile): Footprint[] =>
+  geo.regions.features.map((f) => ({ id: f.properties.id, polygons: (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) as Ring[][] }))
+
+/** The footprints that hold a real share of a zone: a sixth or more, so a zone that only brushes a border is left out. */
+export function zoneIn(z: WxZone, prints: Footprint[]): string[] {
+  const pts: [number, number][] = []
+  for (const r of z.rings) {
+    const [x, y] = [r.map((p) => p[0]), r.map((p) => p[1])]
+    const [x0, x1, y0, y1] = [Math.min(...x), Math.max(...x), Math.min(...y), Math.max(...y)]
+    const n = r === z.rings[0] ? 9 : 4
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++) {
+        const p: [number, number] = [x0 + ((i + 0.5) * (x1 - x0)) / n, y0 + ((j + 0.5) * (y1 - y0)) / n]
+        if (inside(p, r)) pts.push(p)
+      }
+  }
+  // a sliver can slip between the sample points: use its corners
+  const use = pts.length ? pts : z.rings.flat()
+  return prints.filter((f) => use.filter((p) => f.polygons.some((poly) => inside(p, poly[0]) && !poly.slice(1).some((h) => inside(p, h)))).length >= use.length / 6).map((f) => f.id)
+}

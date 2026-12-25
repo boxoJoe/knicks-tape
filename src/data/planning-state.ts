@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { EMPTY_BAAJA, type BaajaData, type LawText } from './baaja'
 import type { Kind } from './currents-atlas'
 import type { GridAsk } from './currents-search'
+import { EMPTY_DOCS, type DocIndex } from './currents-docs'
 import { EMPTY_LOADS, type LoadsData } from './currents-loads'
 import { EMPTY_LOAD_DATES, liveCycles, type LoadDates } from './load-dates'
 import { CYCLES } from './planning-cycles'
@@ -21,6 +22,17 @@ async function published<T>(name: string): Promise<T | null> {
   }
   const r = await fetch(`${new URL('./', location.href)}${name}`, { cache: 'no-cache' }).catch(() => null)
   return r?.ok ? ((await r.json().catch(() => null)) as T | null) : null
+}
+/** A document the website keeps for the app, as bytes. */
+export async function docFile(f: string): Promise<ArrayBuffer | null> {
+  if (Capacitor.isNativePlatform()) {
+    const r = await CapacitorHttp.get({ url: `${SITE}currents-docs/${f}`, responseType: 'arraybuffer', connectTimeout: 10000, readTimeout: 60000 }).catch(() => null)
+    if (!r || r.status >= 400 || typeof r.data !== 'string') return null
+    // the phone hands bytes over as base64
+    return Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0)).buffer
+  }
+  const r = await fetch(`${new URL('./', location.href)}currents-docs/${f}`).catch(() => null)
+  return r?.ok ? r.arrayBuffer() : null
 }
 /** One copy per visit, shared by every screen that asks and read again after half an hour. */
 function shared<T>(load: () => Promise<T | null>) {
@@ -50,6 +62,7 @@ const law = shared<LawText>(async () => {
   const r = await fetch(`${new URL('./', location.href)}baaja/law.json`).catch(() => null)
   return r?.ok ? ((await r.json().catch(() => null)) as LawText | null) : null
 })
+const docs = shared<DocIndex>(async () => (import.meta.env.DEV ? ((await import('./currents-docs.json')).default as unknown as DocIndex) : published<DocIndex>('currents-docs.json')))
 const projects = shared<{ at: string; list: PlacedProject[] }>(async () => {
   const f = import.meta.env.DEV ? ((await import('./currents-projects.json')).default as unknown as ProjectsFile) : await published<ProjectsFile>('currents-projects.json')
   return f?.rows?.length ? { at: f.updatedAt, list: unpackProjects(f) } : null
@@ -75,6 +88,7 @@ export const useLoadDates = () => useShared(loadDates).data ?? EMPTY_LOAD_DATES
 export const useBaaja = () => useShared(baaja).data ?? EMPTY_BAAJA
 /** The words of the law, asked for when a date is opened. */
 export const useLawText = () => useShared(law)
+export const useDocs = () => useShared(docs).data ?? EMPTY_DOCS
 /** Every region's planning cycle, with the ERCOT dates that are re-read from its newest schedule. */
 export function useCycles() {
   const dates = useLoadDates()

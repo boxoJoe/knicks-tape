@@ -1,8 +1,8 @@
-// "Weather straining the grid": the warnings as a list whose rows open, and the same warnings
-// on a map over the grid footprints. The map's code and outlines load only when it nears the screen.
+// Weather on one region: its warnings as a list whose rows open, and the same warnings
+// on a map of that footprint alone. The map's code and outlines load only when it nears the screen.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../../state'
-import type { WeatherAlert, WeatherPart } from '../../data/currents'
+import { regionAlerts, type WeatherAlert, type WeatherPart, type WxRegion } from '../../data/currents'
 import { WX_KINDS, wxKind, type WxKind } from '../../data/currents-wx'
 import { useWxShapes } from '../../data/currents-wx-state'
 import { ExtLink } from '../register/parts'
@@ -48,7 +48,7 @@ export function WeatherList({ alerts, pick, open: held, onOpen }: { alerts: Weat
                   <span>
                     {a.states.join(', ')}
                     {n > 0 && ` · ${n} area${n === 1 ? '' : 's'}`}
-                    <small>{[a.isos.join(', ') || 'outside the seven markets', a.ends && until(a.ends)].filter(Boolean).join(' · ')}</small>
+                    <small>{a.ends && until(a.ends)}</small>
                   </span>
                   <i aria-hidden="true" />
                 </button>
@@ -80,15 +80,21 @@ function useNear() {
   return [ref, near] as const
 }
 
-export function WeatherSection({ alerts, pick }: { alerts: WeatherAlert[]; pick?: string }) {
+/** One region's weather: a map of its footprint alone, and the warnings inside it. */
+export function WeatherSection({ region, pick }: { region: WxRegion; pick?: string }) {
   const { cur } = useApp()
+  const alerts = useMemo(() => regionAlerts(cur.alerts, region), [cur.alerts, region])
+  if (!alerts.length) return <p className="empty sm">No heat, cold, winter storm, wind or fire warnings {region === 'outside' ? 'outside the markets' : 'in this footprint'} right now.</p>
+  return <Warnings region={region} alerts={alerts} pick={pick} version={cur.updatedAt} />
+}
+
+function Warnings({ region, alerts, pick, version }: { region: WxRegion; alerts: WeatherAlert[]; pick?: string; version: string }) {
   const [ref, near] = useNear()
   const [kind, setKind] = useState<WxKind | ''>('')
   const [open, setOpen] = useState<string | null>(pick ?? null)
   const kinds = WX_KINDS.map((k) => ({ ...k, n: alerts.filter((a) => wxKind(a.event) === k).length })).filter((k) => k.n)
   const only = kinds.some((k) => k.id === kind) ? kind : ''
-  // warnings that reach one of the seven markets come first
-  const list = useMemo(() => alerts.filter((a) => !only || wxKind(a.event).id === only).sort((a, b) => Number(!a.isos.length) - Number(!b.isos.length)), [alerts, only])
+  const list = useMemo(() => alerts.filter((a) => !only || wxKind(a.event).id === only), [alerts, only])
   return (
     <div className="cur-wxs" ref={ref}>
       <div className="chips sm" role="group" aria-label="Kind of weather">
@@ -102,7 +108,7 @@ export function WeatherSection({ alerts, pick }: { alerts: WeatherAlert[]; pick?
       </div>
       <div className="cur-wxs-cols">
         <div className="cur-wxs-map">
-          {near ? <Suspense fallback={<div className="cur-wxmap" />}><MapWithShapes alerts={list} version={cur.updatedAt} open={open} onOpen={setOpen} /></Suspense> : <div className="cur-wxmap" />}
+          {near ? <Suspense fallback={<div className="cur-wxmap" />}><MapWithShapes region={region} alerts={list} version={version} open={open} onOpen={setOpen} /></Suspense> : <div className="cur-wxmap" />}
         </div>
         <div>
           <WeatherList key={only} alerts={list} pick={pick} open={open} onOpen={setOpen} />
@@ -112,7 +118,7 @@ export function WeatherSection({ alerts, pick }: { alerts: WeatherAlert[]; pick?
   )
 }
 
-function MapWithShapes({ version, ...p }: { alerts: WeatherAlert[]; version: string; open: string | null; onOpen: (id: string | null) => void }) {
+function MapWithShapes({ version, ...p }: { region: WxRegion; alerts: WeatherAlert[]; version: string; open: string | null; onOpen: (id: string | null) => void }) {
   const shapes = useWxShapes(version)
   return <WeatherMap {...p} shapes={shapes} />
 }

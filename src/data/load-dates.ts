@@ -268,11 +268,21 @@ export function liveItems(dates: LoadDates, loads: LoadsData, docUrl: (id: strin
       const live: LiveStep = !r ? s : { ...s, from: r.from, to: r.to, auto: { ...r.doc, quote: r.quote }, ...((r.from !== s.from || r.to !== s.to) && { was: { from: s.from, to: s.to }, u: r.doc.u, note: undefined }) }
       return gone && last(live) > startOf(news!.d) ? { ...live, soft: true, key: false } : live
     })
-    if (news) steps.push({ from: news.d, t: SAID[news.status]!, k: news.status === 'answered' ? 'input' : 'decide', u: news.u, added: true })
+    if (news) steps.push({ from: news.d, t: SAID[news.status]!, reg: true, k: news.status === 'answered' ? 'input' : 'decide', u: news.u, added: true })
     for (const m of dates.meets) if (m.item === i.id) steps.push({ from: m.d, t: m.t, k: 'input', u: m.u, key: true, added: true })
     for (const r of dates.rules) if (r.item === i.id) steps.push({ from: r.d, t: r.t, k: 'input', u: r.u, added: true })
     return { ...i, state: news?.status === 'accepted' || news?.status === 'partly' ? 'force' : i.state, news, steps: steps.sort((a, b) => first(a) - first(b)), docs: dates.docs[i.id] ?? [] }
   })
+}
+/** Where a step stands: the regulator's own step, proposed and waiting, approved, or not filed yet. */
+export type Standing = 'reg' | 'asked' | 'force' | 'ahead' | 'done' | 'dead'
+export function standing(i: LiveItem, s: LiveStep, now: number): Standing {
+  if (s.reg) return 'reg'
+  if (last(s) <= now && !s.soft) return 'done'
+  if (s.state) return s.state
+  if (dead(i)) return 'dead'
+  // accepted in part does not say that this date was
+  return i.news?.status === 'partly' ? 'asked' : i.state
 }
 /** ERCOT's planning cycle, with the dates it shares with the large load timelines. */
 export function liveCycles(cycles: Cycle[], dates: LoadDates): Cycle[] {
