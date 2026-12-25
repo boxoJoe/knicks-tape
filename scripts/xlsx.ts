@@ -37,7 +37,8 @@ const column = (ref: string) => [...ref.replace(/\d+/g, '')].reduce((n, c) => n 
 
 export function readXlsx(buf: Buffer): Sheet[] {
   const files = unzip(buf)
-  const text = (name: string) => files.get(name)?.toString('utf8') ?? ''
+  // some programs write every tag with the prefix x:
+  const text = (name: string) => files.get(name)?.toString('utf8').replace(/<(\/?)x:/g, '<$1') ?? ''
   const shared = [...text('xl/sharedStrings.xml').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => runs(m[1]))
   // which cell styles are dates
   const styles = text('xl/styles.xml')

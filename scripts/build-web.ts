@@ -73,6 +73,7 @@ const STEPS: Step[] = [
   // reads the copies the step before keeps, and no website
   { app: 'currents', name: 'Currents large load glossary', script: 'snapshot-load-terms.ts', writes: ['src/data/currents-load-terms.json'], limit: 1 },
   { app: 'currents', name: 'Currents rate cases', script: 'snapshot-currents-rates.ts', writes: ['src/data/currents-rates.json'], limit: 4 },
+  { app: 'currents', name: 'Currents transmission rates', script: 'snapshot-currents-tariffs.ts', writes: ['src/data/currents-tariffs.json'], limit: 4 },
   { app: 'currents', name: 'Currents planning', script: 'snapshot-currents-planning.ts', writes: ['src/data/currents-planning.json', 'src/data/currents-projects.json'], limit: 5 },
   feeds('byte', 'byte', 'Byte'),
   keep('byte', 'byte', 'Byte'),

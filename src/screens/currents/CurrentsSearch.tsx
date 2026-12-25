@@ -6,7 +6,7 @@ import { readRule } from '../../data/currents-read'
 import { useHot } from '../../data/currents-hot-state'
 import { loadAtlas, searchAtlas, type Atlas, type Facility } from '../../data/currents-atlas'
 import { buildIndex, facilityRank, GROUP_SHORT, GROUPS, mapQuery, search, type Found, type Group, type To } from '../../data/currents-search'
-import { handoff, usePlanning, useProjects, useRates } from '../../data/planning-state'
+import { handoff, NO_TARIFFS, usePlanning, useProjects, useRates, useTariffs } from '../../data/planning-state'
 import type { Post, Story } from '../../data/types'
 import { Block, Cols } from '../../components/Cols'
 import { PostRow } from '../../components/Social'
@@ -36,6 +36,7 @@ export default function CurrentsSearch({ q, stories, news, open, go }: { q: stri
   const { cur, feed, followedDockets, setIsoPick } = useApp()
   const hot = useHot()
   const rates = useRates()
+  const tariffs = useTariffs().data ?? NO_TARIFFS
   const planning = usePlanning()
   const [picked, setPicked] = useState<{ q: string; tab: Tab; limit: number }>({ q, tab: 'all', limit: MORE })
   const slow = useDeferredValue(q)
@@ -49,7 +50,7 @@ export default function CurrentsSearch({ q, stories, news, open, go }: { q: stri
   const { data: projects, failed: noProjects } = useProjects(paused)
   const { atlas, failed: noAtlas } = useAtlas(paused)
 
-  const index = useMemo(() => buildIndex({ cur, hot, rates, planning, followed: followedDockets }), [cur, hot, rates, planning, followedDockets])
+  const index = useMemo(() => buildIndex({ cur, hot, rates, tariffs, planning, followed: followedDockets }), [cur, hot, rates, tariffs, planning, followedDockets])
   const groups = useMemo(() => search(slow, index, projects?.list ?? null), [slow, index, projects])
   const facilities = useMemo(() => (atlas && slow.length > 2 ? searchAtlas(atlas, mapQuery(slow), { limit: 60 }) : { hits: [], total: 0 }), [atlas, slow])
   const posts = useMemo(() => {
@@ -76,6 +77,11 @@ export default function CurrentsSearch({ q, stories, news, open, go }: { q: stri
       case 'rate':
         handoff.view = 'rates'
         handoff.docket = to.docket
+        return go('cur-planning')
+      case 'tariff':
+        handoff.view = 'rates'
+        handoff.region = to.region
+        handoff.rate = to.owner
         return go('cur-planning')
       case 'project':
         if (to.project.at) {

@@ -7,6 +7,7 @@ import { leadHub, reactorSite } from './currents-grid.ts'
 import { hotOf, type HotData } from './currents-hot.ts'
 import { openCase, RATE_KIND, RATE_STATUS, type RatesData } from './currents-rates.ts'
 import { baseDocket, constraintKey, DOCKETS, isoById, ISOS, outageKey, PLANNING_REGIONS, type CurrentsData, type FercDoc, type IsoId, type Point } from './currents.ts'
+import { newest, UNIT_LABEL, type TariffsData } from './currents-tariffs.ts'
 import { areaName, LOAD_ITEMS, LOAD_TOPICS } from './large-loads.ts'
 import { BAAJA, LAW_TOPICS } from './planning-cycles.ts'
 import { TX_STATUS, type PlacedProject, type PlanningData } from './planning.ts'
@@ -23,6 +24,7 @@ export type To =
   | { go: 'grid'; ask: GridAsk }
   | { go: 'docket'; docket: string }
   | { go: 'rate'; docket: string }
+  | { go: 'tariff'; region: string; owner: string }
   | { go: 'project'; project: PlacedProject }
   | { go: 'region'; region: string; cases?: boolean }
   | { go: 'facility'; kind: Kind; osm: string; name: string }
@@ -87,8 +89,8 @@ const SCREENS: [string, string, To][] = [
   ['Brattle in the news', 'brattle', { go: 'screen', route: 'cur-brattle' }],
 ]
 
-export interface Sources { cur: CurrentsData; hot: HotData; rates: RatesData; planning: PlanningData; followed: string[] }
-export function buildIndex({ cur, hot, rates, planning, followed }: Sources): Entry[] {
+export interface Sources { cur: CurrentsData; hot: HotData; rates: RatesData; tariffs: TariffsData; planning: PlanningData; followed: string[] }
+export function buildIndex({ cur, hot, rates, tariffs, planning, followed }: Sources): Entry[] {
   const out: Entry[] = []
   const add = (e: Found & { words?: string; need?: string; lift?: number; head?: string }) => {
     const { words = '', need, lift = 0, head, ...f } = e
@@ -153,6 +155,11 @@ export function buildIndex({ cur, hot, rates, planning, followed }: Sources): En
   for (const d of cur.ferc) add({ key: `fr|${d.id}`, group: 'docket', title: d.title, sub: some(`Federal Register ${d.type.toLowerCase()}`, day(d.published), d.commentsClose && `comments close ${day(d.commentsClose)}`), words: `${d.dockets.map(docketWords).join(' ')} ${d.abstract ?? ''} ferc`, to: d.text ? { go: 'read', doc: d } : d.dockets.length ? { go: 'docket', docket: baseDocket(d.dockets[0]) } : { go: 'link', url: d.url } })
 
   for (const c of rates.cases) add({ key: `rate|${c.docket}`, group: 'rate', title: c.utility, sub: some(c.docket, RATE_KIND[c.kind], RATE_STATUS[c.status], `filed ${day(c.filed)}`), value: c.asks.find((a) => a.k === 'roe' || a.k === 'base')?.v, words: `${docketWords(c.docket)} ${c.title} ${isoWords(c.region)} transmission formula rate case roe`, lift: (openCase(c.status) ? 2.5 : 0) + (c.asks.length ? 1 : 0), to: { go: 'rate', docket: c.docket } })
+  for (const r of tariffs.regions)
+    for (const o of r.owners) {
+      const p = newest(o, 'v', now.slice(0, 7))
+      if (p) add({ key: `tariff|${r.id}|${o.id}`, group: 'rate', title: `${o.name} transmission rate`, sub: some(isoById(r.id)?.short ?? r.id, UNIT_LABEL[r.unit], `since ${p.d.length === 4 ? p.d : new Date(`${p.d}-15T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`), value: `$${p.v!.toFixed(2)}`, words: `${isoWords(r.id)} network service tariff price trend`, lift: 1, to: { go: 'tariff', region: r.id, owner: o.id } })
+    }
   for (const r of rates.pjm?.rows ?? []) add({ key: `atrr|${r.owner}`, group: 'rate', title: `${r.owner}, yearly transmission revenue`, sub: 'PJM owners’ revenue requirements', value: money(r.atrr), words: 'atrr collect', to: { go: 'rate', docket: 'atrr' } })
 
   for (const b of BAAJA) add({ key: `baaja|${b.id}`, group: 'plan', title: b.t, sub: some('BAAJA', day(b.d), b.sec), words: `${b.s} ${b.who} ${LAW_TOPICS[b.topic]} ${b.what} bipartisan american affordability and jobs act deadline`, lift: 1, to: { go: 'baaja', id: b.id } })

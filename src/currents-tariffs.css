@@ -1,0 +1,72 @@
+/* Currents' formula rates pane: the region bar, transmission rates and their trend, returns asked for and granted */
+.cur-tf-regions { position: sticky; top: 0; z-index: 3; background: var(--bg); padding-block: 8px; }
+.cur-tf-pool { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.cur-tf-pool b { font: 800 26px/1.1 var(--text); font-variant-numeric: tabular-nums; }
+.cur-tf-pool span { flex: 1 1 210px; font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+.cur-tf-chart { display: grid; gap: 6px; min-width: 0; }
+.cur-tf-chart svg { display: block; width: 100%; touch-action: pan-y; }
+.cur-tf-chart text { font: 600 11.5px var(--text); fill: var(--muted); font-variant-numeric: tabular-nums; }
+.cur-tf-chart line { stroke: var(--line); stroke-width: 1; }
+.cur-tf-chart line.zero { stroke: var(--muted); }
+.cur-tf-chart line.cross { stroke: var(--muted); }
+.cur-tf-chart line.now { stroke: var(--muted); stroke-dasharray: 3 4; }
+.cur-tf-chart path { fill: none; stroke-linejoin: round; }
+.cur-tf-chart path.rest { stroke: var(--muted); stroke-width: 1; opacity: 0.32; }
+.cur-tf-chart circle { stroke: var(--bg); stroke-width: 2; }
+.cur-tf-chart .cur-legend { line-height: 1.3; min-height: 36px; align-content: end; }
+.cur-tf-chart .cur-legend i { flex: none; }
+.cur-tf-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); column-gap: 24px; }
+.cur-tf-list li { border-bottom: 1px solid var(--line); min-width: 0; }
+.cur-tf-list button { display: grid; grid-template-columns: 12px minmax(0, 1fr) 72px 78px; gap: 10px; align-items: center; width: 100%; min-height: 52px; padding: 7px 0; text-align: start; }
+.cur-tf-list .sw { width: 12px; height: 12px; border-radius: 4px; border: 2px solid var(--line); box-sizing: border-box; }
+.cur-tf-list .nm, .cur-tf-list .v { display: grid; gap: 1px; min-width: 0; }
+.cur-tf-list .nm b { font-size: 14px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.cur-tf-list .v { white-space: nowrap; text-align: end; font-variant-numeric: tabular-nums; }
+.cur-tf-list .v b { font-size: 15.5px; }
+.cur-tf-list small { color: var(--muted); font-size: 12px; line-height: 1.3; }
+.cur-tf-list .on .nm b { font-weight: 800; }
+.cur-tf-list .spark path { fill: none; stroke: var(--muted); stroke-width: 1.75; stroke-linejoin: round; }
+.cur-tf-tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 18px 24px; }
+.cur-tf-tables section { display: grid; gap: 5px; align-content: start; min-width: 0; }
+.cur-tf-tables h4 { margin: 0; font-size: 14.5px; display: flex; align-items: center; gap: 7px; }
+.cur-tf-tables h4 i { width: 12px; height: 12px; border-radius: 4px; flex: none; }
+.cur-tf-tables small { color: var(--muted); font-size: 12.5px; }
+.cur-tf-tables table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.cur-tf-tables :is(th, td) { text-align: start; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.35; }
+.cur-tf-tables th { color: var(--muted); font-weight: 650; }
+.cur-tf-tables :is(th, td):not(:last-child) { white-space: nowrap; }
+.cur-tf-areas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); column-gap: 24px; }
+.cur-tf-areas li { border-bottom: 1px solid var(--line); }
+.cur-tf-areas button { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 1px 10px; width: 100%; min-height: 50px; padding: 9px 0; text-align: start; align-content: center; align-items: baseline; font-size: 13.5px; line-height: 1.35; }
+.cur-tf-areas button > b { font-size: 15px; }
+.cur-tf-areas strong { font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.cur-tf-areas small { grid-column: 2; color: var(--muted); font-size: 12.5px; }
+
+.cur-re { display: grid; gap: 14px; min-width: 0; }
+.cur-re figure { margin: 0; display: grid; min-width: 0; }
+.cur-re figcaption { font-weight: 750; font-size: 14.5px; padding-bottom: 4px; }
+.cur-re figcaption small { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+.cur-re figure > button, .cur-re .axis { display: grid; grid-template-columns: minmax(118px, 36%) minmax(0, 1fr) 104px; gap: 14px; align-items: center; text-align: start; }
+.cur-re figure > button { min-height: 54px; padding: 6px 0; border-top: 1px solid var(--line); }
+.cur-re .who { display: grid; gap: 2px; min-width: 0; line-height: 1.25; }
+.cur-re .who b { font-size: 13.5px; font-weight: 650; overflow-wrap: anywhere; }
+.cur-re .who small { font-size: 12px; color: var(--muted); }
+.cur-re .who small.ok { color: light-dark(#166534, #86efac); }
+.cur-re .who small.warn { color: light-dark(#9a3412, #fdba74); }
+.cur-re .track { position: relative; height: 1px; background: var(--line); }
+.cur-re .track i { position: absolute; top: 0; transform: translate(-50%, -50%); }
+.cur-re .track .bar { height: 2px; background: light-dark(#0891b2, #0e9bbd); transform: translateY(-50%); opacity: 0.6; }
+.cur-re i.ring, .cur-re i.dot { border-radius: 50%; box-sizing: border-box; }
+.cur-re i.ring { width: 16px; height: 16px; border: 2.5px solid light-dark(#0891b2, #0e9bbd); background: var(--bg); }
+.cur-re i.dot { width: 9px; height: 9px; background: light-dark(#166534, #4ade80); }
+.cur-re .n { white-space: nowrap; display: grid; justify-items: end; font-size: 13px; font-variant-numeric: tabular-nums; line-height: 1.4; }
+.cur-re .n small { color: var(--muted); font-size: 11.5px; }
+.cur-re .n .yes b { color: light-dark(#166534, #86efac); font-size: 14px; }
+.cur-re .axis > span { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+.cur-re .cur-legend .ring, .cur-re .cur-legend .dot { flex: none; }
+.cur-re .cur-legend i.ring { width: 16px; height: 16px; border-radius: 50%; background: transparent; }
+.cur-re .cur-legend i.dot { width: 10px; height: 10px; border-radius: 50%; }
+.cur-rate .asks .won b { color: light-dark(#166534, #86efac); }
+@media (max-width: 420px) {
+  .cur-re figure > button, .cur-re .axis { grid-template-columns: minmax(104px, 38%) minmax(0, 1fr) 96px; gap: 11px; }
+}
