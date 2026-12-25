@@ -7,14 +7,15 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { docketUrl } from '../../data/currents'
 import { documentUrl } from '../../data/currents-hot'
 import { LOAD_STATUS, undecided, type LoadDocket } from '../../data/currents-loads'
-import { areaName, FERC_DAYS, LOAD_AREAS, LOAD_DOCKETS, LOAD_STATE, LOAD_STEP, LOAD_TOPICS, loadStanding, LOADS_READ, loadStepEnd, STUDY_ROWS, type LoadArea, type LoadTopic } from '../../data/large-loads'
-import { changes, dead, liveItems, watched, type LiveItem, type LiveStep, type LoadDates } from '../../data/load-dates'
+import { areaName, FERC_DAYS, LOAD_AREAS, LOAD_DOCKETS, LOAD_STATE, LOAD_TOPICS, loadStanding, LOADS_READ, loadStepEnd, STUDY_ROWS, type LoadArea, type LoadTopic } from '../../data/large-loads'
+import { changes, dead, liveItems, standing, watched, type LiveItem, type LiveStep, type LoadDates, type Standing } from '../../data/load-dates'
 import { endOf, startOf, type StepKind } from '../../data/planning-cycles'
 import { handoff, useLoadDates, useLoads } from '../../data/planning-state'
 import { useBackToClose } from '../../lib/backSwipe'
 import { ago } from '../../lib/time'
 import { useApp } from '../../state'
-import { ExtLink, Mod } from '../register/parts'
+import { Mod } from '../register/parts'
+import { DocLink, DocsProvider } from './DocView'
 import { useWidth } from './parts'
 import { dayText } from './planning-parts'
 
@@ -49,7 +50,32 @@ function docketDates(ids: string[], by: Map<string, LoadDocket>, now: number): D
   }
   return [...out.values()].sort((a, b) => a.d.localeCompare(b.d))
 }
-const DATE_LABEL = { due: 'Comments due', eff: 'Asked to start' }
+/** FERC has to answer a rate filing by the start date it asks for, unless its questions stopped the clock. */
+const dateLabel = (d: DocketDate, by: Map<string, LoadDocket>) => (d.k === 'due' ? 'Comments due' : d.dockets.every((x) => /^ER/.test(x) && by.get(x)?.status === 'pending') ? 'FERC ruling needed' : 'Asked to start')
+
+// ---------- where a step stands ----------
+/** Purple, orange and cyan are the board's checked trio; what is not filed yet has no color of its own. */
+const STAND: Record<Standing, string> = { reg: KIND.decide, asked: KIND.input, force: KIND.study, ahead: 'var(--muted)', done: 'var(--muted)', dead: 'var(--muted)' }
+const standText = (k: Standing, i: LiveItem) =>
+  k === 'reg' ? (i.area === 'ERCOT' ? 'Texas PUC step' : 'FERC step')
+  : k === 'asked' ? (i.id === 'duke-nc' ? 'Proposed to the state' : 'Proposed at FERC')
+  : k === 'force' ? (i.area === 'ERCOT' ? 'Approved by the PUC' : i.dockets?.length ? 'Approved by FERC' : 'In force')
+  : k === 'ahead' ? 'Planned, not filed' : k === 'done' ? 'Done' : 'Not going ahead'
+function Stand({ k, i }: { k: Standing; i: LiveItem }) {
+  return <span className={`cur-ll-k ${k}`} style={{ '--c': STAND[k] } as React.CSSProperties}>{standText(k, i)}</span>
+}
+function StandKey() {
+  return (
+    <div className="cur-ll-key">
+      <span><i className="mk reg" /><b>FERC step</b> filing, brief or ruling</span>
+      <span><i className="mk due" /><b>Comments due</b></span>
+      <span><i className="mk eff" /><b>FERC ruling needed</b></span>
+      <span><i className="mk asked" /><b>Proposed</b> waiting on FERC</span>
+      <span><i className="mk force" /><b>Approved</b></span>
+      <span><i className="mk ahead" /><b>Planned</b> not filed yet</span>
+    </div>
+  )
+}
 
 const since = (at: string) => (ago(at) === 'now' ? 'just now' : `${ago(at)} ago`)
 const NEWS = { accepted: 'FERC accepted this', partly: 'FERC accepted part of this', rejected: 'FERC rejected this', withdrawn: 'This filing was withdrawn', answered: 'FERC’s questions were answered', deficient: 'FERC asked for more' }
@@ -82,14 +108,14 @@ function Changes({ items, dates, open }: { items: LiveItem[]; dates: LoadDates; 
 }
 
 // ---------- next up ----------
-interface Due { key: string; d: string; when: string; area: LoadArea; t: string; sub?: string; to: Pick; soft?: boolean }
+interface Due { key: string; d: string; when: string; area: LoadArea; t: string; sub?: string; to: Pick; soft?: boolean; k: string }
 function nextDates(items: LiveItem[], dockets: LoadDocket[], now: number): Due[] {
   const out: Due[] = []
-  for (const i of items) for (const s of i.steps) if (s.key && startOf(s.from) > now) out.push({ key: i.id + s.t, d: s.from, when: span(s), area: i.area, t: s.t, sub: i.name, to: { item: i.id }, soft: s.soft })
+  for (const i of items) for (const s of i.steps) if (s.key && startOf(s.from) > now) out.push({ key: i.id + s.t, d: s.from, when: span(s), area: i.area, t: s.t, sub: i.name, to: { item: i.id }, soft: s.soft, k: standText(standing(i, s, now), i) })
   // one operator's cases with the same deadline make one entry
   const due = new Map<string, LoadDocket[]>()
   for (const x of dockets) if (x.due && undecided(x.status) && endOf(x.due) > now) due.set(`${x.due}|${x.area}`, [...(due.get(`${x.due}|${x.area}`) ?? []), x])
-  for (const [key, list] of due) out.push({ key, d: list[0].due!, when: dayText(list[0].due!), area: list[0].area, t: `Comments due${list.length > 1 ? ` in ${list.length} cases` : ''}`, sub: list.length > 1 ? list.map((x) => x.docket).join(', ') : (LOAD_DOCKETS[list[0].docket]?.name ?? list[0].docket), to: { docket: list[0].docket } })
+  for (const [key, list] of due) out.push({ key, d: list[0].due!, when: dayText(list[0].due!), area: list[0].area, t: `Comments due${list.length > 1 ? ` in ${list.length} cases` : ''}`, sub: list.length > 1 ? list.map((x) => x.docket).join(', ') : (LOAD_DOCKETS[list[0].docket]?.name ?? list[0].docket), to: { docket: list[0].docket }, k: 'FERC step' })
   // an exact day before a month that starts then
   return out.sort((a, b) => startOf(a.d) - startOf(b.d) || b.d.length - a.d.length)
 }
@@ -102,6 +128,7 @@ function NextUp({ list, open }: { list: Due[]; open: Open }) {
           <small>{x.when}{x.soft && ' (target)'}</small>
           <b>{x.t}</b>
           <span>{areaName(x.area)}: {x.sub}</span>
+          <em>{x.k}</em>
           {x.d.length > 7 && <i>{daysTo(x.d) === 0 ? 'Today' : daysTo(x.d) === 1 ? '1 day' : `${daysTo(x.d)} days`}</i>}
         </button>
       ))}
@@ -110,7 +137,7 @@ function NextUp({ list, open }: { list: Due[]; open: Open }) {
 }
 
 // ---------- the board ----------
-interface Mark { key: string; a: number; b: number; t: string; title: string; past?: boolean; soft?: boolean; shape: 'bar' | 'pt' | 'due' | 'eff'; k?: StepKind; /** the shape says it all, so it needs no name beside it */ mute?: boolean }
+interface Mark { key: string; a: number; b: number; t: string; title: string; past?: boolean; shape: 'bar' | 'pt' | 'due' | 'eff'; k: Standing }
 const CHAR = 6.2
 /** Puts marks on as few lines as they fit, three at most for the sake of a name; a name with no room is left to the card. */
 function place(marks: Mark[], W: number) {
@@ -128,7 +155,7 @@ function place(marks: Mark[], W: number) {
       return { m, k, label: 'in' as const }
     }
     // a name beside the mark, if the next mark leaves room or a second line is open
-    if (!m.past && !m.mute) {
+    if (!m.past) {
       const k = free(m.a, m.b + wide, 3)
       if (k >= 0) {
         ends[k] = m.b + wide
@@ -170,9 +197,9 @@ function Board({ items, every: whole, all, by, sel, open, only }: { items: LiveI
     ...i.steps.filter((s) => loadStepEnd(s) > t0 && startOf(s.from) < t1).map((s): Mark => {
       const a = x(startOf(s.from))
       const pt = !s.to
-      return { key: s.from + s.t, a: pt ? Math.max(0, a - 6) : a, b: pt ? Math.max(0, a - 6) + 12 : Math.max(a + 7, x(loadStepEnd(s)) - 2), t: s.t, title: `${span(s)}${s.soft ? ' (target)' : ''}: ${s.t}`, past: loadStepEnd(s) <= now, soft: s.soft, shape: pt ? 'pt' : 'bar', k: s.k }
+      return { key: s.from + s.t, a: pt ? Math.max(0, a - 6) : a, b: pt ? Math.max(0, a - 6) + 12 : Math.max(a + 7, x(loadStepEnd(s)) - 2), t: s.t, title: `${span(s)}${s.soft ? ' (target)' : ''}: ${s.t}. ${standText(standing(i, s, now), i)}`, past: loadStepEnd(s) <= now, shape: pt ? 'pt' : 'bar', k: standing(i, s, now) }
     }),
-    ...docketDates(i.dockets ?? [], by, now).filter((d) => startOf(d.d) < t1).map((d): Mark => ({ key: d.k + d.d, a: Math.max(0, x(startOf(d.d)) - 6), b: Math.max(0, x(startOf(d.d)) - 6) + 12, t: DATE_LABEL[d.k], title: `${dayText(d.d)}: ${DATE_LABEL[d.k]}, ${d.dockets.join(', ')}`, shape: d.k, mute: ahead(i).some((s) => startOf(s.from) < t1) })),
+    ...docketDates(i.dockets ?? [], by, now).filter((d) => startOf(d.d) < t1).map((d): Mark => ({ key: d.k + d.d, a: Math.max(0, x(startOf(d.d)) - 6), b: Math.max(0, x(startOf(d.d)) - 6) + 12, t: dateLabel(d, by), title: `${dayText(d.d)}: ${dateLabel(d, by)}, ${d.dockets.join(', ')}`, shape: d.k, k: 'reg' })),
   ]
   /** For a track with nothing left on the chart: its first date past the edge, or who it waits on. */
   const quiet = (i: LiveItem) => {
@@ -183,23 +210,27 @@ function Board({ items, every: whole, all, by, sel, open, only }: { items: LiveI
   return (
     <div className={wide ? 'cur-ll-board' : 'cur-ll-board narrow'} ref={box}>
       <div className="ctl">
-        <div className="key">
-          {(Object.keys(LOAD_STEP) as StepKind[]).map((k) => <span key={k}><i style={{ background: KIND[k] }} />{LOAD_STEP[k]}</span>)}
-          <span><i className="due" />Comments due</span>
-          <span><i className="eff" />Asked to start</span>
-        </div>
+        <StandKey />
         <div className="cur-seg" role="group" aria-label="Time shown">
           <button aria-pressed={!far} onClick={() => setFar(false)}>18 months</button>
           <button aria-pressed={far} onClick={() => setFar(true)}>To {new Date(Math.max(...whole.flatMap((i) => i.steps.map(loadStepEnd))) - 2 * DAY).getUTCFullYear()}</button>
         </div>
       </div>
-      <div className="axis" style={{ marginInlineStart: side }}>
-        {ticks.map((t, n) => x(t) < W - 26 && (
-          <span key={t} style={{ left: x(t) }}>
-            {new Date(t).toLocaleDateString([], { month: 'short', timeZone: 'UTC' })}
-            {(new Date(t).getUTCMonth() === 0 || n === 0) && ` ’${String(new Date(t).getUTCFullYear()).slice(2)}`}
-          </span>
-        ))}
+      <div className="field">
+      <div className="axis" aria-hidden="true">
+        <div style={{ marginInlineStart: side }}>
+          {ticks.map((t, n) => x(t) < W - 26 && (t < now ? x(now) - x(t) > 50 : x(t) - x(now) > 40) && (
+            <span key={t} style={{ left: x(t) }}>
+              {new Date(t).toLocaleDateString([], { month: 'short', timeZone: 'UTC' })}
+              {(new Date(t).getUTCMonth() === 0 || n === 0) && ` ’${String(new Date(t).getUTCFullYear()).slice(2)}`}
+            </span>
+          ))}
+          <span className="today" style={{ left: x(now) }}>Today</span>
+        </div>
+      </div>
+      <div className="months" aria-hidden="true" style={{ insetInlineStart: side }}>
+        {ticks.map((t) => <i key={t} className={new Date(t).getUTCMonth() === 0 ? 'year' : ''} style={{ left: x(t) }} />)}
+        <i className="now" style={{ left: x(now) }} />
       </div>
       {LOAD_AREAS.map(([a, name]) => {
         const mine = items.filter((i) => i.area === a)
@@ -209,7 +240,7 @@ function Board({ items, every: whole, all, by, sel, open, only }: { items: LiveI
         return (
           <section key={a} aria-label={name}>
             <h3>
-              {name}
+              <span>{name}</span>
               {shown.length < mine.length && <button onClick={() => only(a)}>{mine.length - shown.length} more</button>}
             </h3>
             {shown.map((i) => {
@@ -222,10 +253,8 @@ function Board({ items, every: whole, all, by, sel, open, only }: { items: LiveI
                     <small className={dead(i) ? 'dead' : i.state}>{stateOf(i)}</small>
                   </span>
                   <span className="track" style={{ height: h }}>
-                    {ticks.map((t) => <i key={t} className="grid" style={{ left: x(t) }} />)}
-                    <i className="now" style={{ left: x(now) }} />
                     {placed.map(({ m, k, label }) => (
-                      <span key={m.key} title={m.title} className={`${m.shape}${m.past ? ' past' : ''}${m.soft && m.shape === 'bar' ? ' soft' : ''}`} style={{ top: k * 17 + (m.shape === 'bar' ? 3 : 4), left: m.a, width: m.b - m.a, ...(m.k && { '--c': KIND[m.k] }) } as React.CSSProperties}>
+                      <span key={m.key} title={m.title} className={`${m.shape} ${m.k}${m.past ? ' past' : ''}`} style={{ top: k * 17 + (m.shape === 'bar' ? 3 : 4), left: m.a, width: m.b - m.a, '--c': STAND[m.k] } as React.CSSProperties}>
                         {label === 'in' && m.t}
                       </span>
                     ))}
@@ -238,6 +267,49 @@ function Board({ items, every: whole, all, by, sel, open, only }: { items: LiveI
           </section>
         )
       })}
+      </div>
+    </div>
+  )
+}
+
+// ---------- the same dates in order, down the page ----------
+interface Stop { key: string; a: number; b: number; when: string; t: string; sub: string; area: LoadArea; soft?: boolean; shape: 'pt' | 'due' | 'eff'; k: Standing; stand: string; to: Pick }
+function ByDate({ items, dockets, by, open, sel }: { items: LiveItem[]; dockets: LoadDocket[]; by: Map<string, LoadDocket>; open: Open; sel?: string }) {
+  const now = Date.now()
+  const list: Stop[] = items.flatMap((i) => i.steps.filter((s) => loadStepEnd(s) > now).map((s): Stop => {
+    const k = standing(i, s, now)
+    return { key: i.id + s.t, a: startOf(s.from), b: loadStepEnd(s), when: span(s), t: s.t, sub: i.name, area: i.area, soft: s.soft, shape: 'pt', k, stand: standText(k, i), to: { item: i.id } }
+  }))
+  // one operator's cases with the same date make one entry
+  for (const a of new Set(dockets.map((x) => x.area)))
+    for (const d of docketDates(dockets.filter((x) => x.area === a).map((x) => x.docket), by, now))
+      list.push({ key: a + d.k + d.d, a: startOf(d.d), b: endOf(d.d), when: dayText(d.d), t: `${dateLabel(d, by)}${d.dockets.length > 1 ? ` in ${d.dockets.length} cases` : ''}`, sub: d.dockets.map((x) => (d.dockets.length > 1 ? x : (LOAD_DOCKETS[x]?.name ?? x))).join(', '), area: a, shape: d.k, k: 'reg', stand: 'FERC step', to: { docket: d.dockets[0] } })
+  const months = new Map<string, Stop[]>()
+  for (const x of list.sort((p, q) => p.a - q.a || p.b - q.b)) {
+    const m = x.a <= now ? 'Under way' : new Date(x.a).toLocaleDateString([], { month: 'long', year: 'numeric', timeZone: 'America/New_York' })
+    months.set(m, [...(months.get(m) ?? []), x])
+  }
+  return (
+    <div className="cur-ll-down">
+      <StandKey />
+      {[...months].map(([m, mine]) => (
+        <section key={m} aria-label={m}>
+          <h3>{m}</h3>
+          <ol>
+            {mine.map((x) => (
+              <li key={x.key}>
+                <i className={`mk ${x.shape === 'pt' ? x.k : x.shape}`} />
+                <button className={'item' in x.to && x.to.item === sel ? 'on' : ''} onClick={() => open(x.to)} aria-haspopup="dialog">
+                  <small>{x.when}{x.soft && ' (target)'}</small>
+                  <b>{x.t}</b>
+                  <span>{areaName(x.area)}: {x.sub}</span>
+                  <span className={`cur-ll-k ${x.k}`} style={{ '--c': STAND[x.k] } as React.CSSProperties}>{x.stand}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ))}
     </div>
   )
 }
@@ -292,6 +364,7 @@ function Studies({ area, items, open }: { area: LoadArea | ''; items: LiveItem[]
           </span>
         </button>
       ))}
+      <p className="cur-ll-key"><span><i style={{ background: KIND.study }} />Study</span><span><i style={{ background: KIND.input }} />Customer decides</span></p>
       <p className="cur-note"><i className="ferc" /> FERC suggested {FERC_DAYS[0]} to {FERC_DAYS[1]} days. The size under each name is the smallest load the process covers. A faded end is the longest the source allows. Months are drawn as 30.4 days.</p>
     </div>
   )
@@ -365,12 +438,18 @@ function Split({ s }: { s: NonNullable<LiveItem['split']> }) {
     </div>
   )
 }
+/** A date the ways documents write it, for finding its place in them. */
+const spoken = (d: string) => {
+  const [y, m, day] = d.split('-').map(Number)
+  const at = new Date(Date.UTC(y, m - 1, day || 1))
+  return ['long', 'short'].map((month) => at.toLocaleDateString('en-US', { month: month as 'long', ...(day && { day: 'numeric' }), year: 'numeric', timeZone: 'UTC' }))
+}
 function Dates({ i, by }: { i: LiveItem; by: Map<string, LoadDocket> }) {
   const [all, setAll] = useState(false)
   const now = Date.now()
   const rows = [
-    ...i.steps.map((s: LiveStep) => ({ key: s.from + s.t, at: startOf(s.from), end: loadStepEnd(s), when: span(s), t: s.t, note: s.note, soft: s.soft, u: s.u, k: s.k as StepKind | undefined, shape: '', was: s.was, auto: s.auto })),
-    ...docketDates(i.dockets ?? [], by, now).map((d) => ({ key: d.k + d.d, at: startOf(d.d), end: endOf(d.d), when: dayText(d.d), t: `${DATE_LABEL[d.k]}: ${d.dockets.join(', ')}`, note: undefined, soft: false, u: documentUrl((d.k === 'due' ? by.get(d.dockets[0])!.dueBy : by.get(d.dockets[0])!.id) ?? by.get(d.dockets[0])!.id), k: undefined, shape: d.k, was: undefined, auto: undefined })),
+    ...i.steps.map((s: LiveStep) => ({ key: s.from + s.t, at: startOf(s.from), end: loadStepEnd(s), when: span(s), t: s.t, note: s.note, soft: s.soft, u: s.u, k: standing(i, s, now), shape: '', was: s.was, auto: s.auto, find: [...(s.find ? [s.find] : []), ...(s.auto?.u === s.u ? [s.auto.quote] : []), ...spoken(s.from)] })),
+    ...docketDates(i.dockets ?? [], by, now).map((d) => ({ key: d.k + d.d, at: startOf(d.d), end: endOf(d.d), when: dayText(d.d), t: `${dateLabel(d, by)}: ${d.dockets.join(', ')}`, note: undefined, soft: false, u: documentUrl((d.k === 'due' ? by.get(d.dockets[0])!.dueBy : by.get(d.dockets[0])!.id) ?? by.get(d.dockets[0])!.id), k: 'reg' as Standing, shape: d.k, was: undefined, auto: undefined, find: spoken(d.d) })),
   ].sort((a, b) => a.at - b.at || a.end - b.end)
   const past = rows.filter((r) => r.end <= now)
   const ahead = rows.filter((r) => r.end > now)
@@ -382,10 +461,11 @@ function Dates({ i, by }: { i: LiveItem; by: Map<string, LoadDocket> }) {
       <ol>
         {[...(few || all ? past : []), ...ahead].map((r) => (
           <li key={r.key} className={r.end <= now ? 'past' : r.at <= now ? 'live' : ''}>
-            <i className={r.shape} style={r.k && { background: KIND[r.k] }} />
+            <i className={`mk ${r.shape || (r.k === 'done' ? 'past' : r.k)}`} />
             <div>
               <small>{r.when}{r.soft ? (r.end <= now ? ' (target, now past)' : ' (target)') : ''}{r.at <= now && r.end > now ? ' · under way' : ''}</small>
-              <ExtLink href={r.u}>{r.t}</ExtLink>
+              <DocLink href={r.u} title={`${i.name}: ${r.t}`} find={r.find}>{r.t}</DocLink>
+              {r.k !== 'done' && <Stand k={r.k} i={i} />}
               {r.note && <p>{r.note}</p>}
               {r.was && <p className="was">Moved from <s>{span(r.was)}</s> by “{r.auto!.t}”, {dayText(r.auto!.d)}: “{r.auto!.quote}”</p>}
             </div>
@@ -406,9 +486,9 @@ function ItemCard({ i, all, by, dates, open }: { i: LiveItem; all: LiveItem[]; b
     <>
       <p className="tags"><span className={`cur-ll-state ${dead(i) ? 'dead' : i.state}`}>{stateOf(i)}</span>{areaName(i.area)} · {LOAD_TOPICS[i.topic]}</p>
       <h2>{i.name}</h2>
-      {i.news && <p className="news"><ExtLink href={i.news.u}>{NEWS[i.news.status]} on {dayText(i.news.d)}</ExtLink>{dead(i) ? '. Its later dates are unlikely to hold.' : '.'} The text below was written before that.</p>}
+      {i.news && <p className="news"><DocLink href={i.news.u} title={`${i.name}: ${NEWS[i.news.status]}`}>{NEWS[i.news.status]} on {dayText(i.news.d)}</DocLink>{dead(i) ? '. Its later dates are unlikely to hold.' : '.'} The text below was written before that.</p>}
       <p>{i.what}</p>
-      {lead && <p className="lead"><i style={{ background: KIND[lead.k] }} /><span><b>{now.on ? 'Now' : `Next, ${span(lead)}`}</b> {lead.t}{now.on && `, through ${dayText(lead.to!)}`}</span></p>}
+      {lead && <p className="lead"><i className={`mk ${standing(i, lead as LiveStep, Date.now())}`} /><span><b>{now.on ? 'Now' : `Next, ${span(lead)}`}</b> {lead.t}{now.on && `, through ${dayText(lead.to!)}`}</span></p>}
       {i.facts && <dl>{i.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
       <h4>Dates</h4>
       <Dates key={i.id} i={i} by={by} />
@@ -416,7 +496,7 @@ function ItemCard({ i, all, by, dates, open }: { i: LiveItem; all: LiveItem[]; b
       {i.docs.length > 0 && (
         <>
           <h4>Posted since {dayText(LOADS_READ)}</h4>
-          <ul className="cur-mini">{i.docs.map((d) => <li key={d.u}><small>{dayText(d.d)}</small> <ExtLink href={d.u}>{d.t}</ExtLink></li>)}</ul>
+          <ul className="cur-mini">{i.docs.map((d) => <li key={d.u}><small>{dayText(d.d)}</small> <DocLink href={d.u} title={d.t}>{d.t}</DocLink></li>)}</ul>
         </>
       )}
       {cases.length > 0 && (
@@ -426,7 +506,7 @@ function ItemCard({ i, all, by, dates, open }: { i: LiveItem; all: LiveItem[]; b
         </div>
       )}
       {see && <button className="cur-follow" onClick={() => open({ item: see.id })}>See also: {see.name}</button>}
-      <p className="cur-note">From {i.sources.map((s, n) => <span key={s.u}>{n > 0 && '; '}<ExtLink href={s.u}>{s.t}</ExtLink></span>)}. Written on {dayText(LOADS_READ)}. {w.auto > 0 ? `${w.auto === w.ahead ? (w.auto === 1 ? 'Its coming date updates' : 'All its coming dates update') : `${w.auto} of its ${w.ahead} coming dates update`} when ${i.area === 'ERCOT' ? 'ERCOT posts a new schedule' : i.id === 'bpa' ? 'Bonneville posts new workshop slides' : 'the operator files a new one'}${checked ? `, last checked ${since(checked)}` : ''}.` : w.ahead > 0 ? 'Its dates do not update on their own.' : ''}</p>
+      <p className="cur-note">From {i.sources.map((s, n) => <span key={s.u}>{n > 0 && '; '}<DocLink href={s.u} title={s.t}>{s.t}</DocLink></span>)}. Written on {dayText(LOADS_READ)}. {w.auto > 0 ? `${w.auto === w.ahead ? (w.auto === 1 ? 'Its coming date updates' : 'All its coming dates update') : `${w.auto} of its ${w.ahead} coming dates update`} when ${i.area === 'ERCOT' ? 'ERCOT posts a new schedule' : i.id === 'bpa' ? 'Bonneville posts new workshop slides' : 'the operator files a new one'}${checked ? `, last checked ${since(checked)}` : ''}.` : w.ahead > 0 ? 'Its dates do not update on their own.' : ''}</p>
     </>
   )
 }
@@ -438,20 +518,20 @@ function DocketCard({ x, all, open, go }: { x: LoadDocket; all: LiveItem[]; open
     <>
       <p className="tags"><Status x={x} />{areaName(x.area)}{x.topic && ` · ${LOAD_TOPICS[x.topic]}`}</p>
       <h2>{nameOf(x)}</h2>
-      <p><ExtLink href={docketUrl(x.docket)}>{x.docket}</ExtLink>{x.who && ` · ${x.who}`}</p>
+      <p><DocLink href={docketUrl(x.docket)} title={x.docket}>{x.docket}</DocLink>{x.who && ` · ${x.who}`}</p>
       <dl>
         <div><dt>Opened</dt><dd>{dayText(x.filed)}</dd></div>
         {x.eff && <div><dt>Asked to start</dt><dd>{dayText(x.eff)}</dd></div>}
-        {x.due && <div><dt>{endOf(x.due) > Date.now() ? 'Comments due' : 'Comments were due'}</dt><dd>{x.dueBy ? <ExtLink href={documentUrl(x.dueBy)}>{dayText(x.due)}</ExtLink> : dayText(x.due)}</dd></div>}
+        {x.due && <div><dt>{endOf(x.due) > Date.now() ? 'Comments due' : 'Comments were due'}</dt><dd>{x.dueBy ? <DocLink href={documentUrl(x.dueBy)} title={`Comment deadline, ${x.docket}`} find={spoken(x.due)}>{dayText(x.due)}</DocLink> : dayText(x.due)}</dd></div>}
         <div><dt>On file</dt><dd>{plural(x.comments, 'comment')}, {plural(x.protests, 'protest')}, {plural(x.interventions, 'intervention')}</dd></div>
       </dl>
       <h4>What was filed</h4>
-      <p><ExtLink href={documentUrl(x.id)}>{x.title}</ExtLink></p>
-      {x.by && <><h4>What decides its status</h4><p><small>{dayText(x.by.d)}</small><br /><ExtLink href={documentUrl(x.by.id)}>{x.by.t}</ExtLink></p></>}
+      <p><DocLink href={documentUrl(x.id)} title={x.title}>{x.title}</DocLink></p>
+      {x.by && <><h4>What decides its status</h4><p><small>{dayText(x.by.d)}</small><br /><DocLink href={documentUrl(x.by.id)} title={x.by.t}>{x.by.t}</DocLink></p></>}
       {items.length > 0 && <div className="cur-row">{items.map((i) => <button key={i.id} className="cur-follow" onClick={() => open({ item: i.id })}>{i.name}</button>)}</div>}
       <h4>Newest documents</h4>
       <ul className="cur-mini">
-        {x.recent.map((d) => <li key={d.id}><small>{dayText(d.d)}</small> <ExtLink href={documentUrl(d.id)}>{d.t}</ExtLink></li>)}
+        {x.recent.map((d) => <li key={d.id}><small>{dayText(d.d)}</small> <DocLink href={documentUrl(d.id)} title={d.t}>{d.t}</DocLink></li>)}
       </ul>
       <div className="cur-row">
         <button className={mine ? 'cur-follow on' : 'cur-follow'} aria-pressed={mine} onClick={() => toggleDocket(x.docket)}>{mine ? 'Following' : 'Follow docket'}</button>
@@ -489,6 +569,7 @@ function Sheet({ label, close, children }: { label: string; close: () => void; c
   )
 }
 
+let lastView: 'region' | 'date' = 'region'
 export function LargeLoads({ go }: { go: (r: string) => void }) {
   const loads = useLoads()
   const dates = useLoadDates()
@@ -500,6 +581,7 @@ export function LargeLoads({ go }: { go: (r: string) => void }) {
   })
   const [area, setArea] = useState<LoadArea | ''>('')
   const [topic, setTopic] = useState<LoadTopic | ''>('')
+  const [view, setView] = useState(lastView)
   // each card opened from another can go back to it
   const [trail, setTrail] = useState<Pick[]>(asked ? [asked] : [])
   const [box, width] = useWidth<HTMLDivElement>(0)
@@ -538,9 +620,14 @@ export function LargeLoads({ go }: { go: (r: string) => void }) {
     </div>
   )
   const board = (
-    <Mod title="Every region on one timeline" note="Tap a track for its dates, study steps and documents">
-      {items.length ? <Board items={items} every={every} all={!area} by={by} sel={item?.id} open={open} only={setArea} /> : <p className="cur-note">Nothing on file for this pairing. Try all topics.</p>}
-      <p className="cur-note">A striped bar is a target or an estimate. ERCOT’s and Bonneville’s slide decks and the operators’ FERC filings are checked for new dates several times a day. Each card says which of its dates update on their own.</p>
+    <Mod title="Every region on one timeline" note={view === 'region' ? 'Tap a track for its dates, study steps and documents' : 'Every coming date in order. Tap one for its documents'}>
+      <div className="cur-seg cur-ll-view" role="group" aria-label="Arrange by">
+        {([['region', 'By region'], ['date', 'By date']] as const).map(([v, l]) => <button key={v} aria-pressed={view === v} onClick={() => setView((lastView = v))}>{l}</button>)}
+      </div>
+      {!items.length ? <p className="cur-note">Nothing on file for this pairing. Try all topics.</p>
+        : view === 'region' ? <Board items={items} every={every} all={!area} by={by} sel={item?.id} open={open} only={setArea} />
+        : <ByDate items={items} dockets={dockets} by={by} open={open} sel={item?.id} />}
+      <p className="cur-note">FERC’s answer to a filing is needed by the start date it asks for. When FERC accepts or rejects one, its dates change here on their own. ERCOT answers to the Texas PUC instead. ERCOT’s and Bonneville’s slide decks and the operators’ FERC filings are checked for new dates several times a day.</p>
     </Mod>
   )
   const studies = (
@@ -555,6 +642,7 @@ export function LargeLoads({ go }: { go: (r: string) => void }) {
     </Mod>
   )
   return (
+    <DocsProvider>
     <div className="screen cur-loads" ref={box}>
       <div className="cur-ll-filters">
         <div className="chips" role="group" aria-label="Region">
@@ -585,5 +673,6 @@ export function LargeLoads({ go }: { go: (r: string) => void }) {
       {cases}
       {width > 0 && !beside && trail.length > 0 && card && <Sheet label={item?.name ?? docket?.docket ?? ''} close={() => setTrail([])}>{card}</Sheet>}
     </div>
+    </DocsProvider>
   )
 }

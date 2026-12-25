@@ -46,7 +46,7 @@ export interface Cycle {
 const ERCOT_RPG = 'https://www.ercot.com/committees/other/rpg'
 const ERCOT_NEEDS = 'https://www.ercot.com/files/docs/2026/12/21/2026-Report-on-Existing-and-Potential-Electric-System-Constraints-and-Needs.pptx'
 const ERCOT_STATUS = 'https://www.ercot.com/files/docs/2026/12/14/3.-Ongoing-Regional-Planning-Group-RPG-Submission-Status-Updates-2026-Economic-Study.pdf'
-const ERCOT_BATCH = 'https://www.ercot.com/files/docs/2026/12/17/9.-ERCOT_Batch_Zero_Verification_PUC_OM_2026-12-17-FINAL.pptx'
+const ERCOT_BATCH = 'https://www.ercot.com/files/docs/2026/12/17/ERCOT_Batch_Zero_Verification_PUC_OM_2026-12-17.pdf'
 const ERCOT_RULES = 'https://www.ercot.com/files/docs/2026/11/30/11-Interconnection-and-Grid-Analysis-Update.pdf'
 const ERCOT_CTP = 'https://www.ercot.com/files/docs/2026/11/30/10-System-Planning-and-Weatherization-Update.pdf'
 const NYISO_PSC = 'https://www.iso-ne.com/static-assets/documents/100042/2026-12-11_a2.3_nyiso_updates_on_comprehensive_system_planning_process.pdf'

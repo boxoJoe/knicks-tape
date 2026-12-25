@@ -23,6 +23,9 @@ if (typeof addEventListener === 'function')
     }
   })
 
+// What is open, the newest last: a document over a card over a list closes one at a time.
+const stack: object[] = []
+
 export function useBackToClose(open: boolean, onClose: () => void) {
   const close = useRef(onClose)
   close.current = onClose
@@ -31,13 +34,16 @@ export function useBackToClose(open: boolean, onClose: () => void) {
     if (!open) return
     history.pushState({ ...(history.state ?? {}), kt: MARK }, '')
     let popped = false
+    const me = {}
+    stack.push(me)
+    const onTop = () => stack.at(-1) === me
     const onPop = () => {
-      if (skip) return
+      if (skip || !onTop()) return
       popped = true
       close.current()
     }
     const goBack = () => {
-      if (history.state?.kt === MARK) history.back() // onPop then closes
+      if (onTop() && history.state?.kt === MARK) history.back() // onPop then closes
     }
 
     let startX = -1
@@ -60,6 +66,7 @@ export function useBackToClose(open: boolean, onClose: () => void) {
     document.addEventListener('touchstart', down, { passive: true })
     document.addEventListener('touchend', up, { passive: true })
     return () => {
+      stack.splice(stack.indexOf(me), 1)
       removeEventListener('popstate', onPop)
       document.removeEventListener('touchstart', down)
       document.removeEventListener('touchend', up)
