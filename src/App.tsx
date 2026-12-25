@@ -44,14 +44,14 @@ const { GiantsGameDay, GiantsSchedule, GiantsStandings, GiantsScores, GiantsRost
 const { Ballpark, NyySchedule, NyyStandings, NyyStats, NyyMoves, NyyScores } = apps.nyy.screens
 const { Briefing, RegisterRail, Wire, Opinion, Congress, Hearings, Elections, World, Signals } = apps.register.screens
 const { StripAll, StripClassics, StripNews, StripRail, StripToday } = apps.strip.screens
-const { CurrentsToday, Grid, Dockets, Meetings, Planning, LargeLoads, Brattle, News, NewsRail } = apps.currents.screens
+const { CurrentsToday, Grid, Dockets, Meetings, Planning, Baaja, LargeLoads, Brattle, News, NewsRail } = apps.currents.screens
 const { SnapGame, SnapScores, SnapSchedule, SnapStandings, SnapTeams, SnapStats, SnapFans, SnapMoves } = apps.snap.screens
 const { NbaBeat, NbaRail, NbaToday, NbaWatch, NbaScores, NbaGame, NbaSchedule, NbaInjuries, NbaStandings, NbaStats, NbaPlayers } = apps.nba.screens
 const { Tides, Mine, Find, Month, Live, Flow, Plan, RiptidePrefs } = apps.riptide.screens
 
 type Route =
   | 'search' | 'ufc-search' | 'golf-search' | 'nyg-search' | 'nyy-search' | 'reg-search' | 'cur-search'
-  | 'cur' | 'cur-map' | 'cur-grid' | 'cur-dockets' | 'cur-meetings' | 'cur-planning' | 'cur-loads' | 'cur-brattle' | 'cur-news' | 'cur-beat' | 'cur-saved' | 'cur-sources'
+  | 'cur' | 'cur-map' | 'cur-grid' | 'cur-dockets' | 'cur-meetings' | 'cur-planning' | 'cur-baaja' | 'cur-loads' | 'cur-brattle' | 'cur-news' | 'cur-beat' | 'cur-saved' | 'cur-sources'
   | 'today' | 'wire' | 'scores' | 'watch' | 'beat' | 'schedule' | 'league' | 'game' | 'team' | 'rumors' | 'saved' | 'sources'
   | 'ufc' | 'ufc-fight' | 'ufc-events' | 'ufc-beat' | 'ufc-watch' | 'ufc-rankings' | 'ufc-fighters' | 'ufc-picks' | 'ufc-rumors' | 'ufc-saved' | 'ufc-sources'
   | 'golf' | 'golf-board' | 'golf-schedule' | 'golf-standings' | 'golf-tgl' | 'golf-gear' | 'golf-watch' | 'golf-beat' | 'golf-mine' | 'golf-saved' | 'golf-sources'
@@ -195,6 +195,7 @@ const CURRENTS_NAV: NavItem[] = [
   { id: 'cur-meetings', label: 'Meetings', icon: 'schedule', title: 'Stakeholder meetings' },
   { id: 'cur-brattle', label: 'Brattle', icon: 'briefcase', title: 'Brattle in the news' },
   { id: 'cur-planning', label: 'Planning', icon: 'tower', title: 'Transmission planning' },
+  { id: 'cur-baaja', label: 'BAAJA', icon: 'capitol', title: 'What BAAJA requires' },
   { id: 'cur-loads', label: 'Large loads', short: 'Loads', icon: 'plug', title: 'Large loads' },
   { id: 'cur-news', label: 'News', icon: 'wire', title: 'News' },
   { id: 'cur-beat', label: 'The beat', icon: 'chat', title: 'The beat' },
@@ -228,7 +229,7 @@ const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; ho
   nba: { nav: NBA_NAV, tabs: ['nba', 'nba-scores', 'nba-game', 'nba-search', 'nba-watch', 'nba-standings'], reader: ['nba', 'nba-search', 'nba-saved', 'nba-rumors'], home: 'nba' },
   nyy: { nav: NYY_NAV, tabs: ['nyy', 'nyy-search', 'nyy-game', 'nyy-schedule', 'nyy-stats', 'nyy-stove'], reader: ['nyy', 'nyy-search', 'nyy-saved', 'nyy-stove'], home: 'nyy' },
   register: { nav: REGISTER_NAV, tabs: ['reg', 'reg-search', 'reg-wire', 'reg-congress', 'reg-world', 'reg-signals'], reader: ['reg', 'reg-search', 'reg-wire', 'reg-opinion', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections', 'reg-saved'], home: 'reg' },
-  currents: { nav: CURRENTS_NAV, tabs: ['cur', 'cur-search', 'cur-map', 'cur-grid', 'cur-dockets', 'cur-brattle'], reader: ['cur', 'cur-search', 'cur-dockets', 'cur-meetings', 'cur-planning', 'cur-brattle', 'cur-news', 'cur-saved'], home: 'cur' },
+  currents: { nav: CURRENTS_NAV, tabs: ['cur', 'cur-search', 'cur-map', 'cur-grid', 'cur-dockets', 'cur-brattle'], reader: ['cur', 'cur-search', 'cur-dockets', 'cur-meetings', 'cur-planning', 'cur-baaja', 'cur-brattle', 'cur-news', 'cur-saved'], home: 'cur' },
   strip: { nav: STRIP_NAV, tabs: ['strip', 'strip-classics', 'strip-all', 'strip-news'], reader: ['strip', 'strip-news', 'strip-saved'], home: 'strip' },
   golf: { nav: GOLF_NAV, tabs: ['golf', 'golf-search', 'golf-board', 'golf-gear', 'golf-watch', 'golf-standings'], reader: ['golf', 'golf-search', 'golf-saved', 'golf-gear'], home: 'golf' },
   snap: { nav: SNAP_NAV, tabs: ['snap', 'snap-search', 'snap-scores', 'snap-game', 'snap-schedule', 'snap-standings'], reader: ['snap', 'snap-search', 'snap-saved', 'snap-moves'], home: 'snap' },
@@ -238,7 +239,7 @@ const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; ho
 
 
 // Inner display, landscape. Data-heavy sections use the whole screen until a story is opened beside them.
-const FULL_UNTIL_READ: Route[] = ['cur', 'cur-dockets', 'cur-meetings', 'cur-planning', 'cur-brattle', 'reg-opinion', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections']
+const FULL_UNTIL_READ: Route[] = ['cur', 'cur-dockets', 'cur-meetings', 'cur-planning', 'cur-baaja', 'cur-brattle', 'reg-opinion', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections']
 // Lists keep the reading pane; this is what it shows until a story is picked.
 const sideKind = (r: Route): SideKind => (/search$/.test(r) ? 'search' : /wire$/.test(r) ? 'wire' : /saved$/.test(r) ? 'saved' : /(rumors|moves|stove)$/.test(r) ? 'rumors' : 'news')
 
@@ -486,6 +487,8 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         return <Meetings open={open} activeId={story?.id} />
       case 'cur-planning':
         return <Planning open={open} activeId={story?.id} go={(r) => go(r as Route)} />
+      case 'cur-baaja':
+        return <Baaja open={open} activeId={story?.id} />
       case 'cur-loads':
         return <LargeLoads go={(r) => go(r as Route)} />
       case 'cur-brattle':

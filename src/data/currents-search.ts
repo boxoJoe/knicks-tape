@@ -8,6 +8,7 @@ import { hotOf, type HotData } from './currents-hot.ts'
 import { openCase, RATE_KIND, RATE_STATUS, type RatesData } from './currents-rates.ts'
 import { baseDocket, constraintKey, DOCKETS, isoById, ISOS, outageKey, PLANNING_REGIONS, type CurrentsData, type FercDoc, type IsoId, type Point } from './currents.ts'
 import { areaName, LOAD_ITEMS, LOAD_TOPICS } from './large-loads.ts'
+import { BAAJA, LAW_TOPICS } from './planning-cycles.ts'
 import { TX_STATUS, type PlacedProject, type PlanningData } from './planning.ts'
 
 export type Group = 'page' | 'price' | 'grid' | 'wire' | 'fac' | 'docket' | 'rate' | 'project' | 'plan' | 'meeting'
@@ -29,6 +30,7 @@ export type To =
   | { go: 'meeting'; id: string }
   | { go: 'plan'; view: 'regions' | 'projects' | 'rates' | 'news' }
   | { go: 'load'; item: string }
+  | { go: 'baaja'; id: string }
   | { go: 'screen'; route: string }
   | { go: 'read'; doc: FercDoc }
   | { go: 'link'; url: string }
@@ -75,7 +77,8 @@ const SCREENS: [string, string, To][] = [
   ['FERC dockets and deadlines', 'ferc dockets comment deadlines rules hot filings open meeting', { go: 'screen', route: 'cur-dockets' }],
   ['Transmission formula rates', 'formula rates roe return on equity incentives revenue requirement rate cases', { go: 'plan', view: 'rates' }],
   ['Planned transmission projects', 'planned transmission projects lines construction cost', { go: 'plan', view: 'projects' }],
-  ['Planning regions and Order No. 1920', 'planning regions order 1920 timeline studies baaja bipartisan american affordability and jobs act deadlines interregional', { go: 'plan', view: 'regions' }],
+  ['Planning regions and Order No. 1920', 'planning regions order 1920 timeline studies interregional', { go: 'plan', view: 'regions' }],
+  ['What BAAJA requires', 'baaja bipartisan american affordability and jobs act law deadlines statute legislative text hr 2347 permitting', { go: 'baaja', id: '' }],
   ['Large loads', 'large loads data centers computing interconnection study times colocation co-located curtailment timeline batch hill lars', { go: 'screen', route: 'cur-loads' }],
   ['Stakeholder meetings', 'stakeholder meetings committees calendar', { go: 'screen', route: 'cur-meetings' }],
   ['Utilities outside the markets', 'utilities outside markets southeast west demand', { go: 'grid', ask: { section: 'outside' } }],
@@ -152,6 +155,7 @@ export function buildIndex({ cur, hot, rates, planning, followed }: Sources): En
   for (const c of rates.cases) add({ key: `rate|${c.docket}`, group: 'rate', title: c.utility, sub: some(c.docket, RATE_KIND[c.kind], RATE_STATUS[c.status], `filed ${day(c.filed)}`), value: c.asks.find((a) => a.k === 'roe' || a.k === 'base')?.v, words: `${docketWords(c.docket)} ${c.title} ${isoWords(c.region)} transmission formula rate case roe`, lift: (openCase(c.status) ? 2.5 : 0) + (c.asks.length ? 1 : 0), to: { go: 'rate', docket: c.docket } })
   for (const r of rates.pjm?.rows ?? []) add({ key: `atrr|${r.owner}`, group: 'rate', title: `${r.owner}, yearly transmission revenue`, sub: 'PJM owners’ revenue requirements', value: money(r.atrr), words: 'atrr collect', to: { go: 'rate', docket: 'atrr' } })
 
+  for (const b of BAAJA) add({ key: `baaja|${b.id}`, group: 'plan', title: b.t, sub: some('BAAJA', day(b.d), b.sec), words: `${b.s} ${b.who} ${LAW_TOPICS[b.topic]} ${b.what} bipartisan american affordability and jobs act deadline`, lift: 1, to: { go: 'baaja', id: b.id } })
   for (const i of LOAD_ITEMS) add({ key: `load|${i.id}`, group: 'plan', title: i.name, sub: some('Large loads', areaName(i.area), LOAD_TOPICS[i.topic]), words: `${isoWords(i.area)} ${(i.dockets ?? []).map(docketWords).join(' ')} ${i.what} data center`, lift: 2, to: { go: 'load', item: i.id } })
   for (const r of [...PLANNING_REGIONS, { id: 'ERCOT', name: 'ERCOT', area: 'Most of Texas' }]) add({ key: `reg|${r.id}`, group: 'plan', title: `${r.name} planning`, sub: r.area, words: `${isoWords(r.id)} region transmission order 1920`, lift: 2, to: { go: 'region', region: r.id } })
   for (const [id, r] of Object.entries(planning.regions)) {
