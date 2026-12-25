@@ -24,10 +24,12 @@ const VAULT = `${root}strip-full.enc.json`
 const PUBLIC = process.env.PUBLIC === '1'
 const READER_KEY = (process.env.READER_KEY ?? '').trim()
 const day = stripDay()
+// Bump when the list of sources changes, so the next build fetches again instead of waiting for midnight.
+const STAMP = `${day} v2`
 mkdirSync(CACHE, { recursive: true })
 
 const cached = (f: string) => `${CACHE}/strip-${f}`
-if (process.env.FORCE !== '1' && existsSync(cached('day.txt')) && readFileSync(cached('day.txt'), 'utf8').trim() === day && existsSync(cached('strip.json')) && existsSync(cached('snapshot.json'))) {
+if (process.env.FORCE !== '1' && existsSync(cached('day.txt')) && readFileSync(cached('day.txt'), 'utf8').trim() === STAMP && existsSync(cached('strip.json')) && existsSync(cached('snapshot.json'))) {
   copyFileSync(cached('strip.json'), OUT)
   copyFileSync(cached('snapshot.json'), SNAP)
   if (existsSync(cached('full.enc.json'))) copyFileSync(cached('full.enc.json'), VAULT)
@@ -165,6 +167,6 @@ copyFileSync(OUT, cached('strip.json'))
 if (existsSync(SNAP)) copyFileSync(SNAP, cached('snapshot.json'))
 rmSync(cached('full.enc.json'), { force: true })
 if (existsSync(VAULT)) copyFileSync(VAULT, cached('full.enc.json'))
-writeFileSync(cached('day.txt'), day)
+writeFileSync(cached('day.txt'), STAMP)
 console.log(report.join('\n'))
 console.log(`The Strip: ${Object.keys(web).length} webcomics for ${day}`)
