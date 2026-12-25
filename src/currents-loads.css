@@ -259,3 +259,41 @@
 .cur-doc .words .n { font-size: 0.8em; color: var(--muted); line-height: 1.45; }
 .cur-doc .words .pg { display: block; font-size: 12px; font-weight: 650; color: var(--muted); border-top: 1px solid var(--line); padding-top: 6px; margin: 1.4em 0 0.8em; }
 .cur-doc .words .hit { background: color-mix(in srgb, #f59e0b 26%, transparent); box-shadow: 0 0 0 5px color-mix(in srgb, #f59e0b 26%, transparent); border-radius: 3px; }
+
+/* studies already running: MISO's rounds and SPP's months */
+.cur-ll-run { --a: light-dark(#0e7490, #22b8d6); --b: light-dark(#5fb8cc, #0e7490); --c: light-dark(#cbd5e1, #334155); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 22px 28px; align-items: start; }
+.cur-ll-run section { display: grid; gap: 10px; min-width: 0; justify-items: start; }
+.cur-ll-run h3 { margin: 0; font-size: 17px; font-weight: 800; }
+.cur-ll-run h3 small { font-size: 13px; font-weight: 500; color: var(--muted); margin-inline-start: 4px; }
+.cur-ll-run .rounds { display: grid; gap: 12px; width: 100%; text-align: start; }
+.cur-ll-run .round { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: baseline; }
+.cur-ll-run .round > b { font-size: 14.5px; }
+.cur-ll-run .round .n { text-align: end; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cur-ll-run .share { grid-column: 1 / -1; display: flex; gap: 2px; height: 14px; }
+.cur-ll-run .share i { min-width: 5px; flex-basis: 0; border-radius: 3px; }
+.cur-ll-run .round small { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); }
+.cur-ll-run .a { background: var(--a); }
+.cur-ll-run .b { background: var(--b); }
+.cur-ll-run .c { background: var(--c); }
+.cur-ll-run .key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font-size: 12.5px; color: var(--muted); }
+.cur-ll-run .key span { display: inline-flex; align-items: center; gap: 5px; }
+.cur-ll-run .key i { width: 12px; height: 12px; border-radius: 3px; }
+.cur-ll-run .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; text-align: start; }
+.cur-ll-run .stats span { display: grid; gap: 2px; align-content: start; }
+.cur-ll-run .stats b { font-size: 24px; font-weight: 800; line-height: 1.1; }
+.cur-ll-run .stats small { font-size: 12.5px; line-height: 1.3; color: var(--muted); }
+.cur-ll-run .cap { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.cur-ll-run .cap b { color: var(--ink); }
+.cur-ll-run .cols { display: flex; align-items: flex-end; gap: 4px; width: 100%; }
+.cur-ll-run .cols span { flex: 1 1 0; min-width: 0; max-width: 40px; display: grid; justify-items: center; gap: 3px; }
+.cur-ll-run .cols em { font: 650 12px/1 var(--text); }
+.cur-ll-run .cols i { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--a); }
+.cur-ll-run .cols i.none { background: var(--c); border-radius: 0; }
+.cur-ll-run .cols small { font-size: 11.5px; color: var(--muted); }
+.cur-ll-run p.cur-note { margin: 0; }
+.cur-ll-big { display: grid; gap: 6px; justify-items: start; }
+.cur-ll-big ul { list-style: none; margin: 0; padding: 0; width: 100%; }
+.cur-ll-big li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.cur-ll-big li span { display: grid; gap: 2px; align-content: start; min-width: 0; overflow-wrap: anywhere; }
+.cur-ll-big li .r { text-align: end; font-variant-numeric: tabular-nums; }
+.cur-ll-big li small { font-size: 12.5px; color: var(--muted); }

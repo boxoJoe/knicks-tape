@@ -15,7 +15,9 @@ export function docxBlocks(buf: Buffer): DocBlock[] {
   // Word numbers the notes itself, in the order the text refers to them
   const order: string[] = []
   let para = 0
-  for (const [p] of part('document').matchAll(/<w:p[ >].*?<\/w:p>/gs)) {
+  // a text box is written twice, with its position in numbers beside it
+  const body = part('document').replace(/<mc:Fallback>.*?<\/mc:Fallback>|<(wp|wp14):(posOffset|pctWidth|pctHeight|pctPosHOffset|pctPosVOffset|align)>[^<]*<\/\1:\2>/gs, '')
+  for (const [p] of body.matchAll(/<w:p[ >].*?<\/w:p>/gs)) {
     const style = p.match(/<w:pStyle w:val="([^"]+)"/)?.[1] ?? ''
     const s = words(p.replace(/<w:footnoteReference [^>]*w:id="(\d+)"[^>]*\/>/g, (_, id: string) => superscript(String(order.push(id)))))
     if (!s) continue
@@ -30,9 +32,12 @@ export function docxBlocks(buf: Buffer): DocBlock[] {
 }
 
 export function slideBlocks(buf: Buffer): DocBlock[] {
-  const slides = [...unzip(buf)].flatMap(([name, b]) => {
+  const zip = unzip(buf)
+  /** Words drawn as a diagram sit in a file of their own. */
+  const drawn = (n: string) => [...(zip.get(`ppt/slides/_rels/slide${n}.xml.rels`)?.toString('utf8') ?? '').matchAll(/Target="\.\.\/(diagrams\/data\d+\.xml)"/g)].map((m) => zip.get(`ppt/${m[1]}`)?.toString('utf8') ?? '').join('')
+  const slides = [...zip].flatMap(([name, b]) => {
     const n = name.match(/^ppt\/slides\/slide(\d+)\.xml$/)?.[1]
-    return n ? [{ n: +n, xml: b.toString('utf8') }] : []
+    return n ? [{ n: +n, xml: b.toString('utf8') + drawn(n) }] : []
   }).sort((a, b) => a.n - b.n)
   return slides.flatMap(({ n, xml }): DocBlock[] => {
     // a table row reads as one line

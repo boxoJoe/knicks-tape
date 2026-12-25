@@ -6,6 +6,7 @@
 // date stands. A date only changes when the source's own words give a new one, and the words
 // are kept and shown. Whatever a rule cannot read is listed as a new document, never guessed at.
 import type { LoadsData, LoadStatus } from './currents-loads.ts'
+import type { SppStudies } from './load-studies.ts'
 import { LOAD_ITEMS, LOADS_READ, type LoadItem, type LoadStep } from './large-loads.ts'
 import { endOf, startOf, type Cycle, type LooseDay, type Step } from './planning-cycles.ts'
 
@@ -52,7 +53,7 @@ export function readDate(text: string): Span | undefined {
   return { from: `${y1}-${pad(m1)}`, to: `${y1}-${pad(m2)}` }
 }
 const first = (s: Span) => startOf(s.from)
-const last = (s: Span) => endOf(s.to ?? s.from)
+const last = (s: Span & { open?: boolean }) => (s.open ? Date.now() + DAY : endOf(s.to ?? s.from))
 /** a says the same as b, only less exactly */
 export const covers = (a: Span, b: Span) => first(a) <= first(b) && last(a) >= last(b)
 
@@ -146,7 +147,7 @@ export interface SourceDoc { t: string; u: string; d: string }
 export interface DateRead extends Span { item: string; step: string; quote: string; doc: SourceDoc }
 export interface LoadDates {
   /** when each kind of source last answered in full */
-  checked: { ercot?: string; ferc?: string; bpa?: string }
+  checked: { ercot?: string; ferc?: string; bpa?: string; spp?: string }
   /** the newest reading of each step, whether or not it changes anything */
   reads: DateRead[]
   /** documents posted since the hand reading, newest first */
@@ -155,6 +156,8 @@ export interface LoadDates {
   meets: (SourceDoc & { item: string })[]
   /** rule changes ERCOT has posted since the hand reading */
   rules: (SourceDoc & { item: string })[]
+  /** requests and finished reports on SPP's study portal */
+  spp?: SppStudies
 }
 export const EMPTY_LOAD_DATES: LoadDates = { checked: {}, reads: [], docs: {}, meets: [], rules: [] }
 

@@ -11,6 +11,7 @@
 // eLibrary into currents-loads.json (see currents-loads.ts). Comment deadlines, requested start
 // dates and what FERC has done come from there, never from here.
 import { documentUrl } from './currents-hot.ts'
+import { MISO_EPR, MISO_EPR_RULES, MISO_ERAS, SPP_MISSOURI, SPP_NOV, SPP_PORTAL, SPP_STAGES } from './load-studies.ts'
 import { BAAJA_LAW_URL, endOf, startOf, type LooseDay, type StepKind } from './planning-cycles.ts'
 
 export const LOADS_READ = '2026-12-24'
@@ -31,6 +32,8 @@ export const LOAD_STATE: Record<LoadState, string> = { force: 'In force', asked:
 export interface LoadStep {
   from: LooseDay
   to?: LooseDay
+  /** still going when its source was written, with no end date given */
+  open?: boolean
   t: string
   k: StepKind
   note?: string
@@ -40,6 +43,8 @@ export interface LoadStep {
   key?: boolean
   /** a step in the regulator's own process (FERC, or the Texas PUC in ERCOT): a filing, a deadline, a ruling */
   reg?: boolean
+  /** a meeting anyone can join, not a step in a rule */
+  meet?: boolean
   /** words that mark the place in a long source */
   find?: string
   /** where this step stands, when it differs from its item: a later version not filed yet */
@@ -88,6 +93,8 @@ const MISO_LARS = documentUrl('20261002-5074')
 const MISO_LARS_LETTER = documentUrl('20261130-3027')
 const MISO_ZERO = documentUrl('20260818-5152')
 const MISO_IRR = documentUrl('20260828-5278')
+const MISO_ERAS_FILING = documentUrl('20260916-5117')
+const MISO_ERAS_ORDER = documentUrl('20261026-3030')
 const SPP_HILL_ORDER = documentUrl('20260114-3109')
 const SPP_CHILLS_ORDER = documentUrl('20260605-3090')
 const SPP_PALS = documentUrl('20261119-5243')
@@ -229,6 +236,18 @@ export const LOAD_ITEMS: LoadItem[] = [
   },
   // ---------- MISO ----------
   {
+    id: 'miso-epr', area: 'MISO', topic: 'connect', name: 'Expedited reviews running now (EPR)', state: 'force',
+    what: 'How MISO studies the grid work for new large loads today. Utilities send requests in rounds, and a round starts at least every other month. MISO checks each one for reliability problems, shows the results at a public meeting, and approves it after five business days for comments.',
+    facts: [['In the three latest rounds', '46 requests, 18,656 MW of new load'], ['As of Nov 3, 2026', '5 approved, 5 with results ready, 36 in study'], ['Who can ask', 'Transmission owners only'], ['What follows it', 'The Large Load Project Review, if FERC accepts it']],
+    steps: [
+      { from: '2026-06', open: true, t: 'June round: 4 of 9 approved', k: 'study', note: '3,452 MW. As of November 3, four more had results ready and one was in study.', u: MISO_EPR },
+      { from: '2026-08', open: true, t: 'August round: 1 of 13 approved', k: 'study', note: '6,825 MW. As of November 3, the other twelve were in study.', u: MISO_EPR },
+      { from: '2026-10', open: true, t: 'October round: 23 of 24 in study', k: 'study', note: '8,379 MW. As of November 3, one had results ready.', u: MISO_EPR },
+    ],
+    see: 'miso-review',
+    sources: [{ t: 'MISO’s review statistics, Nov 3, 2026', u: MISO_EPR }, { t: 'MISO’s rules for these reviews', u: MISO_EPR_RULES }, { t: 'MISO’s filing, ER27-526', u: MISO_LLPR }],
+  },
+  {
     id: 'miso-review', area: 'MISO', topic: 'connect', name: 'Large Load Project Review', state: 'asked',
     what: 'A new study track run three times a year, with a cost contract for the upgrades each load causes and interim service while they are built.',
     facts: [['Who must use it', '50 MW or more, or 25 MW added'], ['Cycles', 'Three every 365 days'], ['Fee and deposit', '$250,000 and $100,000'], ['Later deadlines', 'Posted 90 days ahead']],
@@ -236,6 +255,21 @@ export const LOAD_ITEMS: LoadItem[] = [
     dockets: ['ER27-526', 'EL26-70'],
     see: 'miso-pair',
     sources: [{ t: 'MISO’s filing, ER27-526', u: MISO_LLPR }],
+  },
+  {
+    id: 'miso-eras', area: 'MISO', topic: 'adequacy', name: 'Fast generator studies (ERAS)', state: 'force',
+    what: 'A temporary fast lane for power plants that MISO’s utilities need soon, with one study period a quarter. It studies generation, not the loads themselves. FERC let MISO run it four months longer, through 2027.',
+    facts: [['Applications by Jul 8, 2026', '64 projects, 31 GW, 70% gas'], ['Agreements done or nearly done', '40 projects, 19 GW'], ['Most it will take', '68 projects, 15 a quarter'], ['Places left', '8, for areas with retail choice']],
+    steps: [
+      { from: '2026-09-01', to: '2026-11-30', t: 'Fifth study period', k: 'study', note: 'Nine projects were lined up for it in July.', u: MISO_ERAS_FILING },
+      { from: '2026-10-26', t: 'FERC extends the program', reg: true, k: 'decide', note: 'From August 31 to December 31, 2027.', u: MISO_ERAS_ORDER },
+      { from: '2026-12-01', to: '2027-02-26', t: 'Sixth study period', k: 'study', note: 'Five projects were lined up for it in July.', u: MISO_ERAS_FILING },
+      { from: '2027-03-01', to: '2027-05-28', t: 'Seventh study period', k: 'study', note: 'One project was lined up for it in July. The tariff sets each quarter’s first and last business day.', u: MISO_ERAS },
+      { from: '2027-12-31', t: 'Program ends', k: 'decide', u: MISO_ERAS_ORDER },
+    ],
+    dockets: ['ER26-3777'],
+    see: 'miso-pair',
+    sources: [{ t: 'MISO’s update, Jul 15, 2026', u: MISO_ERAS }, { t: 'MISO’s filing, ER26-3777', u: MISO_ERAS_FILING }, { t: 'FERC’s Oct 26 letter order', u: MISO_ERAS_ORDER }],
   },
   {
     id: 'miso-pair', area: 'MISO', topic: 'connect', name: 'Load and generation pairs (LARS)', state: 'asked',
@@ -281,11 +315,15 @@ export const LOAD_ITEMS: LoadItem[] = [
   {
     id: 'spp-hill', area: 'SPP', topic: 'connect', name: 'High impact load study (HILL)', state: 'force',
     what: 'A large load gets its study within 90 days, and generation built to serve it goes through its own process within 150.',
-    facts: [['Who must use it', '10 MW at 69 kV or below, 50 MW above'], ['Load study', '90 days'], ['With generation', '150 days in all'], ['Requests', 'Taken at any time']],
-    steps: [{ from: '2026-01-15', t: 'In force', k: 'decide', u: SPP_HILL_ORDER }],
+    facts: [['Finished by Nov 19, 2026', '12 studies, 111 days on average'], ['What slowed them', 'Changes of scope, and bad or missing stability data'], ['If a study fails the electrical transient screen', '4 to 6 more months'], ['In Missouri by August', '11 requests, 3,871 MW'], ['Who must use it', '10 MW at 69 kV or below, 50 MW above'], ['Load study', '90 days'], ['With generation', '150 days in all'], ['Requests', 'Taken at any time, with no rounds']],
+    steps: [
+      { from: '2026-01-15', t: 'In force', k: 'decide', u: SPP_HILL_ORDER },
+      { from: '2026-02', open: true, t: 'Load studies running, 12 finished', k: 'study', note: 'Each request gets its own study. SPP gave the count of 12 on November 19. It does not publish how many are still going.', find: 'completed 12 HILL studies', u: SPP_NOV },
+      { from: '2027-01-14', t: 'SPP’s next large load Q&A', k: 'input', meet: true, note: 'SPP gave its study times at the last one.', key: true, u: SPP_NOV },
+    ],
     dockets: ['ER26-247', 'ER27-559', 'EL26-68'],
     see: 'spp-chills',
-    sources: [{ t: 'FERC’s Jan 14 order', u: SPP_HILL_ORDER }],
+    sources: [{ t: 'FERC’s Jan 14 order', u: SPP_HILL_ORDER }, { t: 'SPP’s large load meeting, Nov 19, 2026', u: SPP_NOV }, { t: 'SPP’s study portal', u: SPP_PORTAL }, { t: 'SPP’s study steps, Sep 2026', u: SPP_STAGES }, { t: 'SPP’s update to Missouri regulators, Aug 19, 2026', u: SPP_MISSOURI }],
   },
   {
     id: 'spp-chills', area: 'SPP', topic: 'service', name: 'Conditional service (CHILLS)', state: 'force',
@@ -475,7 +513,7 @@ export interface StudyRow {
   u: string
 }
 export const STUDY_ROWS: StudyRow[] = [
-  { area: 'SPP', item: 'spp-hill', size: '10 or 50 MW', parts: [{ t: 'Load study', days: 90, k: 'study' }], total: '90 days', state: 'force', note: '50 MW above 69 kV, 10 MW below', u: SPP_HILL_ORDER },
+  { area: 'SPP', item: 'spp-hill', size: '10 or 50 MW', parts: [{ t: 'Load study', days: 90, k: 'study' }], total: '90-day goal, 111 so far', state: 'force', note: '50 MW above 69 kV, 10 MW below. The 12 studies finished by Nov 19, 2026 took 111 days on average.', u: SPP_NOV },
   { area: 'CAISO', item: 'caiso-load', size: '50 MW', parts: [{ t: 'Utility study', days: 60, most: 90, k: 'study' }], total: '60 to 90 days', state: 'asked', u: CAISO_FILING },
   { area: 'MISO', item: 'miso-pair', size: '200 MW', parts: [{ t: 'Load and generation', days: 120, k: 'study' }], total: 'About 120 days', state: 'asked', note: 'LARS, for load paired with generation. The review for other loads runs three times a year; its letter gives no single length.', u: MISO_LARS },
   { area: 'ISONE', item: 'isone-load', size: '50 MW', parts: [{ t: 'Impact', days: 90, k: 'study' }, { t: 'Facilities', days: 90, k: 'study' }], total: '90 to 180 days', state: 'asked', note: 'The facilities study is optional. Another 120 days when extra analysis is needed', u: ISONE_FILING },
@@ -529,8 +567,8 @@ export const LOAD_DOCKETS: Record<string, { area: LoadArea; topic: LoadTopic; na
   'RD26-7': { area: 'US', topic: 'reliability', name: 'FERC’s order to write the standards' },
 }
 
-export const loadStepEnd = (s: LoadStep) => endOf(s.to ?? s.from)
+export const loadStepEnd = (s: LoadStep) => (s.open ? Date.now() + 864e5 : endOf(s.to ?? s.from))
 /** What an item is doing now, and what comes next. */
 export function loadStanding(i: LoadItem, now: number): { on?: LoadStep; next?: LoadStep } {
-  return { on: i.steps.find((s) => s.to && startOf(s.from) <= now && loadStepEnd(s) > now), next: i.steps.filter((s) => startOf(s.from) > now).sort((a, b) => startOf(a.from) - startOf(b.from))[0] }
+  return { on: i.steps.find((s) => (s.to || s.open) && startOf(s.from) <= now && loadStepEnd(s) > now), next: i.steps.filter((s) => startOf(s.from) > now).sort((a, b) => startOf(a.from) - startOf(b.from))[0] }
 }
