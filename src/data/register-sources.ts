@@ -93,8 +93,8 @@ export const REGISTER_SOURCES: Source[] = [
   { id: 'r-meduza', name: 'Meduza (English)', short: 'MDZ', kind: 'news', access: 'free', url: 'https://meduza.io/en', feed: { type: 'rss', url: 'https://meduza.io/rss/en/all' }, topic: R, desk: ['world'], color: '#b88b59' },
   { id: 'r-scmp', name: 'South China Morning Post', short: 'SCMP', kind: 'news', access: 'metered', url: 'https://www.scmp.com', feed: { type: 'rss', url: 'https://www.scmp.com/rss/91/feed' }, topic: R, desk: ['world'], color: '#001246' },
   { id: 'r-diplomat', name: 'The Diplomat', short: 'TD', kind: 'news', access: 'metered', url: 'https://thediplomat.com', feed: { type: 'rss', url: 'https://thediplomat.com/feed/' }, topic: R, desk: ['world'], color: '#9b1c1f' },
-  { id: 'r-politico-eu', name: 'Politico Europe', short: 'PEU', kind: 'news', access: 'free', url: 'https://www.politico.eu', feed: { type: 'rss', url: 'https://www.politico.eu/feed/' }, topic: R, desk: ['world'], color: '#dc0000' },
-  { id: 'r-euronews', name: 'Euronews', short: 'EN', kind: 'news', access: 'free', url: 'https://www.euronews.com', feed: { type: 'rss', url: 'https://www.euronews.com/rss' }, topic: R, desk: ['world'], color: '#003a70' },
+  { id: 'r-politico-eu', name: 'Politico Europe', short: 'PEU', kind: 'news', access: 'free', agg: 'gnews', url: 'https://www.politico.eu', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=site:politico.eu+when:1d&hl=en-US&gl=US&ceid=US:en' }, topic: R, desk: ['world'], color: '#dc0000' },
+  { id: 'r-euronews', name: 'Euronews', short: 'EN', kind: 'news', access: 'free', url: 'https://www.euronews.com', feed: { type: 'rss', url: 'https://www.euronews.com/rss', backup: 'https://news.google.com/rss/search?q=site:euronews.com+when:1d&hl=en-US&gl=US&ceid=US:en' }, topic: R, desk: ['world'], color: '#003a70' },
 
   // Tech and cyber
   { id: 'r-record', name: 'The Record', short: 'REC', kind: 'news', access: 'free', url: 'https://therecord.media', feed: { type: 'rss', url: 'https://therecord.media/feed' }, topic: R, desk: ['tech'], color: '#ec1c24' },

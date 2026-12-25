@@ -29,10 +29,37 @@ const LEAGUE: Source[] = [
   { id: 'nba-tb', name: 'Thinking Basketball', short: 'TB', kind: 'video', access: 'free', url: 'https://www.youtube.com/@ThinkingBasketball', feed: { type: 'youtube', url: 'https://www.youtube.com/@ThinkingBasketball', channelId: 'UC3HPbvB6f58X_7SMIp6OPYw' }, topic: 'nba', color: '#2e5e4e' },
 ]
 
+const gnews = (q: string) => `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`
+// Blogs that left SB Nation's network, so its feed address is gone. Where the new address isn't known, news search has them.
+const MOVED: Record<string, string> = { IND: 'https://www.indycornrows.com/feed', DEN: 'https://www.denverstiffs.com/feed/' }
+const SEARCHED = ['CHI', 'MIA', 'CHA']
+// Teams whose blog has closed: the hometown paper, and the team's site at Sports Illustrated.
+const PAPER: Record<string, [name: string, site: string]> = {
+  LAC: ['LA Times', 'latimes.com'],
+  MEM: ['Commercial Appeal', 'commercialappeal.com'],
+  NO: ['Times-Picayune', 'nola.com'],
+  OKC: ['The Oklahoman', 'oklahoman.com'],
+  ORL: ['Orlando Sentinel', 'orlandosentinel.com'],
+  SAC: ['Sacramento Bee', 'sacbee.com'],
+}
+/** A team's second written source: its blog, or where that has closed, its hometown paper and SI. */
+function written(t: (typeof NBA_TEAMS)[number]): Source {
+  const base = { id: `nba-b-${t.abbr.toLowerCase()}`, short: t.abbr.slice(0, 3), access: 'free', topic: 'nba', team: t.id, color: t.color } as const
+  // Read hourly: every team's search in every build would be too many at once for Google.
+  if (!t.blog) {
+    const [paper, site] = PAPER[t.abbr]
+    return { ...base, name: `${paper} & SI: ${t.short}`, kind: 'news', agg: 'gnews', hours: 1, url: `https://www.${site}`, feed: { type: 'rss', url: gnews(`intitle:${t.short} NBA (site:${site} OR site:si.com) when:4d`) } }
+  }
+  const search = gnews(`site:${new URL(t.blog.url).hostname.replace('www.', '')} when:14d`)
+  if (SEARCHED.includes(t.abbr)) return { ...base, name: t.blog.name, kind: 'blog', agg: 'gnews', hours: 1, url: t.blog.url, feed: { type: 'rss', url: search } }
+  const moved = MOVED[t.abbr]
+  return { ...base, name: t.blog.name, kind: 'blog', url: t.blog.url, feed: { type: 'rss', url: moved ?? `${t.blog.url}/rss/current.xml`, ...(moved ? { backup: search } : {}) }, fullText: true }
+}
+
 // Per team: ESPN's team news, the team blog, the team's YouTube channel.
 const PER_TEAM: Source[] = NBA_TEAMS.flatMap((t): Source[] => [
   { id: `nba-n-${t.abbr.toLowerCase()}`, name: `ESPN ${t.short}`, short: t.abbr.slice(0, 3), kind: 'news', access: 'free', url: `https://www.espn.com/nba/team/_/name/${t.abbr.toLowerCase()}`, feed: { type: 'espn', url: `${API}/news?team=${t.id}&limit=30` }, topic: 'nba', team: t.id, color: t.color },
-  ...(t.blog ? [{ id: `nba-b-${t.abbr.toLowerCase()}`, name: t.blog.name, short: t.abbr.slice(0, 3), kind: 'blog', access: 'free', url: t.blog.url, feed: { type: 'rss', url: `${t.blog.url}/rss/current.xml` }, fullText: true, topic: 'nba', team: t.id, color: t.color } satisfies Source] : []),
+  written(t),
   { id: `nba-v-${t.abbr.toLowerCase()}`, name: t.name, short: t.abbr.slice(0, 3), kind: 'video', access: 'free', url: `https://www.youtube.com/channel/${t.yt}`, feed: { type: 'youtube', url: `https://www.youtube.com/channel/${t.yt}`, channelId: t.yt }, topic: 'nba', team: t.id, color: t.color },
 ])
 
