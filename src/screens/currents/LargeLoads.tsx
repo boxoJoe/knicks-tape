@@ -67,12 +67,12 @@ function Stand({ k, i }: { k: Standing; i: LiveItem }) {
 function StandKey() {
   return (
     <div className="cur-ll-key">
-      <span><i className="mk reg" /><b>FERC step</b> filing, brief or ruling</span>
-      <span><i className="mk due" /><b>Comments due</b></span>
-      <span><i className="mk eff" /><b>FERC ruling needed</b></span>
-      <span><i className="mk asked" /><b>Proposed</b> waiting on FERC</span>
-      <span><i className="mk force" /><b>Approved</b></span>
-      <span><i className="mk ahead" /><b>Planned</b> not filed yet</span>
+      <span><i className="mk reg" /><b>FERC step</b><small>Filing, brief or ruling</small></span>
+      <span><i className="mk due" /><b>Comments due</b><small>At FERC</small></span>
+      <span><i className="mk eff" /><b>FERC ruling needed</b><small>By requested start date</small></span>
+      <span><i className="mk asked" /><b>Proposed</b><small>Waiting on FERC</small></span>
+      <span><i className="mk force" /><b>Approved</b><small>In force</small></span>
+      <span><i className="mk ahead" /><b>Planned</b><small>Not filed yet</small></span>
     </div>
   )
 }
@@ -176,7 +176,6 @@ function place(marks: Mark[], W: number) {
 }
 
 function Board({ items, every: whole, all, by, sel, open, only }: { items: LiveItem[]; every: LiveItem[]; all: boolean; by: Map<string, LoadDocket>; sel?: string; open: Open; only: (a: LoadArea) => void }) {
-  const [far, setFar] = useState(false)
   const [box, w] = useWidth<HTMLDivElement>()
   const wide = w >= 520
   const side = wide ? 176 : 0
@@ -186,7 +185,7 @@ function Board({ items, every: whole, all, by, sel, open, only }: { items: LiveI
   const month = (n: number) => Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + n, 1, 5)
   const t0 = month(-1)
   // far enough to take in the latest date anyone has given
-  const t1 = far ? Math.max(month(18), ...whole.flatMap((i) => i.steps.map(loadStepEnd))) + 30 * DAY : month(17)
+  const t1 = Math.max(month(18), ...whole.flatMap((i) => i.steps.map(loadStepEnd))) + 30 * DAY
   const x = (t: number) => ((Math.min(t1, Math.max(t0, t)) - t0) / (t1 - t0)) * W
   const every = Math.max(1, Math.ceil(46 / (W / ((t1 - t0) / (30.4 * DAY)))))
   const step = every > 6 ? 12 : every > 4 ? 6 : every === 4 ? 4 : every
@@ -211,10 +210,6 @@ function Board({ items, every: whole, all, by, sel, open, only }: { items: LiveI
     <div className={wide ? 'cur-ll-board' : 'cur-ll-board narrow'} ref={box}>
       <div className="ctl">
         <StandKey />
-        <div className="cur-seg" role="group" aria-label="Time shown">
-          <button aria-pressed={!far} onClick={() => setFar(false)}>18 months</button>
-          <button aria-pressed={far} onClick={() => setFar(true)}>To {new Date(Math.max(...whole.flatMap((i) => i.steps.map(loadStepEnd))) - 2 * DAY).getUTCFullYear()}</button>
-        </div>
       </div>
       <div className="field">
       <div className="axis" aria-hidden="true">
