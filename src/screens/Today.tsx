@@ -164,7 +164,7 @@ function KnicksHero() {
           <div>
             <span>{next.state === 'in' ? 'Live' : 'Next'}</span>
             <b>
-              {next.state === 'in' ? `${next.us ?? 0}-${next.them ?? 0} ` : next.home ? 'vs ' : '@ '}
+              {next.state === 'in' && next.us !== undefined ? `${next.us}-${next.them} ` : next.home ? 'vs ' : '@ '}
               {next.opp.abbr}
             </b>
             <small>{next.state === 'in' ? next.detail : `${gameDay(next.tipoff)} ${gameTime(next.tipoff)}`}{` · ${next.tv || 'TV TBA'}`}</small>

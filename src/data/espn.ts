@@ -584,6 +584,9 @@ export async function fetchSports(rawGet: Fetcher, log: (s: string) => void = ()
       if (raw) injuries = parseGameInjuries(raw)
     })(),
   ])
+  // ESPN's schedule leaves the score out until a game is final, so a live one takes it from the box score.
+  const live = liveGame && games[liveGame.id]
+  if (liveGame && live && live.state !== 'pre') Object.assign(liveGame, { state: live.state, detail: live.detail, us: live.us.score, them: live.them.score })
   for (const p of players) {
     const i = injuries[TEAM.abbr]?.find((x) => x.name === p.name)
     if (i) p.injury = { status: i.status, note: i.note, ret: i.ret }
