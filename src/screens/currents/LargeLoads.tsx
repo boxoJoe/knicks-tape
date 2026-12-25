@@ -67,12 +67,12 @@ function Stand({ k, i }: { k: Standing; i: LiveItem }) {
 function StandKey() {
   return (
     <div className="cur-ll-key">
-      <span><i className="mk reg" /><b>FERC step</b> filing, brief or ruling</span>
-      <span><i className="mk due" /><b>Comments due</b></span>
-      <span><i className="mk eff" /><b>FERC ruling needed</b></span>
-      <span><i className="mk asked" /><b>Proposed</b> waiting on FERC</span>
-      <span><i className="mk force" /><b>Approved</b></span>
-      <span><i className="mk ahead" /><b>Planned</b> not filed yet</span>
+      <span><i className="mk reg" /><b>FERC step</b><small>Filing, brief or ruling</small></span>
+      <span><i className="mk due" /><b>Comments due</b><small>At FERC</small></span>
+      <span><i className="mk eff" /><b>FERC ruling needed</b><small>By requested start date</small></span>
+      <span><i className="mk asked" /><b>Proposed</b><small>Waiting on FERC</small></span>
+      <span><i className="mk force" /><b>Approved</b><small>In force</small></span>
+      <span><i className="mk ahead" /><b>Planned</b><small>Not filed yet</small></span>
     </div>
   )
 }
