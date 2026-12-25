@@ -24,10 +24,12 @@ const VAULT = `${root}strip-full.enc.json`
 const PUBLIC = process.env.PUBLIC === '1'
 const READER_KEY = (process.env.READER_KEY ?? '').trim()
 const day = stripDay()
+// Bump when the list of sources changes, so the next build fetches again instead of waiting for midnight.
+const STAMP = `${day} v2`
 mkdirSync(CACHE, { recursive: true })
 
 const cached = (f: string) => `${CACHE}/strip-${f}`
-if (process.env.FORCE !== '1' && existsSync(cached('day.txt')) && readFileSync(cached('day.txt'), 'utf8').trim() === day && existsSync(cached('strip.json')) && existsSync(cached('snapshot.json'))) {
+if (process.env.FORCE !== '1' && existsSync(cached('day.txt')) && readFileSync(cached('day.txt'), 'utf8').trim() === STAMP && existsSync(cached('strip.json')) && existsSync(cached('snapshot.json'))) {
   copyFileSync(cached('strip.json'), OUT)
   copyFileSync(cached('snapshot.json'), SNAP)
   if (existsSync(cached('full.enc.json'))) copyFileSync(cached('full.enc.json'), VAULT)
@@ -63,14 +65,25 @@ const tag = (xml: string, t: string) => {
   const m = xml.match(new RegExp(`<${t}(?:\\s[^>]*)?>([\\s\\S]*?)</${t}>`, 'i'))
   return m ? decode(m[1]).trim() : ''
 }
-function firstItem(xml: string) {
-  const item = xml.match(/<item[\s>][\s\S]*?<\/item>/i)?.[0] ?? xml.match(/<entry[\s>][\s\S]*?<\/entry>/i)?.[0]
-  if (!item) throw new Error('no items')
-  const link = tag(item, 'link') || item.match(/<link[^>]*href="([^"]+)"/i)?.[1] || ''
-  const html = tag(item, 'description') || tag(item, 'content:encoded') || tag(item, 'content') || tag(item, 'summary')
-  const img = html.match(/<img[^>]+src=["']([^"']+)["']/i)?.[1]
-  const date = tag(item, 'pubDate') || tag(item, 'published') || tag(item, 'updated') || tag(item, 'dc:date')
-  return { title: tag(item, 'title').replace(/<[^>]+>/g, ''), url: link, img: img ? new URL(img, link || undefined).href : undefined, date: date ? new Date(date).toISOString() : undefined }
+/** The newest item in a feed that is a strip: its link matches `match` (when given) and, where
+ *  one is asked for, it carries a picture. Blog posts and shop news are passed over. */
+function newestStrip(xml: string, match?: RegExp) {
+  const items = xml.match(/<item[\s>][\s\S]*?<\/item>/gi) ?? xml.match(/<entry[\s>][\s\S]*?<\/entry>/gi) ?? []
+  if (!items.length) throw new Error('no items')
+  const parsed = items.slice(0, 20).map((item) => {
+    const link = tag(item, 'link') || item.match(/<link[^>]*href="([^"]+)"/i)?.[1] || ''
+    const html = [tag(item, 'content:encoded'), tag(item, 'description'), tag(item, 'content'), tag(item, 'summary')].join(' ')
+    const src = html.match(/<img[^>]+src=["']([^"']+)["']/i)?.[1] ?? item.match(/<media:(?:content|thumbnail)[^>]+url="([^"]+)"/i)?.[1] ?? item.match(/<enclosure[^>]+url="([^"]+\.(?:png|jpe?g|gif|webp)[^"]*)"/i)?.[1]
+    const date = tag(item, 'pubDate') || tag(item, 'published') || tag(item, 'updated') || tag(item, 'dc:date')
+    let img: string | undefined
+    try {
+      img = src ? new URL(decode(src), link || undefined).href : undefined
+    } catch {
+      img = undefined
+    }
+    return { title: tag(item, 'title').replace(/<[^>]+>/g, ''), url: link, img, date: date && !Number.isNaN(Date.parse(date)) ? new Date(date).toISOString() : undefined }
+  })
+  return parsed.find((it) => !match || match.test(it.url)) ?? parsed[0]
 }
 
 type Web = { title: string; url: string; date?: string; img?: string; alt?: string }
@@ -86,24 +99,48 @@ try {
   report.push(`FAIL xkcd         ${(e as Error).message}`)
 }
 
-const FEEDS: [string, string][] = [
+// Webcomics' own feeds. [id in strip-catalog.ts, feed, links that are strips (optional)].
+// Pictures go only into the owner's encrypted file; the public site gets the title and link.
+const FEEDS: [string, string, RegExp?][] = [
   ['smbc', 'https://www.smbc-comics.com/comic/rss'],
-  ['oatmeal', 'https://theoatmeal.com/feed/rss'],
+  // The Oatmeal's feed mixes blog posts and shop news in with the comics.
+  ['oatmeal', 'https://theoatmeal.com/feed/rss', /\/comics\//],
   ['qwantz', 'https://www.qwantz.com/rssfeed.php'],
   ['qc', 'https://www.questionablecontent.net/QCRSS.xml'],
   ['newyorker', 'https://www.newyorker.com/feed/cartoons/daily-cartoon'],
+  ['wondermark', 'https://wondermark.com/feed/'],
+  ['catandgirl', 'https://catandgirl.com/feed/'],
+  ['loadingartist', 'https://loadingartist.com/index.xml', /\/comic\//],
+  ['phd', 'https://phdcomics.com/gradfeed.php'],
+  ['lovenstein', 'https://www.mrlovenstein.com/rss.xml'],
+  ['warandpeas', 'https://warandpeas.com/feed/'],
+  ['buttersafe', 'https://www.buttersafe.com/feed/'],
+  ['savagechickens', 'https://www.savagechickens.com/feed'],
+  ['monkeyuser', 'https://www.monkeyuser.com/index.xml'],
+  ['commitstrip', 'https://www.commitstrip.com/en/feed/'],
+  ['pbf', 'https://pbfcomics.com/feed/feed.xml'],
+  ['lunarbaboon', 'http://www.lunarbaboon.com/comics/rss.xml'],
+  // Strips the app opens on GoComics; their cartoonists' own feeds give the latest picture.
+  ['pdl', 'https://poorlydrawnlines.com/feed/', /\/comic\//],
+  ['yeti', 'https://theawkwardyeti.com/feed/', /\/comic\//],
+  ['fowl', 'https://www.fowllanguagecomics.com/feed/', /\/comic\//],
 ]
-for (const [id, url] of FEEDS) {
-  try {
-    const it = firstItem(await get(url))
-    const title = it.title.replace(/^(Saturday Morning Breakfast Cereal|Questionable Content|Dinosaur Comics)\s*[-–:]\s*/i, '')
-    web[id] = { title, url: it.url, date: it.date }
-    if (it.img) privateImgs[`wc:${id}`] = [it.img, title]
-    report.push(`ok   ${id.padEnd(12)} ${title.slice(0, 50)}${it.img ? ' (image)' : ''}`)
-  } catch (e) {
-    report.push(`FAIL ${id.padEnd(12)} ${(e as Error).message}`)
+const queue = [...FEEDS]
+const one = async () => {
+  for (let f = queue.shift(); f; f = queue.shift()) {
+    const [id, url, match] = f
+    try {
+      const it = newestStrip(await get(url), match)
+      const title = it.title.replace(/^(Saturday Morning Breakfast Cereal|Questionable Content|Dinosaur Comics|Wondermark|Cat and Girl|PHD Comics|War and Peas|CommitStrip)\s*[-–:|]\s*/i, '')
+      web[id] = { title, url: it.url, date: it.date }
+      if (it.img) privateImgs[`wc:${id}`] = [it.img, title]
+      report.push(`ok   ${id.padEnd(14)} ${title.slice(0, 50)}${it.img ? ' (image)' : ' (no image)'}`)
+    } catch (e) {
+      report.push(`FAIL ${id.padEnd(14)} ${(e as Error).message}`)
+    }
   }
 }
+await Promise.all([one(), one(), one(), one()])
 
 // Keep yesterday's entry for any webcomic that failed today.
 if (existsSync(cached('strip.json'))) {
@@ -130,6 +167,6 @@ copyFileSync(OUT, cached('strip.json'))
 if (existsSync(SNAP)) copyFileSync(SNAP, cached('snapshot.json'))
 rmSync(cached('full.enc.json'), { force: true })
 if (existsSync(VAULT)) copyFileSync(VAULT, cached('full.enc.json'))
-writeFileSync(cached('day.txt'), day)
+writeFileSync(cached('day.txt'), STAMP)
 console.log(report.join('\n'))
 console.log(`The Strip: ${Object.keys(web).length} webcomics for ${day}`)

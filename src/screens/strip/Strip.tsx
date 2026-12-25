@@ -58,6 +58,13 @@ function webImage(c: Comic, app: ReturnType<typeof useApp>) {
   return null
 }
 
+/** Webcomics (and strips whose cartoonists post to their own feed), newest first, ones with a picture ahead. */
+function liveWebcomics(app: ReturnType<typeof useApp>) {
+  const has = (c: Comic) => (webImage(c, app) ? 1 : 0)
+  const when = (c: Comic) => app.strip.web[c.id]?.date ?? ''
+  return COMICS.filter((c) => c.id !== 'farside' && (c.home === 'web' || app.strip.web[c.id]) && !app.stripPage.includes(c.id)).sort((a, b) => has(b) - has(a) || when(b).localeCompare(when(a)))
+}
+
 function StripCard({ c, day, read, onOpen, compact }: { c: Comic; day: string; read: boolean; onOpen: () => void; compact?: boolean }) {
   const app = useApp()
   const w = app.strip.web[c.id]
@@ -116,7 +123,7 @@ export function StripToday({ open, activeId, go, wide }: { open: (s: Story) => v
   const sunday = new Date(`${day}T12:00:00Z`).getUTCDay() === 0
   const page = app.stripPage.map(comicById).filter((c): c is Comic => !!c && runsOn(c, day))
   const classics = COMICS.filter((c) => c.era === 'classic' && !app.stripPage.includes(c.id) && runsOn(c, day))
-  const webcomics = COMICS.filter((c) => c.home === 'web' && !app.stripPage.includes(c.id))
+  const webcomics = liveWebcomics(app)
   const pageRead = page.filter((c) => read.has(c.id)).length
   const pct = page.length ? Math.round((pageRead / page.length) * 100) : 0
 
@@ -288,10 +295,11 @@ export function StripRail() {
   const app = useApp()
   const day = app.stripToday
   const { read, openStrip } = useReadStrip(day)
-  const web = COMICS.filter((c) => c.home === 'web' && !app.stripPage.includes(c.id))
+  const web = liveWebcomics(app)
   return (
     <div className="ts-rail">
       <h2 className="h2">Webcomics</h2>
+      <p className="ts-sub">{app.vaultState === 'open' ? 'Newest first, read right here.' : 'Unlock the private reader in Settings to read these right here.'}</p>
       {web.map((c) => (
         <StripCard key={c.id} c={c} day={day} read={read.has(c.id)} onOpen={() => openStrip(c)} />
       ))}
