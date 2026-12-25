@@ -38,11 +38,11 @@
       }, true)
     </script>
     <meta name="claude:search" content="Knicks Tape is a New York Knicks fan app that pulls news, blogs, podcasts, rumors and beat-writer posts into one feed, with a live Game Day scoreboard, schedule, roster and East standings. It is built for Apple's foldable iPhone Duo, with a one-column folded layout, a split view when unfolded, and a tabletop mode. Blue and orange on a deep night ground, like a sports scores app." />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <!--early-->
   </head>
   <body>
+    <div id="splash" style="position: fixed; inset: 0; display: grid; place-items: center; font: 800 34px/1 'Barlow Condensed', system-ui, sans-serif; opacity: 0.55"></div>
+    <script>document.getElementById('splash').textContent = window.__opening || ''</script>
     <div id="root"></div>
     <meta name="build" content="%VITE_SHA%" />
     <script type="module" src="/src/main.tsx"></script>

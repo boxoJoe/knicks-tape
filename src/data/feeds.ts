@@ -107,15 +107,17 @@ export async function cachedResult(b: BrandConfig): Promise<FeedResult | null> {
 const webResult = async (b: BrandConfig) => remember(b, asResult(await published<Snap>(b.dataFile)))
 
 /** The rest of a brand's stories (older than the front file), fetched once the first screen is up. */
-const moreCache: Record<string, { stamp: string; stories: Story[] }> = {}
-export async function fetchMore(b: BrandConfig, stamp: string): Promise<{ stories: Story[] } | null> {
-  if (moreCache[b.id]?.stamp === stamp) return moreCache[b.id]
-  if (!b.moreFile || !onSite) return null
+const MORE_FRESH_MS = 30 * 60e3
+const moreCache: Partial<Record<Brand, { at: number; stories: Story[] }>> = {}
+export const moreInHand = (b: BrandConfig): Story[] | null => moreCache[b.id]?.stories ?? null
+/** Null when there is nothing newer to add. */
+export async function fetchMore(b: BrandConfig): Promise<Story[] | null> {
+  const had = moreCache[b.id]
+  if (!b.moreFile || !onSite || (had && Date.now() - had.at < MORE_FRESH_MS)) return null
   const j = await published<{ stories: Story[] }>(b.moreFile)
   if (!j?.stories?.length) return null
-  const more = { stamp, stories: j.stories }
-  moreCache[b.id] = more
-  return more
+  moreCache[b.id] = { at: Date.now(), stories: j.stories }
+  return j.stories
 }
 
 /** Fetch every enabled source in parallel. Never throws. */

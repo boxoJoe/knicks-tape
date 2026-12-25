@@ -34,7 +34,7 @@ export const byte = pack(() => import('./screens/byte'))
 const PACKS: Record<Brand, { ready: () => Promise<unknown> }> = { knicks, ufc, golf, giants, nyy, register, strip, currents, snap, nba, riptide, byte }
 
 /** Slow news doesn't hold an app back: it opens after this long and the news fills in. */
-const NEWS_WAIT_MS = 4000
+const NEWS_WAIT_MS = 2500
 
 /** Everything an app needs before it is drawn. Rejects only if its code can't be loaded. */
 export async function openApp(brand: Brand) {

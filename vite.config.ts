@@ -30,10 +30,38 @@ const feedProxy = (): Plugin => ({
   },
 })
 
+// The website only. A phone used to read the page, then the main script, and only then learn which
+// app to open and ask for its code and news, one after another. This puts a small script in the page
+// that works out the app (as brand.ts does) and asks for all of it at once.
+const early = (): Plugin => ({
+  name: 'early',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html, { bundle }) {
+      const config = readFileSync(new URL('./src/brand.ts', import.meta.url), 'utf8')
+      const chunks = Object.values(bundle ?? {}).flatMap((c) => (c.type === 'chunk' ? [c] : []))
+      const main = chunks.find((c) => c.isEntry)
+      const apps: Record<string, { n: string; js: string[]; data: string[] }> = {}
+      for (const [, id, name, dataFile] of config.matchAll(/^ {2}(\w+): \{ id: '\1', name: '([^']+)'.*? dataFile: '([^']*)'/gm)) {
+        const entry = chunks.find((c) => c.isDynamicEntry && new RegExp(`/src/screens/${id}/(index\\.ts|Strip\\.tsx)$`).test(c.facadeModuleId ?? ''))
+        if (!entry || !main) this.error(`early: no code file found for the app "${id}"`)
+        const files = new Set([entry.fileName])
+        for (const f of files) for (const i of chunks.find((c) => c.fileName === f)?.imports ?? []) if (i !== main.fileName && !main.imports.includes(i)) files.add(i)
+        // only what openApp() in apps.ts waits for: more would compete with the main script for the connection
+        apps[id] = { n: name, js: [...files], data: dataFile ? [dataFile, ...(id === 'knicks' ? ['sports.json'] : [])] : [] }
+      }
+      if (Object.keys(apps).length < 12) this.error('early: could not read the apps from src/brand.ts')
+      const script = readFileSync(new URL('./src/early.js', import.meta.url), 'utf8').replace(/^\s*\/\/.*\n/gm, '')
+      return html.replace('<!--early-->', () => `<script>\n${script.replace('(APPS)', () => `(${JSON.stringify(apps)})`)}</script>`)
+    },
+  },
+})
+
 // `npm run build`         -> dist/ for Capacitor (native iOS shell)
 // `npm run build:preview` -> one self-contained HTML file for the web preview
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), feedProxy(), ...(mode === 'preview' ? [viteSingleFile()] : [])],
+  plugins: [react(), feedProxy(), ...(mode === 'preview' ? [viteSingleFile()] : []), ...(mode === 'web' ? [early()] : [])],
   base: './',
   build: { outDir: mode === 'preview' ? 'preview-dist' : 'dist' },
 }))

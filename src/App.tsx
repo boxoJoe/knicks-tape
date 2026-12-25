@@ -22,11 +22,10 @@ import { useWireBeside } from './components/WireView'
 import { AppProvider, useApp } from './state'
 import * as apps from './apps'
 import { usePersistent } from './lib/storage'
-import { BRANDS, initialBrand, rememberBrand, type Brand } from './brand'
+import { aimAt, BRANDS, initialBrand, rememberBrand, type Brand } from './brand'
 import { OctagonMark } from './components/Octagon'
 import { GripMark } from './components/Course'
 import { RoyalMark } from './components/RoyalBlue'
-import { fantasyOn } from './data/fantasy'
 import { PinstripeMark } from './components/Pinstripe'
 import { RegisterMark } from './screens/register/parts'
 import { StripMark } from './components/StripArt'
@@ -41,7 +40,7 @@ import { RiptideMark } from './components/RiptideArt'
 const { GameDay, Schedule, Team, League, Scores } = apps.knicks.screens
 const { FightNight, Events, Rankings, Fighters, MyPicks } = apps.ufc.screens
 const { Leaderboard, GolfSchedule, GolfStandings, Tgl, Equipment, GolfWatch, MyPlayers } = apps.golf.screens
-const { GiantsGameDay, GiantsSchedule, GiantsStandings, GiantsScores, GiantsRoster, GiantsStats, GiantsOffice, GiantsFantasy } = apps.giants.screens
+const { GiantsGameDay, GiantsSchedule, GiantsStandings, GiantsScores, GiantsRoster, GiantsStats, GiantsOffice } = apps.giants.screens
 const { Ballpark, NyySchedule, NyyStandings, NyyStats, NyyMoves, NyyScores } = apps.nyy.screens
 const { Briefing, RegisterRail, Wire, Opinion, Congress, Hearings, Elections, World, Signals } = apps.register.screens
 const { StripAll, StripClassics, StripNews, StripRail, StripToday } = apps.strip.screens
@@ -57,7 +56,7 @@ type Route =
   | 'today' | 'wire' | 'scores' | 'watch' | 'beat' | 'schedule' | 'league' | 'game' | 'team' | 'rumors' | 'saved' | 'sources'
   | 'ufc' | 'ufc-fight' | 'ufc-events' | 'ufc-beat' | 'ufc-watch' | 'ufc-rankings' | 'ufc-fighters' | 'ufc-picks' | 'ufc-rumors' | 'ufc-saved' | 'ufc-sources'
   | 'golf' | 'golf-board' | 'golf-schedule' | 'golf-standings' | 'golf-tgl' | 'golf-gear' | 'golf-watch' | 'golf-beat' | 'golf-mine' | 'golf-saved' | 'golf-sources'
-  | 'nyg' | 'nyg-game' | 'nyg-scores' | 'nyg-standings' | 'nyg-schedule' | 'nyg-watch' | 'nyg-roster' | 'nyg-stats' | 'nyg-office' | 'nyg-fantasy' | 'nyg-rumors' | 'nyg-saved' | 'nyg-sources'
+  | 'nyg' | 'nyg-game' | 'nyg-scores' | 'nyg-standings' | 'nyg-schedule' | 'nyg-watch' | 'nyg-roster' | 'nyg-stats' | 'nyg-office' | 'nyg-rumors' | 'nyg-saved' | 'nyg-sources'
   | 'reg' | 'reg-wire' | 'reg-opinion' | 'reg-congress' | 'reg-hearings' | 'reg-elections' | 'reg-world' | 'reg-signals' | 'reg-saved' | 'reg-sources'
   | 'strip' | 'strip-classics' | 'strip-all' | 'strip-news' | 'strip-beat' | 'strip-saved' | 'strip-sources'
   | 'snap' | 'snap-search' | 'snap-scores' | 'snap-game' | 'snap-schedule' | 'snap-standings' | 'snap-teams' | 'snap-stats' | 'snap-watch' | 'snap-fans' | 'snap-moves' | 'snap-saved' | 'snap-sources'
@@ -115,8 +114,6 @@ const GIANTS_NAV: NavItem[] = [
   { id: 'nyg-search', label: 'Search', icon: 'search', title: 'Search' },
   { id: 'nyg-game', label: 'Game Day', icon: 'football', title: 'Game Day' },
   { id: 'nyg-scores', label: 'Scores', icon: 'grid', title: 'NFL scores' },
-  // Temporary: the fantasy matchup drops out of the menu by itself (see data/fantasy.ts).
-  ...(fantasyOn() ? [{ id: 'nyg-fantasy', label: 'Fantasy', icon: 'spark', title: 'Fantasy matchup' } as NavItem] : []),
   { id: 'nyg-standings', label: 'Standings', icon: 'trophy', title: 'Standings & playoff picture' },
   { id: 'nyg-schedule', label: 'Schedule', icon: 'schedule', title: 'Schedule' },
   { id: 'nyg-watch', label: 'Watch', icon: 'media', title: 'Watch' },
@@ -268,6 +265,14 @@ const fromHash = (brand: Brand): Route => {
   const L = LAYOUT[brand]
   return L.nav.some((n) => n.id === h) ? h : L.home
 }
+/** Going back can land on an address left by another app. Give it this app's, or a reload would open that one. */
+const settleHash = (brand: Brand) => {
+  const h = location.hash.slice(1)
+  const u = new URL(location.href)
+  u.searchParams.delete('app') // it picked the app to open; from here on the address follows the app on screen
+  if (h && h !== 'reg-beat' && !LAYOUT[brand].nav.some((n) => n.id === h)) u.hash = LAYOUT[brand].home
+  if (u.href !== location.href) history.replaceState(history.state, '', u)
+}
 
 const defaultOrder = (nav: NavItem[], tabs: Route[]) => [...tabs, ...nav.map((n) => n.id).filter((id) => !tabs.includes(id))]
 function orderNav(nav: NavItem[], tabs: Route[], saved: Route[]): NavItem[] {
@@ -304,7 +309,7 @@ function bingBong() {
   }
 }
 
-function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void }) {
+function Shell({ brand, switchTo, going, stuck }: { brand: Brand; switchTo: (b: Brand) => void; going: Brand | null; stuck: Brand | null }) {
   const { posture, tabletop, setTabletop } = usePosture()
   const L = LAYOUT[brand]
   // Section order: Joe can rearrange it in Settings (saved per app on this
@@ -342,7 +347,10 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   }
 
   useEffect(() => {
-    const on = () => setRoute(fromHash(brand))
+    const on = () => {
+      settleHash(brand)
+      setRoute(fromHash(brand))
+    }
     addEventListener('hashchange', on)
     return () => removeEventListener('hashchange', on)
   }, [brand])
@@ -619,8 +627,6 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
         return <GiantsStats />
       case 'nyg-office':
         return <GiantsOffice />
-      case 'nyg-fantasy':
-        return <GiantsFantasy />
       case 'nyg-rumors':
         return <Rumors open={open} activeId={story?.id} />
       case 'nyg-saved':
@@ -785,17 +791,21 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
             {SWITCH_ORDER.map((b) => (
               <button
                 key={b}
-                className={b === brand ? 'switch-app on' : 'switch-app'}
+                className={b === brand ? 'switch-app on' : b === going ? 'switch-app going' : 'switch-app'}
                 aria-current={b === brand || undefined}
+                aria-busy={b === going || undefined}
                 onClick={() => {
                   tap()
-                  setPicker(false)
-                  if (b !== brand) switchTo(b)
+                  // The list stays up, showing which app is opening, until that app takes the screen.
+                  if (b === brand) setPicker(false)
+                  switchTo(b)
                 }}
               >
                 <BrandMark brand={b} size={44} />
                 <span>
                   <strong>{BRANDS[b].name}</strong>
+                  {b === going && <small role="status">Opening…</small>}
+                  {b === stuck && <small role="status">Didn’t open. Tap to retry.</small>}
                 </span>
                 {b === brand && <Icon name="check" size={20} />}
               </button>
@@ -818,7 +828,10 @@ export default function App() {
   const [brand, setBrand] = useState<Brand>(initialBrand)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  useEffect(() => rememberBrand(brand), [brand])
+  useEffect(() => {
+    rememberBrand(brand)
+    settleHash(brand)
+  }, [brand])
   useEffect(() => {
     apps.openApp(brand).then(() => setReady(true), setError)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -826,22 +839,39 @@ export default function App() {
   useEffect(() => (ready ? apps.loadOtherApps() : undefined), [ready])
   // The app on screen stays until the next one has loaded; the last one tapped wins.
   const wanted = useRef(brand)
+  const [going, setGoing] = useState<Brand | null>(null)
+  const [stuck, setStuck] = useState<Brand | null>(null)
   const switchTo = (b: Brand) => {
     wanted.current = b
+    setStuck(null)
+    setGoing(b === brand ? null : b)
+    aimAt(b === brand ? null : b)
+    if (b === brand) return
     apps.openApp(b).then(
       () => {
         if (wanted.current !== b) return
         history.replaceState(null, '', `#${LAYOUT[b].home}`)
+        aimAt(null)
+        setGoing(null)
         setBrand(b)
       },
-      () => {}, // no signal: stay here (main.tsx reloads the page if the site has moved on)
+      // No signal: stay here and say so. If the site has moved on instead, main.tsx reloads the page into the wanted app.
+      () => {
+        if (wanted.current !== b) return
+        setGoing(null)
+        setStuck(b)
+      },
     )
   }
+  useEffect(() => {
+    if (ready) aimAt(null)
+    if (ready || error) document.getElementById('splash')?.remove()
+  }, [ready, error])
   if (error) throw error // the Guard in main.tsx offers to try again
   if (!ready) return null
   return (
     <AppProvider key={brand} brand={brand}>
-      <Shell brand={brand} switchTo={switchTo} />
+      <Shell brand={brand} switchTo={switchTo} going={going} stuck={stuck} />
     </AppProvider>
   )
 }

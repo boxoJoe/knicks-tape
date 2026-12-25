@@ -75,7 +75,7 @@ export function Sources({ sections, tabCount, onOrder, onReset, children }: { se
             <p className="intro">{app.readerKey ? 'Your passphrase is saved for every app on this device, but' : 'Sorry,'} the full stories did not load. Pull down on the front page to try again.</p>
           ) : app.vaultState === 'open' ? (
             <div className="vault">
-              <p className="intro">Unlocked in every app on this device. {Object.keys(app.fullText).length} {app.cfg.name} stories open in full right now.</p>
+              <p className="intro">Unlocked in every app on this device. {app.fullCount} {app.cfg.name} stories open in full right now.</p>
               <button className="subchip" onClick={() => app.setReaderKey('')}>
                 Lock
               </button>

@@ -12,47 +12,38 @@ export const SITE_FILES: SiteFile[] = [
   { site: 'data.json', local: 'src/data/snapshot.json', seed: true },
   { site: 'sports.json', local: 'src/data/sports.json', seed: true },
   { site: 'more.json', local: 'src/data/more.json', optional: true },
-  { site: 'full.enc.json', local: 'full.enc.json', optional: true },
   // UFCTape
   { site: 'ufc-data.json', local: 'src/data/ufc-snapshot.json', seed: true },
   { site: 'ufc.json', local: 'src/data/ufc.json', seed: true },
   { site: 'ufc-more.json', local: 'src/data/ufc-more.json', optional: true },
-  { site: 'ufc-full.enc.json', local: 'ufc-full.enc.json', optional: true },
   // GolfGrip
   { site: 'golf-data.json', local: 'src/data/golf-snapshot.json', seed: true },
   { site: 'golf.json', local: 'src/data/golf.json', seed: true },
   { site: 'golf-more.json', local: 'src/data/golf-more.json', optional: true },
-  { site: 'golf-full.enc.json', local: 'golf-full.enc.json', optional: true },
   // Royal Blue
   { site: 'giants-data.json', local: 'src/data/giants-snapshot.json', seed: true },
   { site: 'giants.json', local: 'src/data/giants.json', seed: true },
   { site: 'giants-more.json', local: 'src/data/giants-more.json', optional: true },
-  { site: 'giants-full.enc.json', local: 'giants-full.enc.json', optional: true },
   // The Snap
   { site: 'snap-data.json', local: 'src/data/snap-snapshot.json', seed: true },
   { site: 'snap.json', local: 'src/data/snap.json', seed: true },
   { site: 'snap-more.json', local: 'src/data/snap-more.json', optional: true },
-  { site: 'snap-full.enc.json', local: 'snap-full.enc.json', optional: true },
   // The Pinstripe
   { site: 'nyy-data.json', local: 'src/data/nyy-snapshot.json', seed: true },
   { site: 'nyy.json', local: 'src/data/nyy.json', seed: true },
   { site: 'nyy-more.json', local: 'src/data/nyy-more.json', optional: true },
-  { site: 'nyy-full.enc.json', local: 'nyy-full.enc.json', optional: true },
   // The Register
   { site: 'register-data.json', local: 'src/data/register-snapshot.json', seed: true },
   { site: 'register.json', local: 'src/data/register.json', seed: true },
   { site: 'register-more.json', local: 'src/data/register-more.json', optional: true },
-  { site: 'register-full.enc.json', local: 'register-full.enc.json', optional: true },
   // The Strip
   { site: 'strip-data.json', local: 'src/data/strip-snapshot.json', seed: true },
   { site: 'strip.json', local: 'src/data/strip.json', seed: true },
-  { site: 'strip-full.enc.json', local: 'strip-full.enc.json', optional: true },
   // The Handle (every NBA team)
   { site: 'nba-data.json', local: 'src/data/nba-snapshot.json', seed: true },
   { site: 'nba.json', local: 'src/data/nba.json', seed: true },
   { site: 'nba-teams.json', local: 'src/data/nba-teams.json', seed: true },
   { site: 'nba-more.json', local: 'src/data/nba-more.json', optional: true },
-  { site: 'nba-full.enc.json', local: 'nba-full.enc.json', optional: true },
   // Currents
   { site: 'currents-data.json', local: 'src/data/currents-snapshot.json', seed: true },
   { site: 'currents.json', local: 'src/data/currents.json', seed: true },
@@ -69,12 +60,10 @@ export const SITE_FILES: SiteFile[] = [
   { site: 'currents-planning.json', local: 'src/data/currents-planning.json', seed: true, optional: true },
   { site: 'currents-projects.json', local: 'src/data/currents-projects.json', seed: true, optional: true },
   { site: 'currents-more.json', local: 'src/data/currents-more.json', optional: true },
-  { site: 'currents-full.enc.json', local: 'currents-full.enc.json', optional: true },
   // The Byte
   { site: 'byte-data.json', local: 'src/data/byte-snapshot.json', seed: true },
   { site: 'byte.json', local: 'src/data/byte.json', seed: true },
   { site: 'byte-more.json', local: 'src/data/byte-more.json', optional: true },
-  { site: 'byte-full.enc.json', local: 'byte-full.enc.json', optional: true },
   // Riptide (its ZIP code files sit beside these in public/ and never change)
   { site: 'riptide/stations.json', local: 'public/riptide/stations.json', seed: true },
   { site: 'riptide/currents.json', local: 'public/riptide/currents.json', seed: true },

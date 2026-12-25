@@ -17,11 +17,34 @@ const read = async <T,>(name: string, cache: RequestCache): Promise<T | null> =>
   }
 }
 
+// index.html asks for the opening app's files while the code is still on its way.
+const early = (window as { __early?: Record<string, Promise<Response> | undefined> }).__early ?? {}
+const first = <T,>(name: string): Promise<T | null> => {
+  const p = early[name]
+  delete early[name]
+  return p ? p.then((r) => (r.ok ? (r.json() as Promise<T>) : null)).catch(() => null).then((j) => j ?? read<T>(name, 'default')) : read<T>(name, 'default')
+}
+
 /** The newest copy on the website, or null if it can't be read. Never throws. */
 export const published = <T,>(name: string) => (onSite ? read<T>(name, 'no-cache') : Promise.resolve(null))
 
 /**
  * What an app shows first on the website: the copy this device already has if it is recent, else a
- * download, else (offline) whatever copy is left. Callers refresh with `published` right after.
+ * download. On a slow connection, or none, an older copy on the device goes up after a second
+ * instead. Callers refresh with `published` right after.
  */
-export const firstCopy = async <T,>(name: string) => (await read<T>(name, 'default')) ?? (await read<T>(name, 'force-cache'))
+export async function firstCopy<T>(name: string): Promise<T | null> {
+  const live = first<T>(name)
+  const quick = await Promise.race([live, new Promise<undefined>((r) => setTimeout(r, FIRST_WAIT_MS))])
+  // 'only-if-cached' answers from the device or not at all
+  return quick ?? (await kept<T>(name)) ?? (await live)
+}
+const FIRST_WAIT_MS = 1000
+const kept = async <T,>(name: string): Promise<T | null> => {
+  try {
+    const r = await fetch(at(name), { cache: 'only-if-cached', mode: 'same-origin' })
+    return r.ok ? ((await r.json()) as T) : null
+  } catch {
+    return null
+  }
+}
