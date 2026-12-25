@@ -3,7 +3,7 @@
 // and the diagnosis that turns all of it into "what is stressing this grid".
 // Every parser returns the same shape for every operator so the app never
 // shows a panel one region alone could fill.
-import { clean, csv, ercotTime, gmt, ISOS, NY, num, pick, PJM_HUBS, round, table, usStamp, zoned, type Constraint, type CurrentsData, type Fuel, type FuelMix, type IsoId, type IsoSnapshot, type Level, type MixRow, type OutageTotal, type Point, type LoadSeries, type PriceRow, type PriceSeries, type ReservePrice, type Reserves, type ZoneLoad } from './currents.ts'
+import { clean, csv, ercotTime, gmt, ISOS, NY, num, pick, PJM_HUBS, round, table, usStamp, zoned, type Constraint, type CurrentsData, type Fuel, type FuelMix, type IsoId, type IsoSnapshot, type Level, type MixRow, type OutageTotal, type Point, type LoadSeries, type PriceRow, type PriceSeries, type ReservePrice, type Reserves, type ZoneLoad, regionAlerts } from './currents.ts'
 
 export const FUELS: { id: Fuel; label: string; color: string }[] = [
   { id: 'nuclear', label: 'Nuclear', color: '#a78bfa' },
@@ -1068,7 +1068,7 @@ export function diagnose(s: IsoSnapshot | undefined, cur: CurrentsData): Driver[
 
   // 5. weather on the footprint
   {
-    const wx = cur.alerts.filter((a) => a.isos.includes(s.id))
+    const wx = regionAlerts(cur.alerts, s.id)
     const warn = wx.filter((a) => /warning|emergency/i.test(a.event))
     const kinds = [...new Set(wx.map((a) => a.event))]
     out.push({

@@ -80,7 +80,7 @@ const SCREENS: [string, string, To][] = [
   ['Stakeholder meetings', 'stakeholder meetings committees calendar', { go: 'screen', route: 'cur-meetings' }],
   ['Utilities outside the markets', 'utilities outside markets southeast west demand', { go: 'grid', ask: { section: 'outside' } }],
   ['Nuclear fleet', 'nuclear fleet reactors nrc units power', { go: 'grid', ask: { section: 'nuclear' } }],
-  ['Weather straining the grid', 'weather storm heat cold wind warnings', { go: 'grid', ask: { section: 'wxall' } }],
+  ['Weather by region', 'weather storm heat cold wind warnings', { go: 'grid', ask: { section: 'weather' } }],
   ['Brattle in the news', 'brattle', { go: 'screen', route: 'cur-brattle' }],
 ]
 
@@ -118,7 +118,7 @@ export function buildIndex({ cur, hot, rates, planning, followed }: Sources): En
     for (const o of s.outages) add({ key: `out|${i.id}|${o.name}|${o.start}`, group: 'wire', title: o.name, sub: some(`${i.short} outage`, o.kind.toLowerCase(), o.owner, o.end && `back ${day(o.end)}`), value: o.kv ? `${o.kv} kV` : undefined, words: `${ALIAS[i.id]} transmission out`, lift: !o.start || o.start <= now ? 2 : 0, to: at('outages', outageKey(o)) })
   }
   for (const r of cur.reactors) add({ key: `nuke|${r.unit}`, group: 'grid', title: r.unit, sub: some('Nuclear unit', isoById(r.iso ?? '')?.short), value: `${r.power}% power`, words: `${isoWords(r.iso)} reactor plant nrc ${r.power < 100 ? 'outage' : ''}`, lift: r.power < 100 ? 3 : 0, to: reactorSite(r.unit) ? { go: 'reactor', unit: r.unit } : { go: 'grid', ask: { section: 'nuclear' } } })
-  for (const a of cur.alerts) add({ key: `wx|${a.id}`, group: 'grid', title: a.event, sub: some(a.area, a.states.join(', ')), words: `weather ${a.isos.map(isoWords).join(' ')} ${a.states.map((s) => STATE_NAME[s] ?? '').join(' ')}`, to: { go: 'grid', ask: { section: 'wxall', pick: a.id } } })
+  for (const a of cur.alerts) add({ key: `wx|${a.id}`, group: 'grid', title: a.event, sub: some(a.area, a.states.join(', ')), words: `weather ${a.isos.map(isoWords).join(' ')} ${a.states.map((s) => STATE_NAME[s] ?? '').join(' ')}`, to: { go: 'grid', ask: { iso: a.isos[0], section: 'weather', pick: a.id } } })
   for (const x of cur.eia) if (x.ba !== 'PJM' && x.demand.length) add({ key: `ba|${x.ba}`, group: 'grid', title: `${x.name} demand`, sub: 'Outside the markets', value: mw(last(x.demand)!), words: `${x.ba} load forecast utility`, to: { go: 'grid', ask: { section: 'outside', pick: x.ba } } })
 
   // ----- one entry a docket, whatever it was found in; its card gathers the rest -----

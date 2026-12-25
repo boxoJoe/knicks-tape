@@ -2,8 +2,8 @@
 // the operators colored by price, then one operator at a time: conditions,
 // load against the day-ahead and latest forecasts, hub prices day-ahead and
 // real-time, binding transmission constraints, generation and transmission
-// outages, and the operator's own event log. Below: nuclear units below full
-// power, weather straining the grid, and (with a key) the utilities outside the markets.
+// outages, the weather warnings in its footprint on a map, and its own event log.
+// Below: nuclear units below full power, and (with a key) the utilities outside the markets.
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { constraintKey, ISOS, isoById, outageKey, trackPoints, type IsoId, type IsoSnapshot, type Reactor, type ZoneLoad } from '../../data/currents'
 import type { GridAsk } from '../../data/currents-search'
@@ -15,7 +15,7 @@ import { boardGroups, WHOLE } from '../../data/currents-reserves'
 import { capacityMargin, leadReservePrice, priceColor, sharedBy, STRESS_COLOR } from '../../data/currents-grid'
 import { useArrive } from './arrive'
 import { DriverList, MixArea, MixBars, PriceLadder, RenewablesChart, ReserveGauge, StressBadge, useDiagnosis } from './Diagnosis'
-import { WeatherList, WeatherSection } from './Weather'
+import { WeatherSection } from './Weather'
 import { DropBar, fmtClock, fmtDay, fmtGW, fmtMW, fmtPrice, fmtShadow, Folded, IsoChips, KeyNote, nowValue, StatusPill, TimeChart, valueAt, type ChartSeries } from './parts'
 
 
@@ -542,7 +542,6 @@ export function useIsoSections(id: IsoId, height?: number, ask?: GridAsk) {
   const diag = useDiagnosis()
   const s: IsoSnapshot = cur.isos[id] ?? { id, prices: [], series: [], constraints: [], outages: [], outageTotals: [], events: [] }
   const needsKey = id === 'PJM' && cur.notes.includes('GRIDSTATUS_API_KEY')
-  const alerts = cur.alerts.filter((a) => a.isos.includes(id))
   const picked = (section: string) => (ask?.iso === id && ask.section === section ? ask.pick : undefined)
   // Load and prices lead; the jump bar lists whatever this operator has.
   const sections: { key: string; label: string; show: boolean; node: ReactNode }[] = [
@@ -587,9 +586,9 @@ export function useIsoSections(id: IsoId, height?: number, ask?: GridAsk) {
           <RenewablesChart s={s} />
         </Mod>
     ) },
-    { key: 'weather', label: 'Weather', show: alerts.length > 0, node: (
-        <Mod title="Weather on this grid" note="National Weather Service warnings in the footprint">
-          <WeatherList alerts={alerts} />
+    { key: 'weather', label: 'Weather', show: true, node: (
+        <Mod title={`Weather straining ${isoById(id)!.short}`} note="National Weather Service warnings in this footprint">
+          <WeatherSection key={id} region={id} pick={picked('weather')} />
         </Mod>
     ) },
     { key: 'events', label: 'Event log', show: s.events.length > 0 && sharedBy(cur, (x) => x.events.length > 0), node: (
@@ -738,8 +737,8 @@ export function Grid({ go }: { go: (r: string) => void }) {
     delete handoff.grid
     return g
   })
-  useArrive(ask && ['constraints', 'outages', 'wxall'].includes(ask.section) && ask.pick && 'cur-asked', ask?.section && `cur-sec-${ask.section}`, ask && 'cur-iso')
-  const [area, setArea] = useState<'markets' | 'outside'>(ask?.section === 'outside' ? 'outside' : 'markets')
+  useArrive(ask && ['constraints', 'outages', 'weather'].includes(ask.section) && ask.pick && 'cur-asked', ask?.section && `cur-sec-${ask.section}`, ask && 'cur-iso')
+  const [area, setArea] = useState<'markets' | 'outside'>(ask?.section === 'outside' || (ask?.section === 'weather' && ask.pick && !ask.iso) ? 'outside' : 'markets')
   return (
     <div className="screen cur-grid">
       <Mod title="The grid now" note={cur.updatedAt ? `Updated ${ago(cur.updatedAt)} ago · rebuilt every 5 minutes` : undefined} action={<button className="reg-more" onClick={() => go('cur-map')}>Open the live map</button>}>
@@ -762,9 +761,16 @@ export function Grid({ go }: { go: (r: string) => void }) {
         </button>
       </div>
       {area === 'outside' ? (
-        <Mod title="Outside the markets" note="Demand and day-ahead forecast, hourly, from EIA">
-          <OutsideMarkets go={go} pick={ask?.section === 'outside' ? ask.pick : undefined} />
-        </Mod>
+        <>
+          <Mod title="Outside the markets" note="Demand and day-ahead forecast, hourly, from EIA">
+            <OutsideMarkets go={go} pick={ask?.section === 'outside' ? ask.pick : undefined} />
+          </Mod>
+          <div id="cur-sec-weather" className="cur-sec">
+            <Mod title="Weather outside the markets" note="National Weather Service warnings beyond the seven footprints">
+              <WeatherSection region="outside" pick={ask?.section === 'weather' && !ask.iso ? ask.pick : undefined} />
+            </Mod>
+          </div>
+        </>
       ) : (
         <>
           <IsoChips value={pick} onChange={app.setIsoPick} />
@@ -785,11 +791,6 @@ export function Grid({ go }: { go: (r: string) => void }) {
         ) : (
           <p className="empty sm">Waiting for the NRC’s daily report.</p>
         )}
-      </Mod>
-      </div>
-      <div id="cur-sec-wxall" className="cur-sec">
-      <Mod title="Weather straining the grid" note="Heat, cold, winter storms, wind and fire warnings by operator">
-        {cur.alerts.length ? <WeatherSection alerts={cur.alerts} pick={ask?.section === 'wxall' ? ask.pick : undefined} /> : <p className="empty sm">No grid-relevant weather warnings right now.</p>}
       </Mod>
       </div>
     </div>
