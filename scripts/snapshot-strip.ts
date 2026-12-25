@@ -13,26 +13,24 @@
 // the owner's encrypted file, like full article text.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { open, seal } from '../src/data/vault.ts'
+import { addToFront } from './vault-files.ts'
 import { stripDay } from '../src/data/strip-catalog.ts'
 
 const root = new URL('../', import.meta.url).pathname
 const CACHE = `${root}.cache`
 const OUT = `${root}src/data/strip.json`
 const SNAP = `${root}src/data/strip-snapshot.json`
-const VAULT = `${root}strip-full.enc.json`
 const PUBLIC = process.env.PUBLIC === '1'
 const READER_KEY = (process.env.READER_KEY ?? '').trim()
 const day = stripDay()
 // Bump when the list of sources changes, so the next build fetches again instead of waiting for midnight.
-const STAMP = `${day} v2`
+const STAMP = `${day} v3`
 mkdirSync(CACHE, { recursive: true })
 
 const cached = (f: string) => `${CACHE}/strip-${f}`
 if (process.env.FORCE !== '1' && existsSync(cached('day.txt')) && readFileSync(cached('day.txt'), 'utf8').trim() === STAMP && existsSync(cached('strip.json')) && existsSync(cached('snapshot.json'))) {
   copyFileSync(cached('strip.json'), OUT)
   copyFileSync(cached('snapshot.json'), SNAP)
-  if (existsSync(cached('full.enc.json'))) copyFileSync(cached('full.enc.json'), VAULT)
   console.log(`The Strip: already fetched for ${day}; reusing that copy (next fetch after midnight New York time).`)
   process.exit(0)
 }
@@ -156,9 +154,7 @@ writeFileSync(OUT, JSON.stringify({ updatedAt: new Date().toISOString(), day, we
 
 // 3. Owner's private file: the feeds step's full text plus the webcomic images.
 if (PUBLIC && READER_KEY && Object.keys(privateImgs).length) {
-  let full: Record<string, string[]> = {}
-  if (existsSync(VAULT)) full = await open(READER_KEY, JSON.parse(readFileSync(VAULT, 'utf8'))).catch(() => ({}))
-  writeFileSync(VAULT, JSON.stringify(await seal(READER_KEY, { ...full, ...privateImgs })))
+  await addToFront('strip', READER_KEY, privateImgs)
   report.push(`private file: ${Object.keys(privateImgs).length} webcomic images, encrypted`)
 }
 
@@ -166,7 +162,6 @@ if (PUBLIC && READER_KEY && Object.keys(privateImgs).length) {
 copyFileSync(OUT, cached('strip.json'))
 if (existsSync(SNAP)) copyFileSync(SNAP, cached('snapshot.json'))
 rmSync(cached('full.enc.json'), { force: true })
-if (existsSync(VAULT)) copyFileSync(VAULT, cached('full.enc.json'))
 writeFileSync(cached('day.txt'), STAMP)
 console.log(report.join('\n'))
 console.log(`The Strip: ${Object.keys(web).length} webcomics for ${day}`)

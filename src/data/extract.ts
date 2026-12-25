@@ -2,7 +2,6 @@
 // Safari Reader does (Mozilla Readability). Runs on demand when a story opens,
 // keeps only the text, and caches it on the device. Paywalled outlets are never
 // fetched – those open in the browser where your own subscription applies.
-import { Readability } from "@mozilla/readability"
 import { paragraphs, type Fetcher } from './adapters.ts'
 import type { Source, Story } from './types'
 
@@ -20,7 +19,9 @@ const clean = (html: string) => paragraphs(html).filter((p) => !JUNK.test(p) && 
 const enough = (body: string[] | null | undefined): body is string[] => !!body && body.join(' ').split(/\s+/).length > 120
 
 // Method 1: Readability on the article page (what Safari Reader does).
-function fromPage(html: string, parse: (html: string) => Document) {
+async function fromPage(html: string, parse: (html: string) => Document) {
+  // loaded when the first article is read, not with the app
+  const { Readability } = await import('@mozilla/readability')
   const article = new Readability(parse(html), { charThreshold: 400 }).parse()
   return article?.content ? clean(article.content) : null
 }

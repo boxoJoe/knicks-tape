@@ -655,12 +655,19 @@ h1, h2, h3 { margin: 0; }
 
 /* app switcher */
 button.brand:active .mark { transform: scale(0.92); }
-.switcher { gap: 8px; }
+/* every app on screen at once, with nothing hidden below the edge */
+.switcher { gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.switcher .grabber, .switcher .h2 { grid-column: 1 / -1; }
+.switcher .grabber { margin-bottom: 2px; }
 .switcher .h2 { padding: 0 4px 4px; }
-.switch-app { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 8px 12px; border-radius: 16px; background: var(--surface2); }
+.switch-app { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 7px 10px; border-radius: 16px; background: var(--surface2); }
 .switch-app span { flex: 1; display: grid; }
-.switch-app strong { font: 800 22px/1.1 var(--display); }
-.switch-app small { color: var(--muted); font-size: 13px; }
+.switch-app strong { font: 800 20px/1.05 var(--display); }
+.switch-app small { color: var(--muted); font-size: 12.5px; line-height: 1.2; }
+/* tapped and on its way: a bar runs along the row until the app is up */
+.switch-app.going { position: relative; overflow: hidden; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ink) 35%, transparent); }
+.switch-app.going::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; background: linear-gradient(90deg, transparent, var(--orange), transparent); animation: going 0.9s linear infinite; }
+@keyframes going { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 .switch-app.on { box-shadow: inset 0 0 0 2px var(--orange); }
 
 /* fight night board */

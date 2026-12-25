@@ -1,4 +1,3 @@
-import { FantasyStrip } from './GiantsFantasy'
 import { Meadowlands } from '../../components/RoyalBlue'
 import { ordinalShort } from '../../components/sport'
 import { divisionTable, lastGame, myStanding, nextGame, recordText, result } from '../../data/nfl'
@@ -55,7 +54,6 @@ export function GiantsHero() {
           </div>
         )}
       </div>
-      <FantasyStrip />
     </header>
   )
 }

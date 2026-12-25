@@ -35,13 +35,17 @@ if (import.meta.env.MODE === 'web' && location.protocol.startsWith('http')) {
   // VITE_SHA is the commit the site was built from (set by the deploy workflow), so data-only rebuilds don't count.
   const mine = (import.meta.env.VITE_SHA as string | undefined) || ''
   let checking = false
+  // Someone already tapping or scrolling isn't interrupted: the update waits until they next come back.
+  let busy = false
+  addEventListener('pointerdown', () => (busy = true), { capture: true, passive: true })
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && (busy = false))
   const check = async () => {
     if (checking || !mine || document.visibilityState !== 'visible') return
     checking = true
     try {
       const html = await (await fetch(`${location.pathname}?v=${Date.now()}`, { cache: 'no-store' })).text()
       const latest = html.match(/<meta name="build" content="([0-9a-f]{7,40})"/)?.[1]
-      if (latest && latest !== mine) location.reload()
+      if (latest && latest !== mine && !busy) location.reload()
     } catch {
       /* offline: keep what we have */
     } finally {
@@ -61,4 +65,6 @@ if (import.meta.env.MODE === 'web' && location.protocol.startsWith('http')) {
   })
   document.addEventListener('visibilitychange', check)
   window.addEventListener('pageshow', check)
+  // Keeps the code on the phone (public/sw.js). The app works the same without it.
+  if ('serviceWorker' in navigator) addEventListener('load', () => void navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {}))
 }

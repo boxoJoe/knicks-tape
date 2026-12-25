@@ -66,10 +66,10 @@ export function Reader({ story, onClose, asSheet }: { story: Story | null; onClo
   const app = useApp()
   const reader = useReaderText(story)
   const missing = !!story && !story.full && !app.fullText[story.id] && app.vaultState === 'open'
-  const refreshVault = app.refreshVault
+  const wantText = app.wantText
   useEffect(() => {
-    if (missing) refreshVault()
-  }, [missing, story?.id, refreshVault])
+    if (missing && story) wantText(story.id)
+  }, [missing, story?.id, wantText])
   if (!story)
     return (
       <div className="reader empty-reader">
@@ -83,7 +83,7 @@ export function Reader({ story, onClose, asSheet }: { story: Story | null; onClo
   const full = !!pulled || story.full
   const locked = s.access !== 'free' && !app.subscribed.has(s.id)
   const vaultLocked = app.vaultState === 'locked' || app.vaultState === 'wrong'
-  const unlocking = !full && !locked && !reader.loading && app.vaultState === 'opening'
+  const unlocking = !full && !locked && !reader.loading && (app.vaultState === 'opening' || app.textBusy)
   // Why there is only an excerpt, in plain words.
   const why = s.agg === 'gnews' ? `This headline comes from Google News, which hides the article's address, so only ${story.outlet ?? 'the publisher'} can show the text.` : s.access !== 'free' ? '' : `${story.outlet ?? s.name} did not give its text to the reader for this story.`
   // "Read on" for articles goes where Settings says (videos, podcasts and posts open as usual,
@@ -132,7 +132,7 @@ export function Reader({ story, onClose, asSheet }: { story: Story | null; onClo
         ) : null}
         {unlocking && <p className="excerpt-note">Unlocking the full story…</p>}
         {!full && !locked && !reader.loading && vaultLocked && <UnlockHere />}
-        {!full && !locked && !body?.length && app.vaultState === 'open' && why && <p className="excerpt-note">{why}</p>}
+        {!full && !locked && !unlocking && !body?.length && app.vaultState === 'open' && why && <p className="excerpt-note">{why}</p>}
         {players.length > 0 && (
           <div className="in-story">
             <span>In this story</span>

@@ -3,6 +3,7 @@
 //   node scripts/snapshot-feeds.ts            (Node 22.18+, behind a proxy add NODE_USE_ENV_PROXY=1)
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { open as unseal, seal, type FullText } from '../src/data/vault.ts'
+import { dropVault, openOld, writeVault } from './vault-files.ts'
 import { fetchSource } from '../src/data/adapters.ts'
 import { BLUESKY as KNICKS_BLUESKY, SOURCES as KNICKS_SOURCES } from '../src/data/sources.ts'
 import { UFC_BLUESKY, UFC_SOURCES } from '../src/data/ufc-sources.ts'
@@ -23,24 +24,24 @@ import type { Post, Story, Video } from '../src/data/types.ts'
 // PUBLIC=1: build for the public website. Stories keep only a short excerpt and
 // a link; no full article text is stored or served.
 const PUBLIC = process.env.PUBLIC === '1'
-// BRAND=ufc: build UFCTape's feeds (ufc-snapshot.json / ufc-full.enc.json) instead of the Knicks'.
-// BRAND=golf: GolfGrip's (golf-snapshot.json / golf-full.enc.json).
-// BRAND=giants: Royal Blue's (giants-snapshot.json / giants-full.enc.json).
-// BRAND=nyy: The Pinstripe's (nyy-snapshot.json / nyy-full.enc.json).
-// BRAND=register: The Register's (register-snapshot.json / register-full.enc.json).
-// BRAND=strip: The Strip's comics news (strip-snapshot.json / strip-full.enc.json), once a day.
-// BRAND=currents: Currents' power-industry news (currents-snapshot.json / currents-full.enc.json).
-// BRAND=snap: The Snap's NFL news and videos (snap-snapshot.json / snap-full.enc.json).
-// BRAND=nba: The Handle's league and 30-team news, video and beat (nba-snapshot.json / nba-full.enc.json).
-// BRAND=byte: The Byte's technology news (byte-snapshot.json / byte-full.enc.json).
+// BRAND=ufc: build UFCTape's feeds (ufc-snapshot.json) instead of the Knicks'.
+// BRAND=golf: GolfGrip's (golf-snapshot.json).
+// BRAND=giants: Royal Blue's (giants-snapshot.json).
+// BRAND=nyy: The Pinstripe's (nyy-snapshot.json).
+// BRAND=register: The Register's (register-snapshot.json).
+// BRAND=strip: The Strip's comics news (strip-snapshot.json), once a day.
+// BRAND=currents: Currents' power-industry news (currents-snapshot.json).
+// BRAND=snap: The Snap's NFL news and videos (snap-snapshot.json).
+// BRAND=nba: The Handle's league and 30-team news, video and beat (nba-snapshot.json).
+// BRAND=byte: The Byte's technology news (byte-snapshot.json).
 const BRAND = ['ufc', 'golf', 'giants', 'nyy', 'register', 'strip', 'currents', 'snap', 'nba', 'byte'].includes(process.env.BRAND ?? '') ? process.env.BRAND! : ''
 const SOURCES = BRAND === 'ufc' ? UFC_SOURCES : BRAND === 'golf' ? GOLF_SOURCES : BRAND === 'giants' ? GIANTS_SOURCES : BRAND === 'nyy' ? NYY_SOURCES : BRAND === 'register' ? REGISTER_SOURCES : BRAND === 'strip' ? STRIP_SOURCES : BRAND === 'currents' ? CURRENTS_SOURCES : BRAND === 'snap' ? SNAP_SOURCES : BRAND === 'byte' ? BYTE_SOURCES : BRAND === 'nba' ? NBA_SOURCES : KNICKS_SOURCES
 const BLUESKY = BRAND === 'ufc' ? UFC_BLUESKY : BRAND === 'golf' ? GOLF_BLUESKY : BRAND === 'giants' ? GIANTS_BLUESKY : BRAND === 'nyy' ? NYY_BLUESKY : BRAND === 'register' ? REGISTER_BLUESKY : BRAND === 'strip' ? STRIP_BLUESKY : BRAND === 'currents' ? CURRENTS_BLUESKY : BRAND === 'snap' ? SNAP_BLUESKY : BRAND === 'byte' ? BYTE_BLUESKY : BRAND === 'nba' ? NBA_BLUESKY : KNICKS_BLUESKY
 const pre = BRAND ? `${BRAND}-` : ''
 // READER_KEY: the owner's passphrase. With it, full text is still collected but
-// written only as an encrypted vault (full.enc.json) that the app unlocks on the device.
+// written only as encrypted files (vault-files.ts) that the app unlocks on the device.
 const READER_KEY = (process.env.READER_KEY ?? '').trim()
-const VAULT_OUT = process.env.VAULT_OUT ?? new URL(`../${pre}full.enc.json`, import.meta.url).pathname
+const VAULT_APP = BRAND || 'knicks'
 const OUT = process.env.OUT ?? new URL(`../src/data/${pre}snapshot.json`, import.meta.url).pathname
 
 const UA = 'Mozilla/5.0 (compatible; KnicksTape/0.1; RSS reader)'
@@ -155,14 +156,15 @@ posts.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 
 // Text already pulled on an earlier run is reused instead of asking the publisher again every
 // few minutes, and a story that has left the feed keeps its text while the app still lists it.
-// The file between runs (.cache/<app>text.enc.json) is encrypted with the same passphrase as
+// The file between runs (.cache/<app>text.bin) is encrypted with the same passphrase as
 // the vault, so full articles never sit anywhere in the clear.
-const KEPT_FILE = new URL(`../.cache/${pre}text.enc.json`, import.meta.url).pathname
+const KEPT_FILE = new URL(`../.cache/${pre}text.bin`, import.meta.url).pathname
+const OLD_KEPT_FILE = new URL(`../.cache/${pre}text.enc.json`, import.meta.url).pathname
 type Kept = { text: Record<string, { t: number; body: string[] }>; miss: Record<string, number> }
 let kept: Kept = { text: {}, miss: {} }
 if (PUBLIC && READER_KEY) {
   try {
-    const k = (await unseal(READER_KEY, JSON.parse(readFileSync(KEPT_FILE, 'utf8')))) as unknown as Kept
+    const k = existsSync(KEPT_FILE) ? await unseal<Kept>(READER_KEY, readFileSync(KEPT_FILE)) : (openOld(READER_KEY, readFileSync(OLD_KEPT_FILE, 'utf8')) as Kept)
     if (k?.text && k?.miss) kept = k
   } catch {
     /* first run, or a new passphrase: start again */
@@ -215,7 +217,7 @@ await pool(all, 16, async (st) => {
 })
 report.push(`reader mode: pulled full text for ${extracted} stories, reused ${reused} from earlier runs`)
 
-rmSync(VAULT_OUT, { force: true })
+if (!READER_KEY) dropVault(VAULT_APP)
 if (PUBLIC && READER_KEY) {
   for (const st of all) if (st.full && st.body?.length) kept.text[st.id] = { t: nowMs, body: st.body }
   // text stays two days after its story was last in a feed (the apps list stories that long)
@@ -223,9 +225,10 @@ if (PUBLIC && READER_KEY) {
   for (const [id, t] of Object.entries(kept.miss)) if (nowMs - t > 48 * 3600e3) delete kept.miss[id]
   const full: FullText = {}
   for (const [id, v] of Object.entries(kept.text)) full[id] = v.body
-  writeFileSync(VAULT_OUT, JSON.stringify(await seal(READER_KEY, full)))
+  await writeVault(VAULT_APP, READER_KEY, full, [...all].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).map((x) => x.id))
   mkdirSync(new URL('../.cache/', import.meta.url).pathname, { recursive: true })
-  writeFileSync(KEPT_FILE, JSON.stringify(await seal(READER_KEY, kept as unknown as FullText)))
+  writeFileSync(KEPT_FILE, await seal(READER_KEY, kept))
+  rmSync(OLD_KEPT_FILE, { force: true })
   report.push(`private vault: ${Object.keys(full).length} full stories, encrypted`)
 }
 if (PUBLIC) {

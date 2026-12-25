@@ -11,6 +11,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { SITE_FILES, usable } from './site-files.ts'
+import { VAULT_DIR } from './vault-files.ts'
 
 const root = new URL('../', import.meta.url).pathname
 const onActions = process.env.GITHUB_ACTIONS === 'true'
@@ -29,7 +30,7 @@ interface Step {
 
 const feeds = (app: string, brand: string, name: string): Step => {
   const pre = brand ? `${brand}-` : ''
-  return { app, name: `${name} feeds`, script: 'snapshot-feeds.ts', env: { PUBLIC: '1', BRAND: brand }, writes: [`src/data/${pre}snapshot.json`, `${pre}full.enc.json`] }
+  return { app, name: `${name} feeds`, script: 'snapshot-feeds.ts', env: { PUBLIC: '1', BRAND: brand }, writes: [`src/data/${pre}snapshot.json`] }
 }
 const keep = (app: string, brand: string, name: string): Step => {
   const pre = brand ? `${brand}-` : ''
@@ -78,7 +79,7 @@ const STEPS: Step[] = [
   feeds('byte', 'byte', 'Byte'),
   keep('byte', 'byte', 'Byte'),
   { app: 'byte', name: 'Byte data', script: 'snapshot-byte.ts', writes: ['src/data/byte.json'], limit: 3 },
-  { app: 'strip', name: 'Strip data', script: 'snapshot-strip.ts', env: { PUBLIC: '1' }, writes: ['src/data/strip.json', 'src/data/strip-snapshot.json', 'strip-full.enc.json'], limit: 6 },
+  { app: 'strip', name: 'Strip data', script: 'snapshot-strip.ts', env: { PUBLIC: '1' }, writes: ['src/data/strip.json', 'src/data/strip-snapshot.json'], limit: 6 },
   // Riptide: NOAA's station lists, refreshed weekly. The app reads tides from NOAA itself.
   { app: 'riptide', name: 'Riptide stations', script: 'snapshot-riptide.ts', writes: ['public/riptide/stations.json', 'public/riptide/currents.json'] },
 ]
@@ -165,5 +166,10 @@ const docs = `${root}.cache/currents-docs/`
 if (existsSync(docs)) {
   mkdirSync(`${root}dist/currents-docs`, { recursive: true })
   for (const f of readdirSync(docs)) if (f !== 'state.json') copyFileSync(docs + f, `${root}dist/currents-docs/${f}`)
+}
+// the private reader's encrypted files
+if (existsSync(VAULT_DIR)) {
+  mkdirSync(`${root}dist/vault`, { recursive: true })
+  for (const f of readdirSync(VAULT_DIR)) if (f.endsWith('.bin')) copyFileSync(VAULT_DIR + f, `${root}dist/vault/${f}`)
 }
 console.log(`\nWebsite built in ${Math.round((Date.now() - t0) / 1000)}s`)

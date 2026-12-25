@@ -7,7 +7,7 @@ const root = new URL('../', import.meta.url).pathname
 const bad = SITE_FILES.filter((f) => !f.optional || existsSync(root + f.local)).filter((f) => {
   if (!existsSync(root + f.local)) return true
   const text = readFileSync(root + f.local, 'utf8')
-  if (f.local.endsWith('.enc.json') || f.optional) {
+  if (f.optional) {
     try {
       JSON.parse(text)
       return false
