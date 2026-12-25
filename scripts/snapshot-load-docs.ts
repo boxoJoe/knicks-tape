@@ -6,7 +6,8 @@
 //
 // Writes src/data/currents-docs.json (address → file) and the files in .cache/currents-docs/,
 // which build-web.ts puts on the website. Each document is read once. Only documents that may be
-// copied: FERC's public record, federal agencies, and ERCOT, whose terms allow it unmodified.
+// copied: FERC's public record, federal agencies, ERCOT, whose terms allow it unmodified, and SPP,
+// whose terms allow it with the source named, outside commercial publications.
 // Everything else keeps its link. Files marked CUI, privileged or CEII are never asked for.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { documentUrl, librarySearch } from '../src/data/currents-hot.ts'
@@ -29,7 +30,7 @@ const read = <T,>(path: string, fallback: T): T => {
     return fallback
   }
 }
-const MAY = /^https:\/\/www\.(?:ercot\.com\/files\/docs|bpa\.gov\/-\/media|ferc\.gov\/sites\/default\/files)\/.+\.(?:pdf|pptx|docx)$/i
+const MAY = /^https:\/\/(?:www\.(?:ercot\.com\/files\/docs|bpa\.gov\/-\/media|ferc\.gov\/sites\/default\/files|spp\.org\/documents)|opsportal\.spp\.org\/documents)\/.+\.(?:pdf|pptx|docx)$/i
 const accession = (u: string) => u.match(/accession_number=(\d{8}-\d{4})$/)?.[1]
 
 // ---------- which documents ----------
@@ -41,7 +42,7 @@ const want = [...new Set([
   ...items.flatMap((i) => [...i.steps, ...i.sources].map((s) => s.u)),
   ...(only ? [] : [
     ...STUDY_ROWS.map((r) => r.u),
-    ...dates.reads.map((r) => r.doc.u), ...Object.values(dates.docs).flat().map((d) => d.u),
+    ...dates.reads.map((r) => r.doc.u), ...(dates.spp?.reports ?? []).map((r) => r.u), ...Object.values(dates.docs).flat().map((d) => d.u),
     ...loads.dockets.flatMap((x) => [x.id, x.by?.id, x.dueBy]).filter((x): x is string => !!x).map(documentUrl),
     ...loads.dockets.flatMap((x) => x.recent.map((d) => documentUrl(d.id))),
   ]),

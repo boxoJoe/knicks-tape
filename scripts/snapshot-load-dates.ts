@@ -3,7 +3,7 @@
 // ERCOT's coming meetings and rule changes. No key needed. Run by the scheduled GitHub build.
 //   node scripts/snapshot-load-dates.ts            (CHECK=1 reads everything again and reports)
 //
-// ERCOT is asked every three hours, FERC's library and Bonneville every six; a document is read once.
+// ERCOT is asked every three hours, FERC's library and Bonneville every six, SPP's portal every twelve; a document is read once.
 // What counts as a date is decided in src/data/load-dates.ts.
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -12,7 +12,8 @@ import { LOAD_ITEMS, LOADS_READ } from '../src/data/large-loads.ts'
 import { EMPTY_LOAD_DATES, readDate, readDoc, RULES, settle, type DateRead, type LoadDates, type SourceDoc } from '../src/data/load-dates.ts'
 import { ask, fileOf, letterOf, parallel } from './elibrary.ts'
 import { columnText, lineText, pdfLines, prose } from './pdf.ts'
-import { unzip } from './xlsx.ts'
+import { readXlsx, unzip } from './xlsx.ts'
+import { SPP_PORTAL, type SppMonth, type SppReport } from '../src/data/load-studies.ts'
 
 const OUT = new URL('../src/data/currents-load-dates.json', import.meta.url).pathname
 const CACHE = new URL('../.cache/', import.meta.url).pathname
@@ -211,10 +212,47 @@ async function bpa() {
   if (whole) last.checked.bpa = new Date().toISOString()
 }
 
+// ---------- SPP's study portal ----------
+/** Requests by month, and the reports finished: two lists for each year, linked from one page. */
+async function spp() {
+  const site = 'https://opsportal.spp.org'
+  const page = async (u: string) => (await get(u)).toString('utf8')
+  const links = (html: string) => [...html.matchAll(/<a\s[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => ({ u: plain(m[1]), t: plain(m[2]) }))
+  const file = (u: string) => encodeURI(new URL(u, site).href.replace(/%20/g, ' '))
+  const front = links(await page(SPP_PORTAL))
+  const lists = front.filter((l) => /^20\d\d Delivery Point Assessment/.test(l.t) && +l.t.slice(0, 4) >= 2026)
+  const done = front.filter((l) => /^20\d\d DPNS$/.test(l.t) && +l.t.slice(0, 4) >= 2026)
+  if (!lists.length || !done.length) throw new Error('SPP’s study portal has changed: no lists found')
+  const had = new Map((last.spp?.months ?? []).map((m) => [m.m, m]))
+  const months: SppMonth[] = []
+  for (const l of lists)
+    for (const f of links(await page(site + l.u))) {
+      const at = decodeURIComponent(f.u).match(/Posting ([A-Z][a-z]+) (20\d\d)\.xlsx$/)
+      if (!at) continue
+      const m = new Date(`${at[1]} 1, ${at[2]} UTC`).toISOString().slice(0, 7)
+      // a month's list is posted once, after it ends; the newest two are read again in case it was corrected
+      const old = had.get(m)
+      if (old && m < dayFrom(-75).slice(0, 7) && !CHECK) {
+        months.push(old)
+        continue
+      }
+      const rows = readXlsx(await get(file(f.u))).flatMap((s) => s.rows).filter((r) => /^(?:DPA|PLP)-20\d\d-/.test(r[0] ?? ''))
+      const high = rows.filter((r) => /-H$/.test(r[0].trim()))
+      if (rows.length) months.push({ m, asked: rows.length, high: high.length, study: high.filter((r) => /^yes/i.test(r[2] ?? '')).length, u: file(f.u) })
+      read1++
+    }
+  if (!months.length) throw new Error('SPP’s study portal has changed: no monthly lists read')
+  const reports: SppReport[] = []
+  for (const l of done) for (const f of links(await page(site + l.u))) if (/^(?:DPA|PLP)-20\d\d-.*-H$/.test(f.t)) reports.push({ id: f.t, name: decodeURIComponent(f.u).split('/').at(-1)!.replace(/\.\w+$/, ''), u: file(f.u) })
+  last.spp = { months: months.sort((a, b) => a.m.localeCompare(b.m)), reports }
+  last.checked.spp = new Date().toISOString()
+}
+
 const jobs: Promise<void>[] = []
 if (hours(last.checked.ercot) > 3) jobs.push(ercot())
 if (hours(last.checked.ferc) > 6) jobs.push(ferc())
 if (hours(last.checked.bpa) > 6) jobs.push(bpa())
+if (hours(last.checked.spp) > 12) jobs.push(spp())
 for (const r of await Promise.allSettled(jobs)) if (r.status === 'rejected') problems.push((r.reason as Error).message)
 writeFileSync(`${CACHE}currents-load-dates.json`, JSON.stringify(store))
 
@@ -222,7 +260,7 @@ writeFileSync(`${CACHE}currents-load-dates.json`, JSON.stringify(store))
 const { reads: kept, refused } = settle([...new Map(reads.filter((r) => RULES[r.item]?.[r.step]).map((r) => [`${r.item}|${r.step}|${r.doc.u}`, r])).values()])
 for (const p of [...new Set(problems)].slice(0, 5)) console.log(`FAIL load dates: ${p}`)
 for (const p of refused) console.log(`WARN load dates left out: ${p}`)
-writeFileSync(OUT, JSON.stringify({ checked: last.checked, reads: kept, docs: Object.fromEntries([...docs].filter(([, l]) => l.length)), meets: last.meets, rules: last.rules } satisfies LoadDates))
+writeFileSync(OUT, JSON.stringify({ checked: last.checked, reads: kept, docs: Object.fromEntries([...docs].filter(([, l]) => l.length)), meets: last.meets, rules: last.rules, spp: last.spp } satisfies LoadDates))
 const moved = kept.filter((r) => {
   const s = LOAD_ITEMS.find((i) => i.id === r.item)?.steps.find((x) => x.t === r.step)
   return s && (s.from !== r.from || s.to !== r.to)

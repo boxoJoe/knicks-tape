@@ -8,6 +8,7 @@ import { docketUrl } from '../../data/currents'
 import { documentUrl } from '../../data/currents-hot'
 import { LOAD_STATUS, undecided, type LoadDocket } from '../../data/currents-loads'
 import { areaName, FERC_DAYS, LOAD_AREAS, LOAD_DOCKETS, LOAD_STATE, LOAD_TOPICS, loadStanding, LOADS_READ, loadStepEnd, STUDY_ROWS, type LoadArea, type LoadTopic } from '../../data/large-loads'
+import { EPR_AS_OF, EPR_LARGE, EPR_ROUNDS, MISO_EPR, SPP_DONE, SPP_NOV, SPP_PORTAL, SPP_READ, type SppStudies } from '../../data/load-studies'
 import { FILINGS_READ, LOAD_FILINGS } from '../../data/load-filings'
 import { changes, dead, liveItems, standing, watched, type LiveItem, type LiveStep, type LoadDates, type Standing } from '../../data/load-dates'
 import { endOf, startOf, type StepKind } from '../../data/planning-cycles'
@@ -25,7 +26,8 @@ import { dayText } from './planning-parts'
 const KIND: Record<StepKind, string> = { study: 'light-dark(#0891b2, #0e9bbd)', input: 'light-dark(#c2570c, #e07b1f)', decide: 'light-dark(#7c5cd6, #8f74e8)' }
 const DAY = 864e5
 const daysTo = (d: string) => Math.max(0, Math.ceil((startOf(d) - Date.now()) / DAY))
-const span = (s: { from: string; to?: string }) => {
+const span = (s: { from: string; to?: string; open?: boolean }) => {
+  if (s.open) return `Since ${dayText(s.from)}`
   if (!s.to) return dayText(s.from)
   const [a, b] = [dayText(s.from), dayText(s.to)]
   return `${a.slice(-4) === b.slice(-4) ? a.slice(0, -5).replace(/,$/, '') : a} to ${b}`
@@ -58,13 +60,14 @@ const dateLabel = (d: DocketDate, by: Map<string, LoadDocket>) => (d.k === 'due'
 // ---------- where a step stands ----------
 /** Purple, orange and cyan are the board's checked trio; what is not filed yet has no color of its own. */
 const STAND: Record<Standing, string> = { reg: KIND.decide, asked: KIND.input, force: KIND.study, ahead: 'var(--muted)', done: 'var(--muted)', dead: 'var(--muted)' }
-const standText = (k: Standing, i: LiveItem) =>
-  k === 'reg' ? (i.area === 'ERCOT' ? 'Texas PUC step' : 'FERC step')
+const standText = (k: Standing, i: LiveItem, meet?: boolean) =>
+  meet ? 'Meeting'
+  : k === 'reg' ? (i.area === 'ERCOT' ? 'Texas PUC step' : 'FERC step')
   : k === 'asked' ? (i.id === 'duke-nc' ? 'Proposed to the state' : 'Proposed at FERC')
   : k === 'force' ? (i.area === 'ERCOT' ? 'Approved by the PUC' : i.dockets?.length ? 'Approved by FERC' : 'In force')
   : k === 'ahead' ? 'Planned, not filed' : k === 'done' ? 'Done' : 'Not going ahead'
-function Stand({ k, i }: { k: Standing; i: LiveItem }) {
-  return <span className={`cur-ll-k ${k}`} style={{ '--c': STAND[k] } as React.CSSProperties}>{standText(k, i)}</span>
+function Stand({ k, i, meet }: { k: Standing; i: LiveItem; meet?: boolean }) {
+  return <span className={`cur-ll-k ${k}`} style={{ '--c': STAND[k] } as React.CSSProperties}>{standText(k, i, meet)}</span>
 }
 function StandKey() {
   return (
@@ -113,7 +116,7 @@ function Changes({ items, dates, open }: { items: LiveItem[]; dates: LoadDates; 
 interface Due { key: string; d: string; when: string; area: LoadArea; t: string; sub?: string; to: Pick; soft?: boolean; k: string }
 function nextDates(items: LiveItem[], dockets: LoadDocket[], now: number): Due[] {
   const out: Due[] = []
-  for (const i of items) for (const s of i.steps) if (s.key && startOf(s.from) > now) out.push({ key: i.id + s.t, d: s.from, when: span(s), area: i.area, t: s.t, sub: i.name, to: { item: i.id }, soft: s.soft, k: standText(standing(i, s, now), i) })
+  for (const i of items) for (const s of i.steps) if (s.key && startOf(s.from) > now) out.push({ key: i.id + s.t, d: s.from, when: span(s), area: i.area, t: s.t, sub: i.name, to: { item: i.id }, soft: s.soft, k: standText(standing(i, s, now), i, s.meet) })
   // one operator's cases with the same deadline make one entry
   const due = new Map<string, LoadDocket[]>()
   for (const x of dockets) if (x.due && undecided(x.status) && endOf(x.due) > now) due.set(`${x.due}|${x.area}`, [...(due.get(`${x.due}|${x.area}`) ?? []), x])
@@ -197,8 +200,8 @@ function Board({ items, every: whole, all, by, sel, open, only }: { items: LiveI
   const marks = (i: LiveItem): Mark[] => [
     ...i.steps.filter((s) => loadStepEnd(s) > t0 && startOf(s.from) < t1).map((s): Mark => {
       const a = x(startOf(s.from))
-      const pt = !s.to
-      return { key: s.from + s.t, a: pt ? Math.max(0, a - 6) : a, b: pt ? Math.max(0, a - 6) + 12 : Math.max(a + 7, x(loadStepEnd(s)) - 2), t: s.t, title: `${span(s)}${s.soft ? ' (target)' : ''}: ${s.t}. ${standText(standing(i, s, now), i)}`, past: loadStepEnd(s) <= now, shape: pt ? 'pt' : 'bar', k: standing(i, s, now) }
+      const pt = !s.to && !s.open
+      return { key: s.from + s.t, a: pt ? Math.max(0, a - 6) : a, b: pt ? Math.max(0, a - 6) + 12 : Math.max(a + 7, x(loadStepEnd(s)) - 2), t: s.t, title: `${span(s)}${s.soft ? ' (target)' : ''}: ${s.t}. ${standText(standing(i, s, now), i, s.meet)}`, past: loadStepEnd(s) <= now, shape: pt ? 'pt' : 'bar', k: standing(i, s, now) }
     }),
     ...docketDates(i.dockets ?? [], by, now).filter((d) => startOf(d.d) < t1).map((d): Mark => ({ key: d.k + d.d, a: Math.max(0, x(startOf(d.d)) - 6), b: Math.max(0, x(startOf(d.d)) - 6) + 12, t: dateLabel(d, by), title: `${dayText(d.d)}: ${dateLabel(d, by)}, ${d.dockets.join(', ')}`, shape: d.k, k: 'reg' })),
   ]
@@ -275,7 +278,7 @@ function ByDate({ items, dockets, by, open, sel }: { items: LiveItem[]; dockets:
   const now = Date.now()
   const list: Stop[] = items.flatMap((i) => i.steps.filter((s) => loadStepEnd(s) > now).map((s): Stop => {
     const k = standing(i, s, now)
-    return { key: i.id + s.t, a: startOf(s.from), b: loadStepEnd(s), when: span(s), t: s.t, sub: i.name, area: i.area, soft: s.soft, shape: 'pt', k, stand: standText(k, i), to: { item: i.id } }
+    return { key: i.id + s.t, a: startOf(s.from), b: loadStepEnd(s), when: span(s), t: s.t, sub: i.name, area: i.area, soft: s.soft, shape: 'pt', k, stand: standText(k, i, s.meet), to: { item: i.id } }
   }))
   // one operator's cases with the same date make one entry
   for (const a of new Set(dockets.map((x) => x.area)))
@@ -307,6 +310,96 @@ function ByDate({ items, dockets, by, open, sel }: { items: LiveItem[]; dockets:
           </ol>
         </section>
       ))}
+    </div>
+  )
+}
+
+// ---------- studies already running ----------
+const roundOf = (r: (typeof EPR_ROUNDS)[number]) => [[r.approved, 'approved', 'a'], [r.shown, 'with results ready', 'b'], [r.study, 'in study', 'c']] as const
+/** The two regions that say how their studies are going: MISO by round, SPP by month. */
+function Running({ area, spp, checked, open }: { area: LoadArea | ''; spp?: SppStudies; checked?: string; open: Open }) {
+  const most = Math.max(...EPR_ROUNDS.map((r) => r.asked))
+  const months = spp?.months.slice(-12) ?? []
+  const high = months.reduce((n, m) => n + m.high, 0)
+  const peak = Math.max(1, ...months.map((m) => m.high))
+  const label = (m: string) => new Date(`${m}-01T12:00Z`).toLocaleDateString([], { month: 'short', timeZone: 'UTC' })
+  return (
+    <div className="cur-ll-run">
+      {area !== 'SPP' && (
+        <section aria-label="MISO">
+          <h3>MISO <small>Expedited reviews, as of {dayText(EPR_AS_OF)}</small></h3>
+          <button className="rounds" onClick={() => open({ item: 'miso-epr' })} aria-haspopup="dialog">
+            {EPR_ROUNDS.map((r) => (
+              <span key={r.name} className="round">
+                <b>{r.name}</b>
+                <span className="n">{plural(r.asked, 'request')}, {r.mw.toLocaleString()} MW</span>
+                <span className="share" style={{ width: `${(r.asked / most) * 100}%` }}>{roundOf(r).map(([n, t, c]) => n > 0 && <i key={t} className={c} style={{ flexGrow: n }} />)}</span>
+                <small>{roundOf(r).filter(([n]) => n > 0).map(([n, t]) => `${n} ${t}`).join(', ')}</small>
+              </span>
+            ))}
+          </button>
+          <p className="key"><span><i className="a" />Approved</span><span><i className="b" />Results ready</span><span><i className="c" />In study</span></p>
+          <button className="cur-follow" onClick={() => open({ item: 'miso-epr' })}>See the {EPR_LARGE.length} largest loads</button>
+          <p className="cur-note">Counted from <DocLink href={MISO_EPR} title="MISO’s review statistics">MISO’s Nov 3 slides</DocLink>. MISO also met on December 8, but no slides from that meeting were found. Two newer study tracks, for all large loads and for loads paired with generation, wait on FERC.</p>
+        </section>
+      )}
+      {area !== 'MISO' && (
+        <section aria-label="SPP">
+          <h3>SPP <small>High impact load studies</small></h3>
+          <button className="stats" onClick={() => open({ item: 'spp-hill' })} aria-haspopup="dialog">
+            <span><b>{SPP_DONE.n}</b><small>studies finished by {dayText(SPP_DONE.d)}</small></span>
+            <span><b>{SPP_DONE.days} days</b><small>on average, against a {SPP_DONE.goal}-day goal</small></span>
+          </button>
+          {months.length > 0 && (
+            <>
+              <p className="cap"><b>{high} new requests</b> since {dayText(months[0].m)}, by month</p>
+              <div className="cols" role="img" aria-label={months.map((m) => `${dayText(m.m)}: ${m.high}`).join(', ')}>
+                {months.map((m) => <span key={m.m} title={`${dayText(m.m)}: ${m.high} high impact of ${m.asked} requests, ${m.study} sent to a full study`}><em>{m.high}</em><i style={{ height: m.high ? `${(m.high / peak) * 52}px` : 2 }} className={m.high ? '' : 'none'} /><small>{label(m.m)}</small></span>)}
+              </div>
+            </>
+          )}
+          <button className="cur-follow" onClick={() => open({ item: 'spp-hill' })}>See finished reports and dates</button>
+          <p className="cur-note">SPP studies each request on its own, not in rounds, and does not publish how many are still going. Study times are from <DocLink href={SPP_NOV} title="SPP’s large load meeting">its Nov 19 meeting</DocLink>. Requests are from <DocLink href={SPP_PORTAL} title="SPP’s study portal">its study portal</DocLink>, posted a month at a time{checked ? `, last checked ${since(checked)}` : ''}. They leave out loads studied before their power supply is lined up, which SPP lists only once a report is done.</p>
+        </section>
+      )}
+    </div>
+  )
+}
+function EprList() {
+  const [all, setAll] = useState(false)
+  return (
+    <div className="cur-ll-big">
+      <h4>Largest loads in review</h4>
+      <ul>
+        {EPR_LARGE.slice(0, all ? undefined : 6).map((p) => (
+          <li key={p.name}>
+            <span><b>{p.name}</b><small>{p.where}, wanted by {dayText(p.on)}</small></span>
+            <span className="r"><b>{p.mw.toLocaleString()} MW</b><small>{p.at}, {p.round} round</small></span>
+          </li>
+        ))}
+      </ul>
+      <button className="cur-follow" onClick={() => setAll(!all)}>{all ? 'Fewer' : `All ${EPR_LARGE.length} of 500 MW or more`}</button>
+      <p className="cur-note">As of {dayText(EPR_AS_OF)}. Places are the states or zones MISO lists.</p>
+    </div>
+  )
+}
+function SppReports({ spp }: { spp?: SppStudies }) {
+  if (!spp?.reports.length) return null
+  return (
+    <div className="cur-ll-big">
+      <h4>Reports on SPP’s portal</h4>
+      <ul>
+        {spp.reports.map((r) => {
+          const x = SPP_READ[r.id]
+          return (
+            <li key={r.id}>
+              <span><DocLink href={r.u} title={x?.name ?? r.id}>{x?.name ?? r.name}</DocLink><small>{r.id}</small></span>
+              {x && <span className="r"><b>{x.mw} MW</b><small>wanted by {dayText(x.on)}</small></span>}
+            </li>
+          )
+        })}
+      </ul>
+      <p className="cur-note">SPP has said 12 studies are finished, so most reports are not posted here.</p>
     </div>
   )
 }
@@ -471,8 +564,8 @@ function Dates({ i, by }: { i: LiveItem; by: Map<string, LoadDocket> }) {
   const [all, setAll] = useState(false)
   const now = Date.now()
   const rows = [
-    ...i.steps.map((s: LiveStep) => ({ key: s.from + s.t, at: startOf(s.from), end: loadStepEnd(s), when: span(s), t: s.t, note: s.note, soft: s.soft, u: s.u, k: standing(i, s, now), shape: '', was: s.was, auto: s.auto, find: [...(s.find ? [s.find] : []), ...(s.auto?.u === s.u ? [s.auto.quote] : []), ...spoken(s.from)] })),
-    ...docketDates(i.dockets ?? [], by, now).map((d) => ({ key: d.k + d.d, at: startOf(d.d), end: endOf(d.d), when: dayText(d.d), t: `${dateLabel(d, by)}: ${d.dockets.join(', ')}`, note: undefined, soft: false, u: documentUrl((d.k === 'due' ? by.get(d.dockets[0])!.dueBy : by.get(d.dockets[0])!.id) ?? by.get(d.dockets[0])!.id), k: 'reg' as Standing, shape: d.k, was: undefined, auto: undefined, find: spoken(d.d) })),
+    ...i.steps.map((s: LiveStep) => ({ key: s.from + s.t, at: startOf(s.from), end: loadStepEnd(s), when: span(s), t: s.t, note: s.note, soft: s.soft, u: s.u, meet: s.meet, k: standing(i, s, now), shape: '', was: s.was, auto: s.auto, find: [...(s.find ? [s.find] : []), ...(s.auto?.u === s.u ? [s.auto.quote] : []), ...spoken(s.from)] })),
+    ...docketDates(i.dockets ?? [], by, now).map((d) => ({ key: d.k + d.d, at: startOf(d.d), end: endOf(d.d), when: dayText(d.d), t: `${dateLabel(d, by)}: ${d.dockets.join(', ')}`, note: undefined, soft: false, u: documentUrl((d.k === 'due' ? by.get(d.dockets[0])!.dueBy : by.get(d.dockets[0])!.id) ?? by.get(d.dockets[0])!.id), meet: false, k: 'reg' as Standing, shape: d.k, was: undefined, auto: undefined, find: spoken(d.d) })),
   ].sort((a, b) => a.at - b.at || a.end - b.end)
   const past = rows.filter((r) => r.end <= now)
   const ahead = rows.filter((r) => r.end > now)
@@ -488,7 +581,7 @@ function Dates({ i, by }: { i: LiveItem; by: Map<string, LoadDocket> }) {
             <div>
               <small>{r.when}{r.soft ? (r.end <= now ? ' (target, now past)' : ' (target)') : ''}{r.at <= now && r.end > now ? ' · under way' : ''}</small>
               <DocLink href={r.u} title={`${i.name}: ${r.t}`} find={r.find}>{r.t}</DocLink>
-              {r.k !== 'done' && <Stand k={r.k} i={i} />}
+              {r.k !== 'done' && <Stand k={r.k} i={i} meet={r.meet} />}
               {r.note && <p>{r.note}</p>}
               {r.was && <p className="was">Moved from <s>{span(r.was)}</s> by “{r.auto!.t}”, {dayText(r.auto!.d)}: “{r.auto!.quote}”</p>}
             </div>
@@ -504,18 +597,21 @@ function ItemCard({ i, all, by, dates, open }: { i: LiveItem; all: LiveItem[]; b
   const checked = i.area === 'ERCOT' ? dates.checked.ercot : i.id === 'bpa' ? dates.checked.bpa : dates.checked.ferc
   const cases = (i.dockets ?? []).map((d) => by.get(d)).filter((x): x is LoadDocket => !!x)
   const now = loadStanding(i, Date.now())
-  const lead = now.on ?? now.next
+  // with several rounds going at once, no single one is where it stands
+  const lead = i.steps.filter((s) => s.open).length > 1 ? undefined : (now.on ?? now.next)
   return (
     <>
       <p className="tags"><span className={`cur-ll-state ${dead(i) ? 'dead' : i.state}`}>{stateOf(i)}</span>{areaName(i.area)} · {LOAD_TOPICS[i.topic]}</p>
       <h2>{i.name}</h2>
       {i.news && <p className="news"><DocLink href={i.news.u} title={`${i.name}: ${NEWS[i.news.status]}`}>{NEWS[i.news.status]} on {dayText(i.news.d)}</DocLink>{dead(i) ? '. Its later dates are unlikely to hold.' : '.'} The text below was written before that.</p>}
       <p>{i.what}</p>
-      {lead && <p className="lead"><i className={`mk ${standing(i, lead as LiveStep, Date.now())}`} /><span><b>{now.on ? 'Now' : `Next, ${span(lead)}`}</b> {lead.t}{now.on && `, through ${dayText(lead.to!)}`}</span></p>}
+      {lead && <p className="lead"><i className={`mk ${standing(i, lead as LiveStep, Date.now())}`} /><span><b>{now.on ? 'Now' : `Next, ${span(lead)}`}</b> {lead.t}{now.on?.to && `, through ${dayText(now.on.to)}`}</span></p>}
       {i.facts && <dl>{i.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
       <h4>Dates</h4>
       <Dates key={i.id} i={i} by={by} />
       {i.split && <Split s={i.split} />}
+      {i.id === 'miso-epr' && <EprList />}
+      {i.id === 'spp-hill' && <SppReports spp={dates.spp} />}
       {i.docs.length > 0 && (
         <>
           <h4>Posted since {dayText(LOADS_READ)}</h4>
@@ -684,6 +780,11 @@ export function LargeLoads({ go }: { go: (r: string) => void }) {
       <Studies area={area} items={every} open={open} />
     </Mod>
   )
+  const running = (!area || area === 'MISO' || area === 'SPP') && (!topic || topic === 'connect') && (
+    <Mod title={`Studies running now${area ? '' : ' in MISO and SPP'}`} note="How many loads are in study and how far along they are">
+      <Running area={area} spp={dates.spp} checked={dates.checked.spp} open={openAbove} />
+    </Mod>
+  )
   const waiting = dockets.filter((x) => undecided(x.status)).length
   const cases = (
     <Mod title="Open at FERC now" note={loads.updatedAt ? `${plural(waiting, 'undecided case')}, read from FERC ${ago(loads.updatedAt) === 'now' ? 'just now' : `${ago(loads.updatedAt)} ago`}` : 'Loading…'}>
@@ -709,6 +810,7 @@ export function LargeLoads({ go }: { go: (r: string) => void }) {
         <div className="cur-ll-main">
           <div>
             {board}
+            {running}
             {studies}
           </div>
           <aside className="cur-ll-pane" ref={pane} aria-label="Details">{card}</aside>
@@ -716,6 +818,7 @@ export function LargeLoads({ go }: { go: (r: string) => void }) {
       ) : (
         <>
           {board}
+          {running}
           {studies}
         </>
       )}
