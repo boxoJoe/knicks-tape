@@ -2,7 +2,8 @@
 // cycle on one time axis with the federal dates over it, and what the new law requires.
 import { useState, type ReactNode } from 'react'
 import { PLANNING_REGIONS } from '../../data/currents'
-import { BAAJA, BAAJA_LAW_URL, BAAJA_SIGNED, LAW_BOARD, LAW_NOW, LAW_TOPICS, lawChain, lawDate, type LawDate, type LawTopic, CYCLES, CYCLES_READ, cycleOf, endOf, lawFor, order1920For, standing, startOf, STEP_LABEL, stepEnd, type Step, type StepKind } from '../../data/planning-cycles'
+import { BAAJA, BAAJA_LAW_URL, BAAJA_SIGNED, LAW_BOARD, LAW_NOW, LAW_TOPICS, lawChain, lawDate, type LawDate, type LawTopic, type Cycle, CYCLES_READ, endOf, lawFor, order1920For, standing, startOf, STEP_LABEL, stepEnd, type Step, type StepKind } from '../../data/planning-cycles'
+import { useCycles } from '../../data/planning-state'
 import { ExtLink } from '../register/parts'
 import { useWidth } from './parts'
 import { dayText, regionName } from './planning-parts'
@@ -19,9 +20,9 @@ export const span = (s: Step) => {
 
 // ---------- next up ----------
 interface Due { key: string; at: number; when: string; t: string; who: string; region?: string; tag?: 'BAAJA' | 'Order 1920'; kind?: StepKind; note?: string; u?: string; exact: boolean }
-function dues(now: number): Due[] {
+function dues(cycles: Cycle[], now: number): Due[] {
   const out: Due[] = []
-  for (const c of CYCLES)
+  for (const c of cycles)
     for (const s of c.steps)
       if (s.key && startOf(s.from) > now)
         out.push({ key: `${c.region}${s.t}`, at: startOf(s.from), when: span(s), t: s.t, who: PLACE[c.region] ?? regionName(c.region), region: c.region, kind: s.k, note: s.note, u: s.u ?? c.sources[0].u, exact: s.from.length > 7 })
@@ -38,9 +39,10 @@ export function NextUp({ pick }: { pick: (region: string) => void }) {
   const [want, setWant] = useState<Want>('all')
   const [more, setMore] = useState(false)
   const now = Date.now()
-  const all = dues(now)
+  const cycles = useCycles()
+  const all = dues(cycles, now)
   const list = all.filter((d) => want === 'all' || (want === 'law' ? !!d.tag : d.kind === 'input' || d.key === 'baaja-comments'))
-  const open = CYCLES.flatMap((c) => c.steps.filter((s) => s.k === 'input' && startOf(s.from) <= now && stepEnd(s) > now).map((s) => ({ c, s })))
+  const open = cycles.flatMap((c) => c.steps.filter((s) => s.k === 'input' && startOf(s.from) <= now && stepEnd(s) > now).map((s) => ({ c, s })))
   // the big one: the nearest federal date, or the nearest exact one when none is close
   const lead = list.find((d) => d.tag && daysTo(d.at) < 60) ?? list.find((d) => d.exact) ?? list[0]
   const rest = list.filter((d) => d !== lead).slice(0, more ? 14 : 5)
@@ -130,6 +132,7 @@ export const GROUPS = [
 export const PLACE: Record<string, string> = { SERTP: 'Southeast (SERTP)', FRCC: 'Florida (FRCC)' }
 
 export function Board({ value, pick, law, detail }: { value: string; pick: (id: string) => void; law: (id: string) => void; detail?: (id: string) => ReactNode }) {
+  const cycles = useCycles()
   const [far, setFar] = useState(false)
   const [box, w] = useWidth<HTMLDivElement>()
   const wide = w >= 520
@@ -210,7 +213,7 @@ export function Board({ value, pick, law, detail }: { value: string; pick: (id: 
         <section key={title} aria-label={title}>
           <h3>{title}</h3>
           {ids.map((id) => {
-            const c = cycleOf(id)!
+            const c = cycles.find((x) => x.region === id)!
             const st = standing(c, now)
             const marks: Mark[] = [
               ...c.steps.filter((s) => stepEnd(s) > t0 && startOf(s.from) < t1).map((s): Mark => {
@@ -262,7 +265,7 @@ export function Board({ value, pick, law, detail }: { value: string; pick: (id: 
 // ---------- one region's dates, in order ----------
 export function Steps({ region, law }: { region: string; law: (id: string) => void }) {
   const [all, setAll] = useState(false)
-  const c = cycleOf(region)
+  const c = useCycles().find((x) => x.region === region)
   if (!c) return null
   const now = Date.now()
   const rows = [
@@ -295,7 +298,7 @@ export function Steps({ region, law }: { region: string; law: (id: string) => vo
       {c.after && <div className="cur-after"><strong>After that: <ExtLink href={c.after.u}>{c.after.t}</ExtLink></strong><p>{c.after.what}</p></div>}
       {c.meets && meeting && <p>The <ExtLink href={c.meets.u}>{c.meets.t}</ExtLink> meets next on {dayText(meeting)}, then about once a month.</p>}
       {region === 'ERCOT' && <p className="cur-note">FERC’s Order No. 1920 and BAAJA’s planning sections do not cover ERCOT.</p>}
-      <p className="cur-note">Read on {dayText(c.read ?? CYCLES_READ)} from {c.sources.map((s, i) => <span key={s.u}>{i > 0 && '; '}<ExtLink href={s.u}>{s.t}</ExtLink></span>)}.</p>
+      <p className="cur-note">Read on {dayText(c.read ?? CYCLES_READ)} from {c.sources.map((s, i) => <span key={s.u}>{i > 0 && '; '}<ExtLink href={s.u}>{s.t}</ExtLink></span>)}.{region === 'ERCOT' && ' The Batch Zero and Batch 1 dates update when ERCOT posts new ones.'}</p>
     </div>
   )
 }

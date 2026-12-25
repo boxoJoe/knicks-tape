@@ -1,0 +1,200 @@
+// Keeps the Large loads tab's timelines current. Reads the places its dates come from and writes
+// src/data/currents-load-dates.json: dates that a newer document states, new documents, and
+// ERCOT's coming meetings and rule changes. No key needed. Run by the scheduled GitHub build.
+//   node scripts/snapshot-load-dates.ts            (CHECK=1 reads everything again and reports)
+//
+// ERCOT is asked every three hours and FERC's library every six; a document is read once.
+// What counts as a date is decided in src/data/load-dates.ts.
+import { createHash } from 'node:crypto'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { documentUrl, librarySearch } from '../src/data/currents-hot.ts'
+import { LOAD_ITEMS, LOADS_READ } from '../src/data/large-loads.ts'
+import { EMPTY_LOAD_DATES, readDoc, RULES, settle, type DateRead, type LoadDates, type SourceDoc } from '../src/data/load-dates.ts'
+import { ask, fileOf, letterOf, parallel } from './elibrary.ts'
+import { columnText, lineText, pdfLines, prose } from './pdf.ts'
+import { unzip } from './xlsx.ts'
+
+const OUT = new URL('../src/data/currents-load-dates.json', import.meta.url).pathname
+const CACHE = new URL('../.cache/', import.meta.url).pathname
+mkdirSync(CACHE, { recursive: true })
+const read = <T,>(path: string, fallback: T): T => {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')) as T
+  } catch {
+    return fallback
+  }
+}
+const CHECK = !!process.env.CHECK
+interface Store {
+  /** the wording these readings were made with; new wording reads every document again */
+  rules: string
+  /** document address → what it said */
+  seen: Record<string, DateRead[]>
+  /** ERCOT rule changes about large loads: number → title and day posted */
+  issues: Record<string, SourceDoc>
+}
+const rules = createHash('sha1').update(JSON.stringify(RULES)).digest('hex').slice(0, 12)
+const had = read<Partial<Store>>(`${CACHE}currents-load-dates.json`, {})
+const store: Store = { rules, seen: !CHECK && had.rules === rules ? (had.seen ?? {}) : {}, issues: had.issues ?? {} }
+const last: LoadDates = { ...EMPTY_LOAD_DATES, ...read<Partial<LoadDates>>(OUT, {}) }
+
+const started = Date.now()
+const stop = () => Date.now() - started > 100e3
+const hours = (at?: string) => (at && !CHECK ? (Date.now() - Date.parse(at)) / 3600e3 : Infinity)
+const dayFrom = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
+const problems: string[] = []
+const reads: DateRead[] = [...last.reads]
+const docs = new Map<string, SourceDoc[]>(Object.entries(last.docs))
+let read1 = 0
+
+// ---------- ERCOT ----------
+const SITE = 'https://www.ercot.com'
+async function get(url: string): Promise<Buffer> {
+  for (let tries = 0; ; tries++) {
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Currents grid monitor)' }, signal: AbortSignal.timeout(30000) })
+      if (!r.ok) throw new Error(`HTTP ${r.status}`)
+      return Buffer.from(await r.arrayBuffer())
+    } catch (e) {
+      if (tries >= 1) throw new Error(`${url.replace(SITE, '')}: ${(e as Error).message}`)
+      await new Promise((go) => setTimeout(go, 2000))
+    }
+  }
+}
+const plain = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/&ndash;|&#8211;/g, '–').replace(/&amp;/g, '&').replace(/&#39;|&rsquo;|&#8217;/g, '’').replace(/&quot;/g, '"').replace(/&nbsp;|&#160;/g, ' ').replace(/\s+/g, ' ').trim()
+/** Links on a page to ERCOT's own files, whose addresses carry the day they were posted. */
+function files(html: string): SourceDoc[] {
+  const out: SourceDoc[] = []
+  for (const m of html.matchAll(/<a\s([^>]*href="(https:\/\/www\.ercot\.com\/files\/docs\/(20\d\d)\/(\d\d)\/(\d\d)\/([^"]+\.(?:pdf|pptx|docx)))"[^>]*)>([\s\S]{0,400}?)<\/a>/gi)) {
+    const t = plain(m[1].match(/title="([^"]+)"/)?.[1] ?? '') || plain(m[7]) || decodeURIComponent(m[6])
+    out.push({ t: t.replace(/_/g, ' '), u: m[2], d: `${m[3]}-${m[4]}-${m[5]}` })
+  }
+  return out
+}
+/** Links to calendar pages, whose addresses begin with the day. */
+function events(html: string): SourceDoc[] {
+  const out = new Map<string, SourceDoc>()
+  for (const m of html.matchAll(/<a\s[^>]*href="(?:https:\/\/www\.ercot\.com)?(\/calendar\/(\d\d)(\d\d)(20\d\d)-[^"]+)"[^>]*>([\s\S]{0,300}?)<\/a>/g)) {
+    const said = plain(m[5])
+    // some lists link the date alone; the address has the name
+    const dated = !said || /^[A-Z][a-z]+ \d+, \d{4}$/.test(said)
+    if (dated && out.has(m[1])) continue
+    out.set(m[1], { t: dated ? decodeURIComponent(m[1].slice(19)).replace(/[-_]+/g, ' ') : said, u: SITE + m[1], d: `${m[4]}-${m[2]}-${m[3]}` })
+  }
+  return [...out.values()]
+}
+/** Which timeline a document, meeting or rule belongs to, by its title and file name. */
+const ABOUT: [string, RegExp][] = [
+  ['batch-zero', /batch[ _-]?(?:zero|0\b)/i],
+  ['batch-one', /batch[ _-]?1\b|batch[ _-]?1\+|\bbatch\b(?![ _-]?(?:zero|0\b))|comprehensive transmission|\bCTP\b|large load working group|\bLLWG\b/i],
+  ['ercot-sb6', /\bSB[ _-]?6\b|curtailment (?:workshop|of large)|large (?:electronic )?load.*(?:curtail|ride-through|definition)|\bCLO-001/i],
+]
+const about = (d: SourceDoc) => ABOUT.filter(([, r]) => r.test(`${d.t} ${decodeURIComponent(d.u.split('/').at(-1)!)}`)).map(([id]) => id)
+/** ERCOT's own words only: its workshops also post what market participants propose. */
+const theirs = (d: SourceDoc) => !/[/_-]mkt[_-]|comments|vistra|proposal from|redline|attestation|\bform\b|exhibit|user.guide/i.test(`${d.u} ${d.t}`)
+/** Board and commission decks carry these dates under titles that do not say so. */
+const DECK = /interconnection|large load|system planning|high-impact policy|CEO update|open meeting/i
+
+async function texts(url: string): Promise<string[]> {
+  const buf = await get(url)
+  if (buf.subarray(0, 4).toString('latin1') === '%PDF') {
+    const lines = (await pdfLines(buf, { from: 1, to: 60 })).filter((l) => lineText(l))
+    return [lines.map(lineText).join(' '), columnText(lines)]
+  }
+  if (buf.subarray(0, 2).toString('latin1') !== 'PK') return []
+  const parts = [...unzip(buf)].filter(([n]) => /^ppt\/slides\/slide\d+\.xml$|^word\/document\.xml$/.test(n))
+  return [parts.map(([, b]) => b.toString('utf8').replace(/<\/a:p>|<\/w:p>|<w:tab\/>|<w:br\/>|<a:br\/>/g, ' ').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#8217;|&apos;/g, '’').replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim()).join(' ¶ ')]
+}
+
+async function ercot() {
+  const html = async (path: string) => (await get(SITE + path)).toString('utf8')
+  const [talks, page, board, shops, cal, puct] = await Promise.all(['/news/presentations', '/services/rq/large-load-integration', '/committees/board', '/committees/workshops', '/calendar', '/committees/puct'].map(html))
+  const all = [...new Map([board, shops, cal, puct].flatMap(events).map((e) => [e.u, e])).values()]
+  if (!all.length || !files(talks).length) throw new Error('ERCOT’s pages have changed: no meetings or no presentations found')
+  // slides go up from a week before a meeting to a few days after
+  const near = all.filter((e) => e.d > dayFrom(-40) && e.d < dayFrom(10) && (about(e).length || /board[ -]of[ -]directors|PUCT/i.test(e.t + e.u)))
+  const found = [...files(talks), ...files(page)].filter((d) => about(d).length || DECK.test(d.t))
+  let whole = true
+  await parallel(near, async (e) => {
+    const its = about(e)
+    // a workshop's slides belong to its subject even when their names do not say so
+    for (const d of files((await get(e.u)).toString('utf8'))) if (its.length || about(d).length || DECK.test(d.t)) found.push(d)
+  }, { n: 4, stop, fail: (m) => { whole = false; problems.push(m) } })
+
+  const fresh = [...new Map(found.filter((d) => d.d > dayFrom(-45) && theirs(d)).map((d) => [d.u, d])).values()]
+  await parallel(fresh.filter((d) => !(d.u in store.seen)), async (d) => {
+    const t = await texts(d.u)
+    store.seen[d.u] = ABOUT.flatMap(([id]) => readDoc(id, t, d))
+    read1++
+  }, { n: 3, stop, fail: (m) => { whole = false; problems.push(m) } })
+  for (const d of fresh) reads.push(...(store.seen[d.u] ?? []))
+  for (const [id] of ABOUT) {
+    const mine = fresh.filter((d) => d.d > LOADS_READ && (about(d).includes(id) || store.seen[d.u]?.some((r) => r.item === id)))
+    docs.set(id, [...new Map([...mine, ...(docs.get(id) ?? [])].map((d) => [d.u, d])).values()].sort((a, b) => b.d.localeCompare(a.d)).slice(0, 6))
+  }
+  const meets = all.filter((e) => e.d >= dayFrom(-1)).flatMap((e) => about(e).slice(0, 1).map((item) => ({ ...e, item }))).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 8)
+
+  // rule changes: three lists of open requests, each row a number and a title
+  const rows: SourceDoc[] = []
+  for (const kind of ['pgrr', 'nprr', 'nogrr']) {
+    const list = await html(`/mktrules/issues/${kind}`)
+    for (const m of list.matchAll(/<a href="(\/mktrules\/issues\/([A-Z]+\d+))">[^<]*<\/a>\s*<\/td>\s*<td>([\s\S]*?)<\/td>/g)) rows.push({ t: `${m[2]}: ${plain(m[3])}`, u: SITE + m[1], d: '' })
+  }
+  if (!rows.length) throw new Error('ERCOT’s rule lists have changed: no requests found')
+  await parallel(rows.filter((r) => about(r).length && !(r.u in store.issues)), async (r) => {
+    const posted = files((await get(r.u)).toString('utf8')).map((f) => f.d).sort()[0]
+    if (posted) store.issues[r.u] = { ...r, d: posted }
+  }, { n: 2, stop, fail: (m) => { whole = false; problems.push(m) } })
+  const changes = Object.values(store.issues).filter((r) => r.d > LOADS_READ).flatMap((r) => about(r).slice(0, 1).map((item) => ({ ...r, item })))
+  last.meets = meets
+  last.rules = changes.sort((a, b) => a.d.localeCompare(b.d))
+  if (whole && !stop()) last.checked.ercot = new Date().toISOString()
+  console.log(`     ERCOT: ${fresh.length} documents, ${meets.length} meetings, ${rows.length} open rule changes, ${changes.length} new about large loads`)
+}
+
+// ---------- the operators' own filings at FERC ----------
+async function ferc() {
+  const items = LOAD_ITEMS.filter((i) => RULES[i.id] && i.dockets?.length)
+  let whole = true
+  await parallel([...new Set(items.flatMap((i) => i.dockets!))], async (docket) => {
+    const r = await ask(librarySearch({ docket, size: 200 }))
+    if (!r.hits.length) throw new Error(`${docket} came back empty`)
+    const mine = items.filter((i) => i.dockets!.includes(docket))
+    // the operator's tariff filings and its later corrections, and FERC notices that move a deadline
+    const say = r.hits.filter((h) => (h.k === 'filing' && /submits tariff filing/i.test(h.t)) || (h.k === 'issuance' && /^(?:errata )?notice/i.test(h.t) && !/combined notice/i.test(h.t)))
+    for (const h of say) {
+      const key = `${h.id} ${mine.map((i) => i.id)}`
+      const doc: SourceDoc = { t: h.k === 'filing' ? `Filing in ${docket}` : `FERC notice in ${docket}`, u: documentUrl(h.id), d: h.d }
+      if (!(key in store.seen)) {
+        if (stop()) return void (whole = false)
+        const f = h.files.find((x) => /transmittal letter/i.test(x.name) && /PDF/.test(x.type)) ?? letterOf(h)
+        const buf = f && (await fileOf(f))
+        const text = buf && buf.subarray(0, 4).toString('latin1') === '%PDF' ? prose((await pdfLines(buf, { from: 1, to: 150 })).filter((l) => lineText(l))) : buf ? (unzip(buf).get('word/document.xml')?.toString('utf8') ?? '').replace(/<\/w:p>|<w:tab\/>|<w:br\/>/g, ' ').replace(/<[^>]+>/g, '') : ''
+        store.seen[key] = text ? mine.flatMap((i) => readDoc(i.id, [text], doc)) : []
+        read1++
+      }
+      reads.push(...store.seen[key])
+      if (h.d > LOADS_READ && h.k === 'filing') for (const i of mine) docs.set(i.id, [...new Map([{ ...doc, t: h.t.replace(/^.*?submits tariff filing per [^:]*: ?/i, '').replace(/ to be effective .*/i, '').slice(0, 140) }, ...(docs.get(i.id) ?? [])].map((d) => [d.u, d])).values()].sort((a, b) => b.d.localeCompare(a.d)).slice(0, 6))
+    }
+  }, { n: 2, stop, fail: (m) => { whole = false; problems.push(m) } })
+  if (whole && !stop()) last.checked.ferc = new Date().toISOString()
+}
+
+const jobs: Promise<void>[] = []
+if (hours(last.checked.ercot) > 3) jobs.push(ercot())
+if (hours(last.checked.ferc) > 6) jobs.push(ferc())
+for (const r of await Promise.allSettled(jobs)) if (r.status === 'rejected') problems.push((r.reason as Error).message)
+writeFileSync(`${CACHE}currents-load-dates.json`, JSON.stringify(store))
+
+// a reading of a step that is gone from the hand-read file is dropped with it
+const { reads: kept, refused } = settle([...new Map(reads.map((r) => [`${r.item}|${r.step}|${r.doc.u}`, r])).values()])
+for (const p of [...new Set(problems)].slice(0, 5)) console.log(`FAIL load dates: ${p}`)
+for (const p of refused) console.log(`WARN load dates left out: ${p}`)
+writeFileSync(OUT, JSON.stringify({ checked: last.checked, reads: kept, docs: Object.fromEntries([...docs].filter(([, l]) => l.length)), meets: last.meets, rules: last.rules } satisfies LoadDates))
+const moved = kept.filter((r) => {
+  const s = LOAD_ITEMS.find((i) => i.id === r.item)?.steps.find((x) => x.t === r.step)
+  return s && (s.from !== r.from || s.to !== r.to)
+})
+console.log(`ok   load dates: ${kept.length} of ${Object.values(RULES).reduce((n, r) => n + Object.keys(r).length, 0)} steps read, ${moved.length} moved, ${read1} documents read this run`)
+for (const r of moved) console.log(`     ${r.item}, ${r.step}: ${r.from}${r.to ? ` to ${r.to}` : ''} (${r.doc.d})`)
+if (CHECK) for (const [item, steps] of Object.entries(RULES)) for (const step of Object.keys(steps)) if (!kept.some((r) => r.item === item && r.step === step)) console.log(`     not found: ${item}, ${step}`)

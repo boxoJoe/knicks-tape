@@ -69,3 +69,31 @@ export function prose(lines: PdfLine[]): string {
     .replace(/\s+/g, ' ')
     .trim()
 }
+
+/** Slides set in columns, read down each column instead of across the page. */
+export function columnText(lines: PdfLine[]): string {
+  const pages = new Map<number, { x: number; end: number; s: string }[]>()
+  for (const l of lines) {
+    const cells: { x: number; end: number; s: string }[] = []
+    for (const b of l.bits) {
+      const c = cells.at(-1)
+      if (c && b.x - c.end < b.h * 1.2) {
+        c.s += (b.x - c.end > 1 && !c.s.endsWith(' ') ? ' ' : '') + b.s
+        c.end = b.x + b.w
+      } else cells.push({ x: b.x, end: b.x + b.w, s: b.s })
+    }
+    pages.set(l.page, [...(pages.get(l.page) ?? []), ...cells])
+  }
+  const out: string[] = []
+  for (const cells of pages.values()) {
+    const cols: { x: number; s: string[] }[] = []
+    // a bullet's text starts a little in from its column's edge
+    for (const c of cells) {
+      const col = cols.find((k) => Math.abs(k.x - c.x) < 22)
+      if (col) col.s.push(c.s)
+      else cols.push({ x: c.x, s: [c.s] })
+    }
+    out.push(...cols.map((c) => c.s.join(' ')))
+  }
+  return out.join(' ¶ ').replace(/\s+/g, ' ')
+}
