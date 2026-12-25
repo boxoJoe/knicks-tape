@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Chips, StoryRow } from '../components/ui'
 import { KeepVideo, PostRow } from '../components/Social'
 import type { SavedItem, Story } from '../data/types'
+import { twinGroups } from '../data/register-twins'
 import { useApp } from '../state'
 import { Cols } from '../components/Cols'
 import { MostCovered } from '../components/SidePane'
@@ -29,6 +30,12 @@ export function Saved({ open, activeId }: { open: (s: Story) => void; activeId?:
       ...feed.filter((s) => app.saved.has(s.id) && !copied.has(s.id)).map((s): SavedItem => ({ at: '', story: s })),
     ]
   }, [feed, app.savedItems, app.saved])
+  // The Register: one article saved under two headlines is one row, and its bookmark clears both.
+  const twins = useMemo(() => {
+    const groups = app.brand === 'register' ? twinGroups(items.flatMap((i) => i.story ?? [])) : []
+    return new Map(groups.filter((g) => g.length > 1).flatMap((g) => g.map((s) => [s.id, g] as const)))
+  }, [items, app.brand])
+  const rows = items.filter((i) => !i.story || !twins.has(i.story.id) || twins.get(i.story.id)![0].id === i.story.id)
   const kinds = KINDS.filter((k) => items.some(k.has))
   const kind = kinds.find((k) => k.id === picked) ?? KINDS[0]
   return (
@@ -43,9 +50,9 @@ export function Saved({ open, activeId }: { open: (s: Story) => void; activeId?:
           {/* "Everything" plus one kind is no choice at all */}
           {kinds.length > 2 && <Chips value={kind.id} onChange={setPicked} options={kinds} />}
           <Cols className="feed saved-list">
-            {items.filter(kind.has).map(({ story: s, post, video }) =>
+            {rows.filter(kind.has).map(({ story: s, post, video }) =>
               s ? (
-                <StoryRow key={s.id} story={s} subscribed={app.subscribed} saved active={s.id === activeId} onOpen={() => open(s)} onSave={() => app.toggleSaved(s)} />
+                <StoryRow key={s.id} story={s} subscribed={app.subscribed} saved active={s.id === activeId} onOpen={() => open(s)} onSave={() => (twins.get(s.id) ?? [s]).forEach(app.toggleSaved)} />
               ) : post ? (
                 <div key={post.id} className="crowd-i">
                   <PostRow p={post} />

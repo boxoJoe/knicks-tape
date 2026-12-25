@@ -8,6 +8,7 @@ import { rankCurrents } from '../../data/currents-quality'
 import { isLongRead, magFiller, rankRegister } from '../../data/register-quality'
 import { clusterStories, type Quote } from '../../data/register'
 import { sortOpinion } from '../../data/register-opinion'
+import { markTwins, once } from '../../data/register-twins'
 import { oneWsj, wsjName } from '../../data/register-wsj'
 import type { Story, StoryTag } from '../../data/types'
 import { Block, Cols } from '../../components/Cols'
@@ -147,9 +148,14 @@ const registerFeed = lastAnswer((list: Story[]) => {
   const burst = burstIds(clean.filter((s) => !s.tags.includes('opinion')), outletOf)
   return burst.size ? clean.map((s) => (burst.has(s.id) && !s.tags.includes('breaking') ? { ...s, tags: [...s.tags, 'breaking' as StoryTag] } : s)) : clean
 })
+// The Register lists an article once, however many headlines it ran under (Currents keeps its own rules).
+const registerTwins = lastAnswer((list: Story[]) => markTwins(registerFeed(list), outletOf))
+const registerOnce = lastAnswer((list: Story[]) => once(list))
 const registerRanked = lastAnswer((list: Story[]) => rankRegister(list, outletOf))
 // The front page and the desks are reporting. Magazine features keep their place on the Long reads shelf.
 const reporting = lastAnswer((list: Story[]) => list.filter((s) => !s.tags.includes('opinion') || s.tags.includes('feature')))
+const coverageRanked = lastAnswer((list: Story[]) => rankRegister(list, outletOf))
+const reportingAll = lastAnswer((list: Story[]) => list.filter((s) => !s.tags.includes('opinion') || s.tags.includes('feature')))
 const currentsRanked = lastAnswer((list: Story[]) => rankCurrents(list, outletOf))
 /** Panes shared with the sports apps ask for these lists too, and there never use them. */
 const useOwnDesk = () => {
@@ -160,8 +166,14 @@ const useOwnDesk = () => {
 /** The Register's stories, opinion included and tagged: sports and lifestyle items out, bursts of coverage flagged as breaking. */
 export function useRegisterFeed() {
   const list = useFeed('all')
-  const on = useOwnDesk()
-  return useMemo(() => (on ? registerFeed(list) : list), [list, on])
+  const { brand } = useApp()
+  return useMemo(() => (brand === 'register' ? registerOnce(registerTwins(list)) : brand === 'currents' ? registerFeed(list) : list), [list, brand])
+}
+
+/** The ranked stories with other outlets' copies of an article still in, for counting who is covering what. Never list these. */
+export function useRegisterCoverage() {
+  const list = useFeed('all')
+  return useMemo(() => reportingAll(coverageRanked(registerTwins(list))), [list])
 }
 
 /** The Register's ranked stories: fresh, breaking first, the most reliable newsrooms boosted (register-quality.ts).
@@ -190,7 +202,7 @@ export const arrivedAt = (s: Story) => s.seenAt ?? s.publishedAt
 export function matcher(q: string) {
   const terms = (q.toLowerCase().match(/"[^"]+"|\S+/g) ?? []).map((t) => t.replace(/"/g, '')).filter(Boolean)
   return (s: Story) => {
-    const hay = `${s.title} ${s.dek ?? ''} ${outletOf(s)}`.toLowerCase()
+    const hay = `${s.title} ${s.headlines?.join(' ') ?? ''} ${s.dek ?? ''} ${outletOf(s)}`.toLowerCase()
     return terms.length > 0 && terms.every((t) => hay.includes(t))
   }
 }

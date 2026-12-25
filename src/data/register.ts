@@ -731,7 +731,7 @@ export function stems(title: string): string[] {
   return w
 }
 // Words that turn up in any day's news. Sharing them says little about two headlines being one story, so they count for less.
-const EVERYDAY = new Set(stems('congress congressional house senate senator bill pass vote law trump president white administration democrat democratic republican court judge government state sends heads headed desk set take make get key time today night monday tuesday wednesday thursday friday saturday sunday game games season team win return returns practice start play'))
+export const EVERYDAY = new Set(stems('congress congressional house senate senator bill pass vote law trump president white administration democrat democratic republican court judge government state sends heads headed desk set take make get key time today night monday tuesday wednesday thursday friday saturday sunday game games season team win return returns practice start play'))
 export interface Cluster {
   lead: Story
   stories: Story[]
