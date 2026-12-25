@@ -15,7 +15,7 @@ export interface Source {
   /** knicksOnly: keep only Knicks items. match: keep only items matching this regex (case-insensitive). */
   feed?: { type: 'rss' | 'reddit' | 'youtube' | 'api' | 'espn' | /** a web page that lists dated documents */ 'page'; url: string; knicksOnly?: boolean; match?: string; channelId?: string; /** a Google News search to read when the feed fails or is empty */ backup?: string }
   /** Which app the source belongs to. Default: the Knicks. */
-  topic?: 'ufc' | 'golf' | 'nyy' | 'giants' | 'register' | 'strip' | 'currents' | 'snap' | 'nba'
+  topic?: 'ufc' | 'golf' | 'nyy' | 'giants' | 'register' | 'strip' | 'currents' | 'snap' | 'nba' | 'byte'
   /** The team a source covers, for the team picker: The Snap uses the NFL team abbr, The Handle the NBA team's ESPN id. */
   team?: string
   /** The Register: the desk a source always files under (world, courts, congress…). */
@@ -51,6 +51,8 @@ export type StoryTag = 'game' | 'rumor' | 'injury' | 'analysis' | 'feature' | 'h
   | 'breaking' | 'us' | 'world' | 'congress' | 'whitehouse' | 'courts' | 'election' | 'war' | 'economy' | 'tech' | 'testimony' | 'opinion'
   // Currents' desks (the electricity industry)
   | 'rules' | 'ferc' | 'rto' | 'markets' | 'reliability' | 'transmission' | 'planning' | 'loads' | 'gas' | 'policy' | 'brattle' | 'baaja'
+  // The Byte's desks (technology; it shares breaking, policy, opinion and feature)
+  | 'ai' | 'chips' | 'security' | 'bigtech' | 'software' | 'gadgets' | 'science' | 'startups' | 'company'
 
 export interface Story {
   id: string

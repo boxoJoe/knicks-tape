@@ -22,7 +22,7 @@ type Item = { t: string; story?: Story; post?: Post }
 const from = (i: Item) => (i.story ? outletOf(i.story) : wsjName(i.post!.name || i.post!.handle))
 
 /** The Opinion switch, kept on this device. It rules the front page's side wire too. */
-const useWireOpinion = () => useShared<boolean>('register.wireOpinion', true)
+const useWireOpinion = () => useShared<boolean>(useApp().brand === 'byte' ? 'byte.wireOpinion' : 'register.wireOpinion', true)
 
 const FILTERS: { id: F; label: string }[] = [
   { id: 'all', label: 'Everything' },
@@ -106,7 +106,7 @@ const PAGE = 250
 
 /** `wide`: the inner display sideways with no story open, where the wire can fill the screen. */
 export function Wire({ open, activeId, wide }: { open: (s: Story) => void; activeId?: string; wide?: boolean }) {
-  const { accounts } = useApp()
+  const { accounts, brand } = useApp()
   const [f, setF] = useState<F>(() => takeWire() ?? 'all')
   const [source, setSource] = useState('')
   const [shown, setShown] = useState(PAGE)
@@ -136,12 +136,12 @@ export function Wire({ open, activeId, wide }: { open: (s: Story) => void; activ
             ))}
           </select>
         </label>
-        <span className="reg-sort">
+        {brand !== 'byte' && <span className="reg-sort">
           Opinion
           <button role="switch" aria-checked={opinion} aria-label="Opinion pieces on the wire" className={opinion ? 'switch on' : 'switch'} onClick={() => setOpinion(!opinion)}>
             <span />
           </button>
-        </span>
+        </span>}
         <label className="reg-sort reg-wire-src">
           Source
           <select value={source} onChange={(e) => pickSource(e.target.value)} aria-label="Filter the wire by source">

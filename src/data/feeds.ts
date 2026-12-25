@@ -77,6 +77,7 @@ const BUNDLED: Partial<Record<Brand, () => Promise<{ default: unknown }>>> =
         currents: () => import('./currents-snapshot.json'),
         snap: () => import('./snap-snapshot.json'),
         nba: () => import('./nba-snapshot.json'),
+        byte: () => import('./byte-snapshot.json'),
       }
 
 const asResult = (j: Snap | null): FeedResult | null =>

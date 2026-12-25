@@ -18,6 +18,7 @@
     "golf:snapshot": "BRAND=golf node scripts/snapshot-feeds.ts && BRAND=golf node scripts/keep-stories.ts && node scripts/snapshot-golf.ts",
     "snap:snapshot": "BRAND=snap node scripts/snapshot-feeds.ts && BRAND=snap node scripts/keep-stories.ts && node scripts/snapshot-snap.ts",
     "giants:snapshot": "BRAND=giants node scripts/snapshot-feeds.ts && BRAND=giants node scripts/keep-stories.ts && node scripts/snapshot-giants.ts",
+    "byte:snapshot": "BRAND=byte node scripts/snapshot-feeds.ts && BRAND=byte node scripts/keep-stories.ts && node scripts/snapshot-byte.ts",
     "currents:snapshot": "BRAND=currents node scripts/snapshot-feeds.ts && BRAND=currents node scripts/keep-stories.ts && node scripts/snapshot-currents.ts",
     "register:snapshot": "BRAND=register node scripts/snapshot-feeds.ts && node scripts/snapshot-register.ts && node scripts/register-post.ts",
     "nyy:snapshot": "BRAND=nyy node scripts/snapshot-feeds.ts && BRAND=nyy node scripts/keep-stories.ts && node scripts/snapshot-nyy.ts",

@@ -4,6 +4,7 @@ import { useMemo, type ReactNode } from 'react'
 import { StoryRow, Empty } from '../../components/ui'
 import { sourceById } from '../../data/sources'
 import { isRoundup, offbeat, socialOutlet } from '../../data/adapters'
+import { isByteLongRead, rankByte } from '../../data/byte-quality'
 import { rankCurrents } from '../../data/currents-quality'
 import { isLongRead, magFiller, rankRegister } from '../../data/register-quality'
 import { clusterStories, type Quote } from '../../data/register'
@@ -157,23 +158,35 @@ const reporting = lastAnswer((list: Story[]) => list.filter((s) => !s.tags.inclu
 const coverageRanked = lastAnswer((list: Story[]) => rankRegister(list, outletOf))
 const reportingAll = lastAnswer((list: Story[]) => list.filter((s) => !s.tags.includes('opinion') || s.tags.includes('feature')))
 const currentsRanked = lastAnswer((list: Story[]) => rankCurrents(list, outletOf))
+// The Byte: the same steps with its own idea of a long read and its own ranking (byte-quality.ts). Its stories were cleaned at the feed.
+const byteFeed = lastAnswer((list: Story[]) => {
+  const clean = list.filter((s) => !socialOutlet(s.outlet)).map((s) => (isByteLongRead(s) ? { ...s, tags: [...s.tags, 'feature' as StoryTag] } : s))
+  // Companies repeating their own news are not outlets covering it.
+  const burst = burstIds(clean.filter((s) => !s.tags.includes('company')), outletOf)
+  return burst.size ? clean.map((s) => (burst.has(s.id) && !s.tags.includes('breaking') ? { ...s, tags: [...s.tags, 'breaking' as StoryTag] } : s)) : clean
+})
+const byteTwins = lastAnswer((list: Story[]) => markTwins(byteFeed(list), outletOf))
+const byteOnce = lastAnswer((list: Story[]) => once(list))
+const byteRanked = lastAnswer((list: Story[]) => rankByte(list, outletOf))
+const byteCoverage = lastAnswer((list: Story[]) => rankByte(list, outletOf))
 /** Panes shared with the sports apps ask for these lists too, and there never use them. */
 const useOwnDesk = () => {
   const { brand } = useApp()
-  return brand === 'register' || brand === 'currents'
+  return brand === 'register' || brand === 'currents' || brand === 'byte'
 }
 
 /** The Register's stories, opinion included and tagged: sports and lifestyle items out, bursts of coverage flagged as breaking. */
 export function useRegisterFeed() {
   const list = useFeed('all')
   const { brand } = useApp()
-  return useMemo(() => (brand === 'register' ? registerOnce(registerTwins(list)) : brand === 'currents' ? registerFeed(list) : list), [list, brand])
+  return useMemo(() => (brand === 'register' ? registerOnce(registerTwins(list)) : brand === 'currents' ? registerFeed(list) : brand === 'byte' ? byteOnce(byteTwins(list)) : list), [list, brand])
 }
 
 /** The ranked stories with other outlets' copies of an article still in, for counting who is covering what. Never list these. */
 export function useRegisterCoverage() {
   const list = useFeed('all')
-  return useMemo(() => reportingAll(coverageRanked(registerTwins(list))), [list])
+  const { brand } = useApp()
+  return useMemo(() => (brand === 'byte' ? byteCoverage(byteTwins(list)) : reportingAll(coverageRanked(registerTwins(list)))), [list, brand])
 }
 
 /** The Register's ranked stories: fresh, breaking first, the most reliable newsrooms boosted (register-quality.ts).
@@ -183,13 +196,14 @@ export function useRegisterStories(withOpinion = false) {
   const list = useRegisterFeed()
   const on = useOwnDesk()
   const { brand } = useApp()
-  return useMemo(() => (!on ? list : brand === 'currents' ? currentsRanked(list) : withOpinion ? registerRanked(list) : reporting(registerRanked(list))), [list, on, brand, withOpinion])
+  return useMemo(() => (!on ? list : brand === 'currents' ? currentsRanked(list) : brand === 'byte' ? byteRanked(list) : withOpinion ? registerRanked(list) : reporting(registerRanked(list))), [list, on, brand, withOpinion])
 }
 
 /** Newsroom posts, minus the sports and lifestyle ones. */
 export function useRegisterPosts() {
-  const { feed } = useApp()
-  return useMemo(() => feed.posts.filter((p) => !offbeat(p.text)), [feed.posts])
+  const { feed, brand } = useApp()
+  // (The Byte's reporters were already narrowed to posts about technology, robots playing soccer included)
+  return useMemo(() => (brand === 'byte' ? feed.posts : feed.posts.filter((p) => !offbeat(p.text))), [feed.posts, brand])
 }
 
 /** Congress.gov's feed of bill numbers belongs on the Congress tab, not among the headlines. */

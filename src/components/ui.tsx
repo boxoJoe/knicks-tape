@@ -84,7 +84,7 @@ export function StoryRow({ story, subscribed, saved, active, onOpen, onSave, big
         <div className="story-tags">
           <AccessBadge story={story} subscribed={subscribed} />
           {story.full && <span className="badge full">Read in app</span>}
-          {story.tags.includes('breaking') && brand !== 'register' && <span className="badge breaking">Breaking</span>}
+          {story.tags.includes('breaking') && brand !== 'register' && brand !== 'byte' && <span className="badge breaking">Breaking</span>}
           {story.tags.includes('rumor') && <span className="badge rumor-tag">Rumor</span>}
           {story.tags.includes('injury') && <span className="badge injury">Injury</span>}
         </div>

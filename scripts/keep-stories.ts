@@ -10,7 +10,7 @@ import { junk } from '../src/data/adapters.ts'
 import { sourceById } from '../src/data/sources.ts'
 import type { Post, Story, Video } from '../src/data/types.ts'
 
-const BRAND = ['ufc', 'golf', 'giants', 'nyy', 'currents', 'snap', 'nba'].includes(process.env.BRAND ?? '') ? process.env.BRAND! : ''
+const BRAND = ['ufc', 'golf', 'giants', 'nyy', 'currents', 'snap', 'nba', 'byte'].includes(process.env.BRAND ?? '') ? process.env.BRAND! : ''
 const name = BRAND || 'knicks'
 const pre = BRAND ? `${BRAND}-` : ''
 const DATA = new URL('../src/data/', import.meta.url).pathname
@@ -68,7 +68,8 @@ const all = [...byId.values()]
   .slice(0, 1500)
 writeFileSync(ARCHIVE, JSON.stringify({ stories: all }))
 
-const front = all.slice(0, FRONT)
+// The Byte's Long reads are days old by nature: they ride in the front file so the shelf doesn't pop in late.
+const front = [...all.slice(0, FRONT), ...(BRAND === 'byte' ? all.slice(FRONT).filter((s) => sourceById(s.sourceId).mag === 'features') : [])]
 const frontIds = new Set(front.map((s) => s.id))
 writeFileSync(SNAP, JSON.stringify({ generatedAt: snap.generatedAt, stories: front, videos: snap.videos ?? [], posts: snap.posts ?? [], more: all.length - front.length }))
 writeFileSync(MORE, JSON.stringify({ generatedAt: snap.generatedAt, stories: all.filter((s) => !frontIds.has(s.id)) }))

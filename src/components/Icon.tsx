@@ -38,6 +38,7 @@ const P: Record<string, string> = {
   ballot: 'M4 10h16v10H4zM8 10V4h8v6M10 7l1.5 1.5L14 6', // checkmark.rectangle
   trophy: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6v4H9z',
   bolt: 'M13 2 4 14h7l-1 8 9-12h-7z', // bolt
+  chip: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4', // cpu
   plug: 'M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3', // powerplug
   tower: 'M12 3 7 21M12 3l5 18M4 8h16M6 13h12M9.5 13 14 21M14.5 13 10 21', // transmission tower
   route: 'M5 19a2 2 0 1 0 0-.01M19 7a2 2 0 1 0 0-.01M5 17V9a3 3 0 0 1 3-3h4M19 9v6a3 3 0 0 1-3 3h-4', // point.topleft.down.to.point.bottomright

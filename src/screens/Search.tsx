@@ -24,12 +24,13 @@ const HINT: Record<string, string> = {
   nyy: 'A player, a free agent, a prospect',
   register: 'A topic, a person, a bill',
   currents: 'Price, line, docket, project, news',
+  byte: 'A company, a chip, a breach',
   snap: 'A player, a team, a coach',
   nba: 'A player, a team, a trade',
 }
 
 /** The route of each app's Search tab. */
-export const SEARCH_ROUTE: Record<string, string> = { knicks: 'search', ufc: 'ufc-search', golf: 'golf-search', giants: 'nyg-search', nyy: 'nyy-search', register: 'reg-search', currents: 'cur-search', snap: 'snap-search', nba: 'nba-search' }
+export const SEARCH_ROUTE: Record<string, string> = { knicks: 'search', ufc: 'ufc-search', golf: 'golf-search', giants: 'nyg-search', nyy: 'nyy-search', register: 'reg-search', currents: 'cur-search', snap: 'snap-search', nba: 'nba-search', byte: 'byte-search' }
 
 /** Open the Search tab with a query already typed (from a Following row). */
 export function searchFor(brand: string, q: string, setQ: (q: string) => void) {
@@ -41,8 +42,8 @@ export function Search({ open, activeId, go }: { open: (s: Story) => void; activ
   const app = useApp()
   const reg = app.brand === 'register'
   const currents = app.brand === 'currents'
-  // Currents ranks and matches like The Register; its follows are kept per app like the sports apps'.
-  const regLike = reg || currents
+  // Currents and The Byte rank and match like The Register; their follows are kept per app like the sports apps'.
+  const regLike = reg || currents || app.brand === 'byte'
   const sports = useRanked().list
   const regStories = useRegisterStories(true)
   const all = regLike ? regStories : sports
