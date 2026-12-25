@@ -29,9 +29,10 @@ export function logMove(log: [string, number][], days: number): number | null {
 }
 
 const RANK = { critical: 0, major: 1, minor: 2, maintenance: 3, ok: 4 }
-/** Services reporting trouble, worst first. A page not read for six hours says nothing about now. */
+const newest = (s: ServiceStatus) => Math.max(0, ...s.incidents.map((i) => (i.since ? new Date(i.since).getTime() : 0)))
+/** Services reporting trouble, worst first, then the one with the newest incident. A page not read for six hours says nothing about now. */
 export const troubled = (list: ServiceStatus[], now = Date.now()) =>
-  list.filter((s) => RANK[s.level] < 3 && now - new Date(s.at).getTime() < 6 * 3600e3).sort((a, b) => RANK[a.level] - RANK[b.level])
+  list.filter((s) => RANK[s.level] < 3 && now - new Date(s.at).getTime() < 6 * 3600e3).sort((a, b) => RANK[a.level] - RANK[b.level] || newest(b) - newest(a))
 
 export function byteTopLine(b: ByteData, chip: string, now = Date.now()): ByteReading[] {
   const out: ByteReading[] = []
@@ -45,7 +46,8 @@ export function byteTopLine(b: ByteData, chip: string, now = Date.now()): ByteRe
     const m = logMove(b.models.daily, 7)
     out.push({ id: 'tokens', label: 'Million tokens', value: usd(g), note: m === null ? '20 most used models' : `${moveText(m)} in a week`, to: 'byte-compute' })
   }
-  const bad = troubled(b.status, now)
+  // Companies leave small incidents open for weeks. Only a serious one or a new one leads the page.
+  const bad = troubled(b.status, now).filter((s) => s.level !== 'minor' || now - newest(s) < 2 * DAY)
   if (bad.length) out.push({ id: 'down', label: bad[0].level === 'minor' ? 'Having trouble' : 'Down now', value: bad[0].name.replace(/^(Amazon|Microsoft|Google) /, ''), note: bad.length > 1 ? `also ${bad[1].name}${bad.length > 2 ? ', more' : ''}` : bad[0].text, to: 'byte-outages' })
   const hole = b.exploits.list[0]
   if (hole && now - new Date(hole.added).getTime() < 14 * DAY) out.push({ id: 'patch', label: 'Patch now', value: hole.vendor, note: `${hole.product} · due ${day(hole.due)}`, to: 'byte-security' })
