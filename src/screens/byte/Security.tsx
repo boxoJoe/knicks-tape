@@ -14,7 +14,8 @@ const plainName = (e: Exploit) => e.name.replace(/ Vulnerability$/, '').replace(
 
 export function ExploitRow({ e }: { e: Exploit }) {
   const [on, setOn] = useState(false)
-  const left = Math.ceil((new Date(`${e.due}T23:59:59`).getTime() - Date.now()) / 864e5)
+  // Whole days until the end of the due date: 0 is today, below 0 is past.
+  const left = Math.floor((new Date(`${e.due}T23:59:59`).getTime() - Date.now()) / 864e5)
   return (
     <li className={on ? 'on' : undefined}>
       <button aria-expanded={on} onClick={() => setOn(!on)}>

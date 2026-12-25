@@ -40,7 +40,7 @@ const JUNK = new RegExp(
     // advertising and stock tips
     '\\bsponsored\\b|\\bpartner content\\b|\\bpaid (post|program)\\b|\\bwebinar\\b|\\bwhitepaper\\b|\\bstocks? to (buy|watch|own)|\\b(buy|sell|hold) rating\\b|price target|better (ai )?stock|\\bmotley fool\\b|\\bshould (you|investors) buy\\b|is .* stock a buy|\\bmillionaire\\b|interview tip|side hustle|passive income|\\brecord lows?\\b|\\bprice prediction\\b|\\bstock forecast\\b|techcrunch (disrupt|all stage).*(ticket|pass|save|register|exhibit)|(ticket|pass|register|days? left).*techcrunch',
     // index pages that searches file as stories
-    '^[-–|]|\\barchives?( [-–|].*)?$|\\bpage \\d+ of \\d+|^\\w+ \\+ \\w+$|speaker details|profile and biography|^industry views|in real time$|^the briefing by|market talk$|^the .{3,30} report: |^watch\\b|^(latest|all) .*\\bnews$|^page \\d|^(technology|tech|ai|business|science)( news)?$|\\bnews, (reviews|videos)|\\blatest news\\b.*\\b(photos|videos)|^author:|\\bstock price\\b.*\\bquote\\b',
+    '^[-–|]|\\barchives?( [-–|].*)?$|\\bpage \\d+ of \\d+|^\\w+ \\+ \\w+$|^[\\w.&-]+( [\\w.&-]+)? \\([^)]+\\)$|speaker details|profile and biography|^industry views|in real time$|^the briefing by|market talk$|^the .{3,30} report: |^watch\\b|^(latest|all) .*\\bnews$|^page \\d|^(technology|tech|ai|business|science)( news)?$|\\bnews, (reviews|videos)|\\blatest news\\b.*\\b(photos|videos)|^author:|\\bstock price\\b.*\\bquote\\b',
   ].join('|'),
   'i',
 )
