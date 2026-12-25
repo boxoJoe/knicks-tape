@@ -7,6 +7,7 @@ import { useMemo, useState } from 'react'
 import { Monogram } from '../../components/ui'
 import { Keep } from '../../components/Keep'
 import { WireViewButton } from '../../components/WireView'
+import { TopicBoard } from '../../components/TopicBoard'
 import { PostRow } from '../../components/Social'
 import { sourceById } from '../../data/sources'
 import type { Post, Story } from '../../data/types'
@@ -22,7 +23,7 @@ type Item = { t: string; story?: Story; post?: Post }
 const from = (i: Item) => (i.story ? outletOf(i.story) : wsjName(i.post!.name || i.post!.handle))
 
 /** The Opinion switch, kept on this device. It rules the front page's side wire too. */
-const useWireOpinion = () => useShared<boolean>('register.wireOpinion', true)
+const useWireOpinion = () => useShared<boolean>(useApp().brand === 'byte' ? 'byte.wireOpinion' : 'register.wireOpinion', true)
 
 const FILTERS: { id: F; label: string }[] = [
   { id: 'all', label: 'Everything' },
@@ -106,7 +107,7 @@ const PAGE = 250
 
 /** `wide`: the inner display sideways with no story open, where the wire can fill the screen. */
 export function Wire({ open, activeId, wide }: { open: (s: Story) => void; activeId?: string; wide?: boolean }) {
-  const { accounts } = useApp()
+  const { accounts, brand } = useApp()
   const [f, setF] = useState<F>(() => takeWire() ?? 'all')
   const [source, setSource] = useState('')
   const [shown, setShown] = useState(PAGE)
@@ -136,12 +137,12 @@ export function Wire({ open, activeId, wide }: { open: (s: Story) => void; activ
             ))}
           </select>
         </label>
-        <span className="reg-sort">
+        {brand !== 'byte' && <span className="reg-sort">
           Opinion
           <button role="switch" aria-checked={opinion} aria-label="Opinion pieces on the wire" className={opinion ? 'switch on' : 'switch'} onClick={() => setOpinion(!opinion)}>
             <span />
           </button>
-        </span>
+        </span>}
         <label className="reg-sort reg-wire-src">
           Source
           <select value={source} onChange={(e) => pickSource(e.target.value)} aria-label="Filter the wire by source">
@@ -160,28 +161,33 @@ export function Wire({ open, activeId, wide }: { open: (s: Story) => void; activ
         </label>
         {wide && <WireViewButton />}
       </div>
-      <WireList items={items} open={open} activeId={activeId} full={f === 'posts' || !!source} />
-      {!items.length && <p className="empty">{source ? `Nothing from ${source} here${f === 'posts' ? '' : ' in the last day and a half'}.` : 'Nothing on the wire yet.'}</p>}
-      {total > items.length && (
-        <button className="crowd-more" onClick={() => setShown((n) => n + PAGE)}>
-          Show {Math.min(PAGE, total - items.length)} more
-        </button>
-      )}
-      {f === 'posts' && (
-        <section className="sec">
-          <h2 className="h2">Who's on the wire</h2>
-          <div className="xlist">
-            {accounts.map((a) => (
-              <a key={a.handle} href={`https://bsky.app/profile/${a.handle}`} target="_blank" rel="noreferrer" className="xacct">
-                <b>{a.name}</b>
-                <span>
-                  @{a.handle.replace('.bsky.social', '')} · {a.role}
-                </span>
-              </a>
-            ))}
-          </div>
-        </section>
-      )}
+      <div className="wire-two">
+        <div className="wire-main">
+          <WireList items={items} open={open} activeId={activeId} full={f === 'posts' || !!source} />
+          {!items.length && <p className="empty">{source ? `Nothing from ${source} here${f === 'posts' ? '' : ' in the last day and a half'}.` : 'Nothing on the wire yet.'}</p>}
+          {total > items.length && (
+            <button className="crowd-more" onClick={() => setShown((n) => n + PAGE)}>
+              Show {Math.min(PAGE, total - items.length)} more
+            </button>
+          )}
+          {f === 'posts' && (
+            <section className="sec">
+              <h2 className="h2">Who's on the wire</h2>
+              <div className="xlist">
+                {accounts.map((a) => (
+                  <a key={a.handle} href={`https://bsky.app/profile/${a.handle}`} target="_blank" rel="noreferrer" className="xacct">
+                    <b>{a.name}</b>
+                    <span>
+                      @{a.handle.replace('.bsky.social', '')} · {a.role}
+                    </span>
+                  </a>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+        <TopicBoard open={open} />
+      </div>
     </div>
   )
 }

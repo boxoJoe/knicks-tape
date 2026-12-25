@@ -8,14 +8,16 @@ import { docketUrl } from '../../data/currents'
 import { documentUrl } from '../../data/currents-hot'
 import { LOAD_STATUS, undecided, type LoadDocket } from '../../data/currents-loads'
 import { areaName, FERC_DAYS, LOAD_AREAS, LOAD_DOCKETS, LOAD_STATE, LOAD_TOPICS, loadStanding, LOADS_READ, loadStepEnd, STUDY_ROWS, type LoadArea, type LoadTopic } from '../../data/large-loads'
+import { FILINGS_READ, LOAD_FILINGS } from '../../data/load-filings'
 import { changes, dead, liveItems, standing, watched, type LiveItem, type LiveStep, type LoadDates, type Standing } from '../../data/load-dates'
 import { endOf, startOf, type StepKind } from '../../data/planning-cycles'
-import { handoff, useLoadDates, useLoads } from '../../data/planning-state'
+import { handoff, useLoadDates, useLoads, useLoadTerms } from '../../data/planning-state'
 import { useBackToClose } from '../../lib/backSwipe'
 import { ago } from '../../lib/time'
 import { useApp } from '../../state'
 import { Mod } from '../register/parts'
 import { DocLink, DocsProvider } from './DocView'
+import { Glossary } from './LoadGlossary'
 import { useWidth } from './parts'
 import { dayText } from './planning-parts'
 
@@ -371,12 +373,14 @@ function Status({ x }: { x: LoadDocket }) {
 }
 const nameOf = (x: LoadDocket) => LOAD_DOCKETS[x.docket]?.name ?? x.title
 const dueSoon = (x: LoadDocket) => (undecided(x.status) && x.due && endOf(x.due) > Date.now() ? x.due : undefined)
-function DocketRow({ x, open, on }: { x: LoadDocket; open: Open; on?: boolean }) {
+/** One case. With `children` it opens in place; without, it opens the card. */
+function DocketRow({ x, open, children, on = false }: { x: LoadDocket; open: (x: LoadDocket) => void; on?: boolean; children?: ReactNode }) {
   const due = dueSoon(x)
   const said = x.comments + x.protests
+  const inPlace = children !== undefined
   return (
-    <li>
-      <button className={on ? 'on' : ''} onClick={() => open({ docket: x.docket })} aria-haspopup="dialog">
+    <li id={inPlace ? `ll-${x.docket}` : undefined} className={on ? 'open' : ''}>
+      <button className="case" onClick={() => open(x)} {...(inPlace ? { 'aria-expanded': on } : { 'aria-haspopup': 'dialog' as const })}>
         <span>
           <b>{nameOf(x)}</b>
           <small>{x.docket}{x.found && x.who ? ` · ${x.who}` : ''}{said ? ` · ${plural(said, 'comment')}` : ''}</small>
@@ -385,19 +389,33 @@ function DocketRow({ x, open, on }: { x: LoadDocket; open: Open; on?: boolean })
           <Status x={x} />
           {due ? <small className="due">Comments due {dayText(due).slice(0, -6)}</small> : undecided(x.status) && x.eff && endOf(x.eff) > Date.now() ? <small>Asked to start {dayText(x.eff).slice(0, -6)}</small> : <small>{x.by ? `FERC, ${dayText(x.by.d)}` : `Filed ${dayText(x.filed)}`}</small>}
         </span>
+        {inPlace && <i className="chev" aria-hidden="true" />}
       </button>
+      {on && children}
     </li>
   )
 }
-function Cases({ dockets, area, sel, open }: { dockets: LoadDocket[]; area: LoadArea | ''; sel?: string; open: Open }) {
+function Cases({ dockets, area, all, open, go }: { dockets: LoadDocket[]; area: LoadArea | ''; all: LiveItem[]; open: Open; go: (r: string) => void }) {
   const [settled, setSettled] = useState(false)
   const [more, setMore] = useState<LoadArea[]>([])
+  const [shown, setShown] = useState<string[]>([])
+  const [find, setFind] = useState<string>()
+  const terms = useLoadTerms()
   const list = dockets.filter((x) => settled || undecided(x.status))
   const rank = (x: LoadDocket) => (dueSoon(x) ? `0${x.due}` : undecided(x.status) ? (x.status === 'open' ? '2' : '1') : '3')
   const done = dockets.length - dockets.filter((x) => undecided(x.status)).length
   const areas = LOAD_AREAS.filter(([a]) => (!area || a === area) && list.some((x) => x.area === a))
+  const to = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }))
+  const toggle = (x: LoadDocket) => setShown((s) => (s.includes(x.docket) ? s.filter((d) => d !== x.docket) : [...s, x.docket]))
+  /** From the glossary: opens a case where it is listed. */
+  const show = (x: LoadDocket) => {
+    setMore((m) => (m.includes(x.area) ? m : [...m, x.area]))
+    setShown((s) => (s.includes(x.docket) ? s : [...s, x.docket]))
+    to(`ll-${x.docket}`)
+  }
   return (
     <>
+      {list.length > 0 && <button className="cur-follow cur-ll-jump" onClick={() => { setFind(find ?? ''); to('ll-glossary') }}>Glossary of terms and acronyms</button>}
       <div className="cur-ll-cases">
         {areas.map(([a, name]) => {
           const mine = list.filter((x) => x.area === a).sort((p, q) => rank(p).localeCompare(rank(q)) || q.filed.localeCompare(p.filed))
@@ -405,7 +423,16 @@ function Cases({ dockets, area, sel, open }: { dockets: LoadDocket[]; area: Load
           return (
             <section key={a}>
               <h3>{name}{mine.length > 0 && <small>{mine.length}</small>}</h3>
-              <ul>{first.map((x) => <DocketRow key={x.docket} x={x} open={open} on={sel === x.docket} />)}</ul>
+              <ul>
+                {first.map((x) => (
+                  <DocketRow key={x.docket} x={x} open={toggle} on={shown.includes(x.docket)}>
+                    <div className="cur-ll-card">
+                      <DocketBody x={x} all={all} open={open} go={go} />
+                      {terms.dockets[x.docket] && <button className="cur-follow" onClick={() => { setFind(x.docket); to('ll-glossary') }}>Explain the {terms.dockets[x.docket].terms.length} terms in this filing</button>}
+                    </div>
+                  </DocketRow>
+                ))}
+              </ul>
               {first.length < mine.length && <button className="cur-follow" onClick={() => setMore([...more, a])}>{mine.length - first.length} more</button>}
             </section>
           )
@@ -413,6 +440,7 @@ function Cases({ dockets, area, sel, open }: { dockets: LoadDocket[]; area: Load
       </div>
       {(!area || area === 'ERCOT') && <p className="cur-note">ERCOT is not here because FERC does not regulate its rules. The Texas PUC decides, in Project 59142. <button className="cur-linkbtn" onClick={() => open({ item: 'batch-zero' })}>See Batch Zero</button></p>}
       {done > 0 && <button className="cur-follow" aria-pressed={settled} onClick={() => setSettled(!settled)}>{settled ? 'Hide decided cases' : `Show ${plural(done, 'decided case')}`}</button>}
+      <Glossary dockets={list} area={area} terms={terms} find={find} setFind={setFind} show={show} />
     </>
   )
 }
@@ -497,7 +525,7 @@ function ItemCard({ i, all, by, dates, open }: { i: LiveItem; all: LiveItem[]; b
       {cases.length > 0 && (
         <div className="cur-ll-cases one">
           <h4>At FERC</h4>
-          <ul>{cases.map((x) => <DocketRow key={x.docket} x={x} open={open} />)}</ul>
+          <ul>{cases.map((x) => <DocketRow key={x.docket} x={x} open={() => open({ docket: x.docket })} />)}</ul>
         </div>
       )}
       {see && <button className="cur-follow" onClick={() => open({ item: see.id })}>See also: {see.name}</button>}
@@ -505,14 +533,35 @@ function ItemCard({ i, all, by, dates, open }: { i: LiveItem; all: LiveItem[]; b
     </>
   )
 }
+/** What the case is about, in plain words, or in the filing's own until someone has read it. */
+function Summary({ x }: { x: LoadDocket }) {
+  const f = LOAD_FILINGS[x.docket]
+  const says = useLoadTerms().dockets[x.docket]?.says
+  if (!f) return says ? <blockquote><p>“{says}”</p><small>From the filing itself. No summary has been written for this new case yet.</small></blockquote> : null
+  return (
+    <>
+      <p className="what">{f.what}</p>
+      <ul className="points">{f.points.map((p) => <li key={p}>{p}</li>)}</ul>
+      <p className="asks"><b>{undecided(x.status) ? 'What FERC has to decide' : 'What FERC was asked'}</b> {f.asks}</p>
+    </>
+  )
+}
 function DocketCard({ x, all, open, go }: { x: LoadDocket; all: LiveItem[]; open: Open; go: (r: string) => void }) {
+  return (
+    <>
+      <p className="tags"><Status x={x} />{areaName(x.area)}{x.topic && ` · ${LOAD_TOPICS[x.topic]}`}</p>
+      <h2>{nameOf(x)}</h2>
+      <DocketBody x={x} all={all} open={open} go={go} />
+    </>
+  )
+}
+function DocketBody({ x, all, open, go }: { x: LoadDocket; all: LiveItem[]; open: Open; go: (r: string) => void }) {
   const { followedDockets, toggleDocket } = useApp()
   const mine = followedDockets.includes(x.docket)
   const items = all.filter((i) => i.dockets?.includes(x.docket) && i.id !== 'show-cause')
   return (
     <>
-      <p className="tags"><Status x={x} />{areaName(x.area)}{x.topic && ` · ${LOAD_TOPICS[x.topic]}`}</p>
-      <h2>{nameOf(x)}</h2>
+      <Summary x={x} />
       <p><DocLink href={docketUrl(x.docket)} title={x.docket}>{x.docket}</DocLink>{x.who && ` · ${x.who}`}</p>
       <dl>
         <div><dt>Opened</dt><dd>{dayText(x.filed)}</dd></div>
@@ -532,7 +581,7 @@ function DocketCard({ x, all, open, go }: { x: LoadDocket; all: LiveItem[]; open
         <button className={mine ? 'cur-follow on' : 'cur-follow'} aria-pressed={mine} onClick={() => toggleDocket(x.docket)}>{mine ? 'Following' : 'Follow docket'}</button>
         <button className="cur-follow" onClick={() => { handoff.ferc = x.docket; go('cur-dockets') }}>Open in FERC dockets</button>
       </div>
-      <p className="cur-note">Status, deadlines and counts are read from FERC’s eLibrary.</p>
+      <p className="cur-note">{LOAD_FILINGS[x.docket] && `Summary written from the filing on ${dayText(FILINGS_READ)}. `}Status, deadlines and counts are read from FERC’s eLibrary.</p>
     </>
   )
 }
@@ -595,6 +644,11 @@ export function LargeLoads({ go }: { go: (r: string) => void }) {
     setTrail([p])
     top()
   }
+  /** From below the board: with room, the card is up beside it. */
+  const openAbove: Open = (p) => {
+    open(p)
+    if (beside) requestAnimationFrame(() => pane.current?.parentElement?.scrollIntoView({ block: 'start' }))
+  }
   const deeper: Open = (p) => {
     setTrail((t) => [...(t.length ? t : cur ? [cur] : []), p])
     top()
@@ -633,7 +687,7 @@ export function LargeLoads({ go }: { go: (r: string) => void }) {
   const waiting = dockets.filter((x) => undecided(x.status)).length
   const cases = (
     <Mod title="Open at FERC now" note={loads.updatedAt ? `${plural(waiting, 'undecided case')}, read from FERC ${ago(loads.updatedAt) === 'now' ? 'just now' : `${ago(loads.updatedAt)} ago`}` : 'Loading…'}>
-      <Cases key={topic} dockets={dockets} area={area} sel={docket?.docket} open={open} />
+      <Cases key={topic} dockets={dockets} area={area} all={every} open={openAbove} go={go} />
     </Mod>
   )
   return (

@@ -14,6 +14,7 @@ import { STRIP_BLUESKY, STRIP_SOURCES } from '../src/data/strip-sources.ts'
 import { CURRENTS_BLUESKY, CURRENTS_SOURCES } from '../src/data/currents-sources.ts'
 import { SNAP_BLUESKY, SNAP_SOURCES } from '../src/data/snap-sources.ts'
 import { NBA_BLUESKY, NBA_SOURCES } from '../src/data/nba-sources.ts'
+import { BYTE_BLUESKY, BYTE_SOURCES } from '../src/data/byte-sources.ts'
 import { fetchAuthorPosts, fetchVideos } from '../src/data/social.ts'
 import { canExtract, extractText } from '../src/data/extract.ts'
 import { parseHTML } from 'linkedom'
@@ -31,9 +32,10 @@ const PUBLIC = process.env.PUBLIC === '1'
 // BRAND=currents: Currents' power-industry news (currents-snapshot.json / currents-full.enc.json).
 // BRAND=snap: The Snap's NFL news and videos (snap-snapshot.json / snap-full.enc.json).
 // BRAND=nba: The Handle's league and 30-team news, video and beat (nba-snapshot.json / nba-full.enc.json).
-const BRAND = ['ufc', 'golf', 'giants', 'nyy', 'register', 'strip', 'currents', 'snap', 'nba'].includes(process.env.BRAND ?? '') ? process.env.BRAND! : ''
-const SOURCES = BRAND === 'ufc' ? UFC_SOURCES : BRAND === 'golf' ? GOLF_SOURCES : BRAND === 'giants' ? GIANTS_SOURCES : BRAND === 'nyy' ? NYY_SOURCES : BRAND === 'register' ? REGISTER_SOURCES : BRAND === 'strip' ? STRIP_SOURCES : BRAND === 'currents' ? CURRENTS_SOURCES : BRAND === 'snap' ? SNAP_SOURCES : BRAND === 'nba' ? NBA_SOURCES : KNICKS_SOURCES
-const BLUESKY = BRAND === 'ufc' ? UFC_BLUESKY : BRAND === 'golf' ? GOLF_BLUESKY : BRAND === 'giants' ? GIANTS_BLUESKY : BRAND === 'nyy' ? NYY_BLUESKY : BRAND === 'register' ? REGISTER_BLUESKY : BRAND === 'strip' ? STRIP_BLUESKY : BRAND === 'currents' ? CURRENTS_BLUESKY : BRAND === 'snap' ? SNAP_BLUESKY : BRAND === 'nba' ? NBA_BLUESKY : KNICKS_BLUESKY
+// BRAND=byte: The Byte's technology news (byte-snapshot.json / byte-full.enc.json).
+const BRAND = ['ufc', 'golf', 'giants', 'nyy', 'register', 'strip', 'currents', 'snap', 'nba', 'byte'].includes(process.env.BRAND ?? '') ? process.env.BRAND! : ''
+const SOURCES = BRAND === 'ufc' ? UFC_SOURCES : BRAND === 'golf' ? GOLF_SOURCES : BRAND === 'giants' ? GIANTS_SOURCES : BRAND === 'nyy' ? NYY_SOURCES : BRAND === 'register' ? REGISTER_SOURCES : BRAND === 'strip' ? STRIP_SOURCES : BRAND === 'currents' ? CURRENTS_SOURCES : BRAND === 'snap' ? SNAP_SOURCES : BRAND === 'byte' ? BYTE_SOURCES : BRAND === 'nba' ? NBA_SOURCES : KNICKS_SOURCES
+const BLUESKY = BRAND === 'ufc' ? UFC_BLUESKY : BRAND === 'golf' ? GOLF_BLUESKY : BRAND === 'giants' ? GIANTS_BLUESKY : BRAND === 'nyy' ? NYY_BLUESKY : BRAND === 'register' ? REGISTER_BLUESKY : BRAND === 'strip' ? STRIP_BLUESKY : BRAND === 'currents' ? CURRENTS_BLUESKY : BRAND === 'snap' ? SNAP_BLUESKY : BRAND === 'byte' ? BYTE_BLUESKY : BRAND === 'nba' ? NBA_BLUESKY : KNICKS_BLUESKY
 const pre = BRAND ? `${BRAND}-` : ''
 // READER_KEY: the owner's passphrase. With it, full text is still collected but
 // written only as an encrypted vault (full.enc.json) that the app unlocks on the device.
@@ -102,7 +104,7 @@ const worker = async () => {
   try {
     if (outOfTime()) throw new Error('skipped, out of time')
     // Google lists up to 100 stories, not newest first. Knicks Tape takes them all, so a game's coverage isn't cut short.
-    const cap = s.agg === 'gnews' && !BRAND ? 100 : s.agg === 'gnews' || BRAND === 'register' || BRAND === 'currents' ? 25 : 15
+    const cap = s.agg === 'gnews' && !BRAND ? 100 : s.agg === 'gnews' || BRAND === 'register' || BRAND === 'currents' || BRAND === 'byte' ? 25 : 15
     const read = await fetchSource(s, get)
     const stories = s.span ? read.filter((x) => Date.now() - new Date(x.publishedAt).getTime() < s.span! * 3600e3) : read.slice(0, cap)
     const full = stories.filter((x) => x.full).length

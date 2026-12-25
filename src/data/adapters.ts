@@ -1,6 +1,7 @@
 // Feed adapters: turn raw RSS / Atom / Reddit JSON into Story objects.
 // Pure string parsing (no DOM), so the same code runs in the iOS app, the
 // browser and Node (scripts/snapshot-feeds.mjs).
+import { byteJunk, byteStories, byteTags } from './byte-filter.ts'
 import { isOpinionSource, opinionPieces } from './register-opinion.ts'
 import { datedUrl, freshEditions, sheetStories } from './register-sheets.ts'
 import type { Source, Story, StoryTag, Voice } from './types'
@@ -279,6 +280,7 @@ function currentsTags(text: string, desk?: StoryTag[]): StoryTag[] {
 function tagsFor(text: string, topic?: Source['topic'], gear?: boolean, desk?: StoryTag[]): StoryTag[] {
   if (topic === 'register') return registerTags(text, desk)
   if (topic === 'currents') return currentsTags(text, desk)
+  if (topic === 'byte') return byteTags(text, desk)
   if (topic === 'strip') return []
   if (topic === 'ufc') return ufcTags(text)
   if (topic === 'giants' || topic === 'snap') return nflTags(text)
@@ -456,8 +458,9 @@ async function readSource(src: Source, get: Fetcher): Promise<Story[]> {
   // Magazines whose own feed is down, or turns this reader away, are read through news search instead.
   if (backup) {
     const own = await get(src.feed.url).then((xml) => (src.feed!.type === 'page' ? parsePage(src, xml) : parseRss(src, xml)), () => [])
-    if (own.length) return src.topic === 'currents' ? currentsStories(src, own) : own
+    if (own.length) return src.topic === 'currents' ? currentsStories(src, own) : src.topic === 'byte' ? byteStories(src, own) : own
     if (src.topic === 'currents') return currentsStories({ ...src, agg: 'gnews', feed: { type: 'rss', url: backup } }, parseRss({ ...src, agg: 'gnews' }, await get(backup)))
+    if (src.topic === 'byte') return byteStories(src, parseRss({ ...src, agg: 'gnews' }, await get(backup)), true)
     // Search headlines carry the byline: "Author · Title", "Title | Author", "Title, by Author".
     return parseRss({ ...src, agg: 'gnews' }, await get(backup))
       .filter((s) => !/^\s*-/.test(s.title)) // a listing with no headline
@@ -481,6 +484,7 @@ async function readSource(src: Source, get: Fetcher): Promise<Story[]> {
   // and nothing from another sport that a league-wide feed mixes in.
   if (src.topic === 'register') return list
   if (src.topic === 'currents') return currentsStories(src, list)
+  if (src.topic === 'byte') return byteStories(src, list, !!src.agg)
   // The Strip: drop auction listings, film databases and shops that news searches mix in.
   if (src.topic === 'strip') return list.filter((s) => !/\b(IMDb|Artnet|eBay|Heritage Auctions|Amazon|Etsy|Walmart)\b/i.test(s.outlet ?? '') && !/\boriginal art\b|\bfor sale\b/i.test(s.title))
   // The Handle: every story knows its teams (the feed's tags, the team blog's team, the headline's words).
@@ -530,6 +534,7 @@ const FILLER_OUTLET = /fantasypros|fanduel|howl\.link|knup\.com|limapagi|beritaj
 export function junk(s: Pick<Story, 'title' | 'dek' | 'outlet'>, topic?: Source['topic'], src?: Source): boolean {
   // Currents: the same outlet rules as at the feed, so a tightened list cleans the kept stories too
   if (topic === 'currents') return currentsLowQuality(s, src)
+  if (topic === 'byte') return byteJunk(s, src)
   if (topic === 'register' || topic === 'strip') return false
   if ((PROMO.test(s.title) && !BET_NEWS.test(s.title)) || (WATCH_GUIDE.test(s.title) && topic !== 'golf') || JUNK.test(s.title) || /online store|fanatics|pro shop/i.test(s.outlet ?? '')) return true
   const app = topic ?? 'knicks'

@@ -1,5 +1,5 @@
 // One app, several apps inside: Knicks Tape, The Register, Currents, GolfGrip, Royal Blue, The Pinstripe,
-// UFCTape, The Strip, The Handle (every NBA team) and Riptide (tides). Tapping the logo switches.
+// UFCTape, The Strip, The Handle (every NBA team), Riptide (tides) and The Byte (technology). Tapping the logo switches.
 // Each brand has its own sources, beat accounts, data files and saved lists.
 import { BLUESKY, SOURCES } from './data/sources'
 import { UFC_BLUESKY, UFC_SOURCES } from './data/ufc-sources'
@@ -11,9 +11,11 @@ import { STRIP_BLUESKY, STRIP_SOURCES } from './data/strip-sources'
 import { CURRENTS_BLUESKY, CURRENTS_SOURCES } from './data/currents-sources'
 import { SNAP_BLUESKY, SNAP_SOURCES } from './data/snap-sources'
 import { NBA_BLUESKY, NBA_SOURCES } from './data/nba-sources'
+import { BYTE_BLUESKY, BYTE_SOURCES } from './data/byte-sources'
+import type { ReadOnRoute } from './lib/readOn'
 import type { Account, Source } from './data/types'
 
-export type Brand = 'knicks' | 'ufc' | 'golf' | 'nyy' | 'giants' | 'register' | 'strip' | 'currents' | 'snap' | 'nba' | 'riptide'
+export type Brand = 'knicks' | 'ufc' | 'golf' | 'nyy' | 'giants' | 'register' | 'strip' | 'currents' | 'snap' | 'nba' | 'riptide' | 'byte'
 
 export interface BrandConfig {
   id: Brand
@@ -29,6 +31,8 @@ export interface BrandConfig {
   moreFile?: string
   /** Refresh once a day (when the New York date turns over) instead of every few minutes. */
   daily?: boolean
+  /** Where "Read on" links go in this app until the reader makes a choice of their own in Settings (default: the publisher). */
+  readOn?: ReadOnRoute
 }
 
 export const BRANDS: Record<Brand, BrandConfig> = {
@@ -38,6 +42,8 @@ export const BRANDS: Record<Brand, BrandConfig> = {
   giants: { id: 'giants', name: 'Royal Blue', sources: GIANTS_SOURCES, accounts: GIANTS_BLUESKY, keys: 'nyg.', dataFile: 'giants-data.json', vaultFile: 'giants-full.enc.json', moreFile: 'giants-more.json' },
   register: { id: 'register', name: 'The Register', sources: REGISTER_SOURCES, accounts: REGISTER_BLUESKY, keys: 'register.', dataFile: 'register-data.json', vaultFile: 'register-full.enc.json', moreFile: 'register-more.json' },
   currents: { id: 'currents', name: 'Currents', sources: CURRENTS_SOURCES, accounts: CURRENTS_BLUESKY, keys: 'cur.', dataFile: 'currents-data.json', vaultFile: 'currents-full.enc.json', moreFile: 'currents-more.json' },
+  // Technology news. Its links go through Unwall from the start (Joe, 2026-12-25); Settings changes that.
+  byte: { id: 'byte', name: 'The Byte', sources: BYTE_SOURCES, accounts: BYTE_BLUESKY, keys: 'byte.', dataFile: 'byte-data.json', vaultFile: 'byte-full.enc.json', moreFile: 'byte-more.json', readOn: 'unwall' },
   strip: { id: 'strip', name: 'The Strip', sources: STRIP_SOURCES, accounts: STRIP_BLUESKY, keys: 'strip.', dataFile: 'strip-data.json', vaultFile: 'strip-full.enc.json', daily: true },
   snap: { id: 'snap', name: 'The Snap', sources: SNAP_SOURCES, accounts: SNAP_BLUESKY, keys: 'snap.', dataFile: 'snap-data.json', vaultFile: 'snap-full.enc.json', moreFile: 'snap-more.json' },
   nba: { id: 'nba', name: 'The Handle', sources: NBA_SOURCES, accounts: NBA_BLUESKY, keys: 'nba.', dataFile: 'nba-data.json', vaultFile: 'nba-full.enc.json', moreFile: 'nba-more.json' },
@@ -50,12 +56,12 @@ export const BRANDS: Record<Brand, BrandConfig> = {
 const LS = 'kt.brand'
 export function initialBrand(): Brand {
   try {
-    for (const b of ['ufc', 'golf', 'nyy', 'giants', 'register', 'strip', 'currents', 'snap', 'nba', 'riptide'] as const) {
+    for (const b of ['ufc', 'golf', 'nyy', 'giants', 'register', 'strip', 'currents', 'snap', 'nba', 'riptide', 'byte'] as const) {
       if (location.search.includes(`app=${b}`)) return b
       if (location.hash.startsWith(`#${b}`)) return b
     }
     const saved = localStorage.getItem(LS)
-    return saved === 'ufc' || saved === 'golf' || saved === 'nyy' || saved === 'giants' || saved === 'register' || saved === 'strip' || saved === 'currents' || saved === 'snap' || saved === 'nba' || saved === 'riptide' ? saved : 'knicks'
+    return saved === 'ufc' || saved === 'golf' || saved === 'nyy' || saved === 'giants' || saved === 'register' || saved === 'strip' || saved === 'currents' || saved === 'snap' || saved === 'nba' || saved === 'riptide' || saved === 'byte' ? saved : 'knicks'
   } catch {
     return 'knicks'
   }

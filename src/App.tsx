@@ -34,6 +34,7 @@ import { CurrentsMark } from './screens/currents/parts'
 const GridMapScreen = lazy(() => import('./screens/currents/GridMap'))
 import { SnapMark } from './components/SnapArt'
 import { HandleMark } from './screens/nba/parts'
+import { ByteMark } from './components/ByteMark'
 import { RiptideMark } from './components/RiptideArt'
 
 // Screens, by app. Their code arrives when the app is opened (apps.ts).
@@ -48,6 +49,7 @@ const { CurrentsToday, Grid, Dockets, Meetings, Planning, Baaja, LargeLoads, Bra
 const { SnapGame, SnapScores, SnapSchedule, SnapStandings, SnapTeams, SnapStats, SnapFans, SnapMoves } = apps.snap.screens
 const { NbaBeat, NbaRail, NbaToday, NbaWatch, NbaScores, NbaGame, NbaSchedule, NbaInjuries, NbaStandings, NbaStats, NbaPlayers } = apps.nba.screens
 const { Tides, Mine, Find, Month, Live, Flow, Plan, RiptidePrefs } = apps.riptide.screens
+const { ByteBriefing, ByteRail, ByteWire, Compute, ByteSecurity, Outages, Talk } = apps.byte.screens
 
 type Route =
   | 'search' | 'ufc-search' | 'golf-search' | 'nyg-search' | 'nyy-search' | 'reg-search' | 'cur-search'
@@ -62,6 +64,7 @@ type Route =
   | 'nba' | 'nba-search' | 'nba-scores' | 'nba-game' | 'nba-schedule' | 'nba-standings' | 'nba-players' | 'nba-stats' | 'nba-injuries' | 'nba-watch' | 'nba-beat' | 'nba-rumors' | 'nba-saved' | 'nba-sources'
   | 'nyy' | 'nyy-game' | 'nyy-scores' | 'nyy-schedule' | 'nyy-standings' | 'nyy-stats' | 'nyy-stove' | 'nyy-beat' | 'nyy-watch' | 'nyy-saved' | 'nyy-sources'
   | 'rip' | 'rip-mine' | 'rip-find' | 'rip-live' | 'rip-month' | 'rip-plan' | 'rip-flow' | 'rip-sources'
+  | 'byte' | 'byte-search' | 'byte-wire' | 'byte-compute' | 'byte-security' | 'byte-outages' | 'byte-talk' | 'byte-saved' | 'byte-sources'
 type NavItem = { id: Route; label: string; icon: string; title: string; short?: string } // short: label in the phone tab bar
 
 const KNICKS_NAV: NavItem[] = [
@@ -223,6 +226,18 @@ const RIPTIDE_NAV: NavItem[] = [
   { id: 'rip-flow', label: 'Currents', icon: 'swirl', title: 'Tidal currents' },
   { id: 'rip-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
 ]
+// The Byte: technology news, with what computing costs, what is broken and what is under attack.
+const BYTE_NAV: NavItem[] = [
+  { id: 'byte', label: 'Briefing', icon: 'today', title: 'Briefing' },
+  { id: 'byte-search', label: 'Search', icon: 'search', title: 'Search' },
+  { id: 'byte-wire', label: 'Live wire', short: 'Wire', icon: 'wire', title: 'Live wire' },
+  { id: 'byte-compute', label: 'Compute', icon: 'chip', title: 'Compute prices' },
+  { id: 'byte-security', label: 'Security', icon: 'lock', title: 'Security' },
+  { id: 'byte-outages', label: 'Outages', icon: 'pulse', title: 'Outages' },
+  { id: 'byte-talk', label: 'Discussions', short: 'Talk', icon: 'chat', title: 'Discussions' },
+  { id: 'byte-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
+  { id: 'byte-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
+]
 const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; home: Route }> = {
   knicks: { nav: KNICKS_NAV, tabs: ['today', 'search', 'wire', 'scores', 'beat', 'watch'], reader: ['today', 'search', 'wire', 'saved', 'rumors'], home: 'today' },
   ufc: { nav: UFC_NAV, tabs: ['ufc', 'ufc-search', 'ufc-fight', 'ufc-events', 'ufc-beat', 'ufc-watch'], reader: ['ufc', 'ufc-search', 'ufc-saved', 'ufc-rumors'], home: 'ufc' },
@@ -235,16 +250,17 @@ const LAYOUT: Record<Brand, { nav: NavItem[]; tabs: Route[]; reader: Route[]; ho
   snap: { nav: SNAP_NAV, tabs: ['snap', 'snap-search', 'snap-scores', 'snap-game', 'snap-schedule', 'snap-standings'], reader: ['snap', 'snap-search', 'snap-saved', 'snap-moves'], home: 'snap' },
   giants: { nav: GIANTS_NAV, tabs: ['nyg', 'nyg-search', 'nyg-game', 'nyg-scores', 'nyg-standings', 'nyg-schedule'], reader: ['nyg', 'nyg-search', 'nyg-saved', 'nyg-rumors'], home: 'nyg' },
   riptide: { nav: RIPTIDE_NAV, tabs: ['rip', 'rip-mine', 'rip-find', 'rip-live', 'rip-month', 'rip-plan'], reader: [], home: 'rip' },
+  byte: { nav: BYTE_NAV, tabs: ['byte', 'byte-search', 'byte-wire', 'byte-compute', 'byte-security', 'byte-outages'], reader: ['byte', 'byte-search', 'byte-wire', 'byte-compute', 'byte-security', 'byte-outages', 'byte-saved'], home: 'byte' },
 }
 
 
 // Inner display, landscape. Data-heavy sections use the whole screen until a story is opened beside them.
-const FULL_UNTIL_READ: Route[] = ['cur', 'cur-dockets', 'cur-meetings', 'cur-planning', 'cur-baaja', 'cur-brattle', 'reg-opinion', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections']
+const FULL_UNTIL_READ: Route[] = ['cur', 'cur-dockets', 'cur-meetings', 'cur-planning', 'cur-baaja', 'cur-brattle', 'reg-opinion', 'reg-congress', 'reg-world', 'reg-signals', 'reg-hearings', 'reg-elections', 'byte-compute', 'byte-security', 'byte-outages']
 // Lists keep the reading pane; this is what it shows until a story is picked.
 const sideKind = (r: Route): SideKind => (/search$/.test(r) ? 'search' : /wire$/.test(r) ? 'wire' : /saved$/.test(r) ? 'saved' : /(rumors|moves|stove)$/.test(r) ? 'rumors' : 'news')
 
 // Order of the apps in the logo switcher (Joe, 2026-12-20).
-const SWITCH_ORDER: Brand[] = ['knicks', 'nba', 'register', 'currents', 'golf', 'giants', 'snap', 'nyy', 'ufc', 'strip', 'riptide']
+const SWITCH_ORDER: Brand[] = ['knicks', 'nba', 'register', 'byte', 'currents', 'golf', 'giants', 'snap', 'nyy', 'ufc', 'strip', 'riptide']
 
 const fromHash = (brand: Brand): Route => {
   // The Register's beat is part of its wire now; old links still land there.
@@ -261,7 +277,7 @@ function orderNav(nav: NavItem[], tabs: Route[], saved: Route[]): NavItem[] {
 }
 
 function BrandMark({ brand, size }: { brand: Brand; size: number }) {
-  return brand === 'ufc' ? <OctagonMark size={size} /> : brand === 'golf' ? <GripMark size={size} /> : brand === 'giants' ? <RoyalMark size={size} /> : brand === 'nyy' ? <PinstripeMark size={size} /> : brand === 'register' ? <RegisterMark size={size} /> : brand === 'strip' ? <StripMark size={size} /> : brand === 'currents' ? <CurrentsMark size={size} /> : brand === 'snap' ? <SnapMark size={size} /> : brand === 'nba' ? <HandleMark size={size} /> : brand === 'riptide' ? <RiptideMark size={size} /> : <ParadeMark size={size} />
+  return brand === 'ufc' ? <OctagonMark size={size} /> : brand === 'golf' ? <GripMark size={size} /> : brand === 'giants' ? <RoyalMark size={size} /> : brand === 'nyy' ? <PinstripeMark size={size} /> : brand === 'register' ? <RegisterMark size={size} /> : brand === 'strip' ? <StripMark size={size} /> : brand === 'currents' ? <CurrentsMark size={size} /> : brand === 'snap' ? <SnapMark size={size} /> : brand === 'nba' ? <HandleMark size={size} /> : brand === 'byte' ? <ByteMark size={size} /> : brand === 'riptide' ? <RiptideMark size={size} /> : <ParadeMark size={size} />
 }
 
 // "Bing bong" – two notes, high then low. Only ever runs from a tap.
@@ -315,7 +331,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
   const pullRefresh = useCallback(() => Promise.all([refresh(), refreshCrowd()]), [refresh])
   useBackToClose(story !== null, () => setStory(null))
   const contentEl = useCallback(() => document.querySelector<HTMLElement>('.content'), [])
-  const ptr = usePullToRefresh(contentEl, pullRefresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'nyy-saved', 'nyy-sources', 'nyg-saved', 'nyg-sources', 'reg-saved', 'reg-sources', 'strip-saved', 'strip-sources', 'strip-all', 'cur-saved', 'cur-sources', 'cur-map', 'snap-saved', 'snap-sources', 'nba-saved', 'nba-sources', 'rip-find', 'rip-sources'].includes(route), tap)
+  const ptr = usePullToRefresh(contentEl, pullRefresh, !['saved', 'sources', 'ufc-saved', 'ufc-sources', 'ufc-picks', 'golf-saved', 'golf-sources', 'golf-mine', 'nyy-saved', 'nyy-sources', 'nyg-saved', 'nyg-sources', 'reg-saved', 'reg-sources', 'strip-saved', 'strip-sources', 'strip-all', 'cur-saved', 'cur-sources', 'cur-map', 'snap-saved', 'snap-sources', 'nba-saved', 'nba-sources', 'rip-find', 'rip-sources', 'byte-saved', 'byte-sources'].includes(route), tap)
   // The logo: bing bong, then the app switcher.
   const onLogo = () => {
     bingBong()
@@ -394,6 +410,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'cur-search':
       case 'snap-search':
       case 'nba-search':
+      case 'byte-search':
         return <Search open={open} activeId={story?.id} go={(r) => go(r as Route)} />
       case 'today':
         return <Today open={open} activeId={story?.id} wide={posture === 'wide'} />
@@ -428,6 +445,7 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'snap-sources':
       case 'nba-sources':
       case 'rip-sources':
+      case 'byte-sources':
         return (
           <Sources sections={NAV} tabCount={L.tabs.length} onOrder={(ids) => setOrder(ids as Route[])} onReset={() => setOrder([])}>
             {brand === 'riptide' && <RiptidePrefs />}
@@ -456,6 +474,20 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       case 'nba-rumors':
         return <Rumors open={open} activeId={story?.id} />
       case 'nba-saved':
+        return <Saved open={open} activeId={story?.id} />
+      case 'byte':
+        return <ByteBriefing open={open} activeId={story?.id} wide={posture === 'wide'} go={(r) => go(r as Route)} />
+      case 'byte-wire':
+        return <ByteWire open={open} activeId={story?.id} wide={posture === 'wide' && !story} />
+      case 'byte-compute':
+        return <Compute open={open} activeId={story?.id} />
+      case 'byte-security':
+        return <ByteSecurity open={open} activeId={story?.id} />
+      case 'byte-outages':
+        return <Outages open={open} activeId={story?.id} />
+      case 'byte-talk':
+        return <Talk />
+      case 'byte-saved':
         return <Saved open={open} activeId={story?.id} />
       case 'rip':
         return <Tides go={(r) => go(r as Route)} />
@@ -650,6 +682,8 @@ function Shell({ brand, switchTo }: { brand: Brand; switchTo: (b: Brand) => void
       <SidePane kind={sideKind(route)} open={open} pick={pick} />
     ) : brand === 'register' ? (
       <RegisterRail go={goAny} open={open} />
+    ) : brand === 'byte' ? (
+      <ByteRail go={goAny} open={open} />
     ) : brand === 'nba' ? (
       <NbaRail />
     ) : brand === 'knicks' ? (

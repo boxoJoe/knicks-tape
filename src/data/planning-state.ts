@@ -8,6 +8,7 @@ import type { Kind } from './currents-atlas'
 import type { GridAsk } from './currents-search'
 import { EMPTY_DOCS, type DocIndex } from './currents-docs'
 import { EMPTY_LOADS, type LoadsData } from './currents-loads'
+import { EMPTY_LOAD_TERMS, type LoadTerms } from './load-terms'
 import { EMPTY_LOAD_DATES, liveCycles, type LoadDates } from './load-dates'
 import { CYCLES } from './planning-cycles'
 import { EMPTY_RATES, type RatesData } from './currents-rates'
@@ -58,6 +59,7 @@ const rates = shared<RatesData>(async () => (import.meta.env.DEV ? ((await impor
 const tariffs = shared<TariffsData>(async () => (import.meta.env.DEV ? ((await import('./currents-tariffs.json')).default as unknown as TariffsData) : published<TariffsData>('currents-tariffs.json')))
 const loads = shared<LoadsData>(async () => (import.meta.env.DEV ? ((await import('./currents-loads.json')).default as unknown as LoadsData) : published<LoadsData>('currents-loads.json')))
 const loadDates = shared<LoadDates>(async () => (import.meta.env.DEV ? ((await import('./currents-load-dates.json')).default as unknown as LoadDates) : published<LoadDates>('currents-load-dates.json')))
+const loadTerms = shared<LoadTerms>(async () => (import.meta.env.DEV ? ((await import('./currents-load-terms.json')).default as unknown as LoadTerms) : published<LoadTerms>('currents-load-terms.json')))
 const baaja = shared<BaajaData>(async () => (import.meta.env.DEV ? ((await import('./currents-baaja.json')).default as unknown as BaajaData) : published<BaajaData>('currents-baaja.json')))
 // the law's text ships with the app and does not change
 const law = shared<LawText>(async () => {
@@ -89,6 +91,8 @@ export const useTariffs = () => useShared(tariffs)
 export const NO_TARIFFS = EMPTY_TARIFFS
 export const useLoads = () => useShared(loads).data ?? EMPTY_LOADS
 export const useLoadDates = () => useShared(loadDates).data ?? EMPTY_LOAD_DATES
+/** Which glossary terms each open filing uses. */
+export const useLoadTerms = () => useShared(loadTerms).data ?? EMPTY_LOAD_TERMS
 /** News and FERC papers about each part of BAAJA. */
 export const useBaaja = () => useShared(baaja).data ?? EMPTY_BAAJA
 /** The words of the law, asked for when a date is opened. */

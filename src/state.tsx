@@ -15,6 +15,7 @@ import { useCurrentsState } from './data/currents-state'
 import { useSnapState } from './data/snap-state'
 import { useNbaState } from './data/nba-state'
 import { useRiptideState } from './data/riptide-state'
+import { useByteState } from './data/byte-state'
 import { stripDay } from './data/strip-catalog'
 import type { Post, SavedItem, Story, Video } from './data/types'
 import { READ_ON_KEY, type ReadOnRoute } from './lib/readOn'
@@ -39,7 +40,9 @@ function useAppState(brand: Brand) {
   const [savedItems, setSavedItems] = usePersistent<SavedItem[]>(`${k}savedItems`, [])
   const [hidePaywalled, setHidePaywalled] = usePersistent(`${k}hidePaywalled`, false)
   // One setting for every app on this device: where "Read on …" links go.
-  const [readOnRoute, setReadOnRoute] = useShared<ReadOnRoute>(READ_ON_KEY, 'off')
+  // Until the reader picks one, each app has its own starting point (The Byte: Unwall; the rest: off).
+  const [readOnPick, setReadOnRoute] = useShared<ReadOnRoute | 'unset'>(READ_ON_KEY, 'unset')
+  const readOnRoute: ReadOnRoute = readOnPick === 'unset' ? (cfg.readOn ?? 'off') : readOnPick
   // Sports apps: players, fighters, golfers or topics the reader follows, each with its own row on Today.
   // (The Register keeps its own list under register.follows.)
   const [teamFollows, setTeamFollows] = usePersistent<string[]>(`${k}followTopics`, [])
@@ -58,6 +61,7 @@ function useAppState(brand: Brand) {
   const snapState = useSnapState(brand === 'snap')
   const nbaState = useNbaState(brand === 'nba')
   const riptideState = useRiptideState(brand === 'riptide')
+  const byteState = useByteState(brand === 'byte')
   const feeds = useFeeds(enabled, cfg)
   const vault = useVault(feeds.feed.updatedAt, cfg)
 
@@ -123,12 +127,13 @@ function useAppState(brand: Brand) {
     ...snapState,
     ...nbaState,
     ...riptideState,
+    ...byteState,
     ...feeds,
     ...vault,
     refresh: async () => {
       if (vault.vaultState === 'failed') vault.refreshVault()
       if (brand === 'giants') window.dispatchEvent(new Event('nyg-fantasy-refresh')) // temporary fantasy viewer
-      await Promise.all([feeds.refresh(), brand === 'ufc' ? ufcState.refreshUfc() : brand === 'golf' ? golfState.refreshGolf() : brand === 'giants' ? giantsState.refreshGiants() : brand === 'nyy' ? nyyState.refreshNyy() : brand === 'register' ? registerState.refreshRegister() : brand === 'strip' ? stripState.refreshStrip() : brand === 'currents' ? currentsState.refreshCurrents() : brand === 'snap' ? snapState.refreshSnap() : brand === 'nba' ? nbaState.refreshNba() : brand === 'riptide' ? riptideState.refreshRiptide() : sportsState.refreshSports()])
+      await Promise.all([feeds.refresh(), brand === 'ufc' ? ufcState.refreshUfc() : brand === 'golf' ? golfState.refreshGolf() : brand === 'giants' ? giantsState.refreshGiants() : brand === 'nyy' ? nyyState.refreshNyy() : brand === 'register' ? registerState.refreshRegister() : brand === 'strip' ? stripState.refreshStrip() : brand === 'currents' ? currentsState.refreshCurrents() : brand === 'snap' ? snapState.refreshSnap() : brand === 'nba' ? nbaState.refreshNba() : brand === 'byte' ? byteState.refreshByte() : brand === 'riptide' ? riptideState.refreshRiptide() : sportsState.refreshSports()])
     },
   }
 }

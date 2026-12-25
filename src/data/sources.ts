@@ -8,6 +8,7 @@ import { STRIP_SOURCES } from './strip-sources.ts'
 import { CURRENTS_SOURCES } from './currents-sources.ts'
 import { SNAP_SOURCES } from './snap-sources.ts'
 import { NBA_SOURCES } from './nba-sources.ts'
+import { BYTE_SOURCES } from './byte-sources.ts'
 
 // The source registry. Adding a source = adding a row here. Rows with a `feed`
 // are fetched live by ./feeds.ts. `knicksOnly` filters a league-wide feed down
@@ -105,7 +106,7 @@ export const BLUESKY: Account[] = [
 
 // Called for every story on every ranking pass, so ids are looked up in a map. An id in two lists belongs to the first.
 const byId = new Map<string, Source>()
-for (const s of [...SOURCES, ...UFC_SOURCES, ...GOLF_SOURCES, ...GIANTS_SOURCES, ...NYY_SOURCES, ...REGISTER_SOURCES, ...STRIP_SOURCES, ...CURRENTS_SOURCES, ...SNAP_SOURCES, ...NBA_SOURCES]) if (!byId.has(s.id)) byId.set(s.id, s)
+for (const s of [...SOURCES, ...UFC_SOURCES, ...GOLF_SOURCES, ...GIANTS_SOURCES, ...NYY_SOURCES, ...REGISTER_SOURCES, ...STRIP_SOURCES, ...CURRENTS_SOURCES, ...SNAP_SOURCES, ...NBA_SOURCES, ...BYTE_SOURCES]) if (!byId.has(s.id)) byId.set(s.id, s)
 export const sourceById = (id: string) => byId.get(id) ?? SOURCES[0]
 
 export const KIND_LABEL: Record<Source['kind'], string> = {

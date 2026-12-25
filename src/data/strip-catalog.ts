@@ -158,6 +158,18 @@ export const COMICS: Comic[] = [
   { id: 'qwantz', name: 'Dinosaur Comics', by: 'Ryan North', era: 'modern', home: 'web', url: 'https://www.qwantz.com/', color: G },
   { id: 'qc', name: 'Questionable Content', by: 'Jeph Jacques', era: 'modern', home: 'web', url: 'https://www.questionablecontent.net/', color: B },
   { id: 'newyorker', name: 'The New Yorker Daily Cartoon', by: 'The New Yorker', era: 'modern', home: 'web', url: 'https://www.newyorker.com/cartoons/daily-cartoon', color: K, note: 'One cartoon every weekday' },
+  { id: 'wondermark', name: 'Wondermark', by: 'David Malki !', era: 'modern', home: 'web', url: 'https://wondermark.com/', color: O },
+  { id: 'catandgirl', name: 'Cat and Girl', by: 'Dorothy Gambrell', era: 'modern', home: 'web', url: 'https://catandgirl.com/', color: K },
+  { id: 'loadingartist', name: 'Loading Artist', by: 'Gregor Czaykowski', era: 'modern', home: 'web', url: 'https://loadingartist.com/', color: T },
+  { id: 'phd', name: 'PHD Comics', by: 'Jorge Cham', era: 'modern', home: 'web', url: 'https://phdcomics.com/', color: B },
+  { id: 'lovenstein', name: 'Mr. Lovenstein', by: 'J.L. Westover', era: 'modern', home: 'web', url: 'https://www.mrlovenstein.com/', color: P },
+  { id: 'warandpeas', name: 'War and Peas', by: 'Elizabeth Pich & Jonathan Kunz', era: 'modern', home: 'web', url: 'https://warandpeas.com/', color: G },
+  { id: 'buttersafe', name: 'Buttersafe', by: 'Alex Culang & Raynato Castro', era: 'modern', home: 'web', url: 'https://www.buttersafe.com/', color: Y },
+  { id: 'savagechickens', name: 'Savage Chickens', by: 'Doug Savage', era: 'modern', home: 'web', url: 'https://www.savagechickens.com/', color: Y, note: 'Drawn on sticky notes' },
+  { id: 'monkeyuser', name: 'MonkeyUser', by: 'MonkeyUser', era: 'modern', home: 'web', url: 'https://www.monkeyuser.com/', color: T, note: 'Programmers’ life' },
+  { id: 'commitstrip', name: 'CommitStrip', by: 'Thomas & Étienne', era: 'modern', home: 'web', url: 'https://www.commitstrip.com/en/', color: B, note: 'Programmers’ life' },
+  { id: 'pbf', name: 'The Perry Bible Fellowship', by: 'Nicholas Gurewitch', era: 'modern', home: 'web', url: 'https://pbfcomics.com/', color: R },
+  { id: 'lunarbaboon', name: 'Lunarbaboon', by: 'Chris Grady', era: 'modern', home: 'web', url: 'http://www.lunarbaboon.com/', color: K },
 ]
 
 /** On the reader's page until they pick their own. */
