@@ -109,7 +109,7 @@ const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|jul
 const ROUNDUP_RE = new RegExp(
   [
     // Named as one: "Latest news bulletin", "Ukraine war briefing:", "News Wrap:", "... : Morning Rundown"
-    'news ?bulletin|\\bbulletin \\||\\bnews (?:brief|wrap|round-?up|digest|summary|in brief)\\b|\\bnewscast\\b|\\bdaily (?:briefing|digest|brief|round-?up|rundown)\\b|\\bwar briefing:|\\b(?:morning|evening|midday|nightly) (?:briefing|rundown|bulletin|digest|round-?up|edition|headlines)\\b|^(?:the )?(?:morning|evening|early edition|round-?up)\\s*:|(?:&|and) other (?:top|big) stories',
+    'news ?bulletin|\\bbulletin \\||\\bnews (?:brief|wrap|round-?up|digest|summary|in brief)\\b|\\bnewscast\\b|\\bdaily (?:briefing|digest|brief|round-?up|rundown)\\b|\\bwar briefing:|\\b(?:morning|evening|midday|nightly) (?:briefing|rundown|bulletin|digest|round-?up|edition|headlines)\\b|^(?:the )?(?:morning|evening|early edition|round-?up)\\s*:|(?:&|and) other (?:top|big) stories|\\by otras noticias\\b',
     // A show's or newsletter's dated edition: "12/22: CBS Evening News", "Meet the Press NOW — December 22", "Early Edition: December 22, 2026"
     '^\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?\\s*:',
     `^[^:|–—]{3,40}\\s*[:|–—]\\s*(?:\\w+day,? )?${MONTH} \\d{1,2}(?:st|nd|rd|th)?(?:,? 20\\d\\d)?(?:\\s*[|–—-]\\s*(?:morning|midday|afternoon|evening|night))?$`,

@@ -69,6 +69,8 @@ export interface Story {
   full?: boolean // body is the complete article, not an excerpt
   extracted?: boolean // text pulled from the web page by reader mode
   seenAt?: string // when the build first saw the story (The Register keeps stories across runs)
+  headlines?: string[] // The Register: other headlines the same article ran under (register-twins.ts)
+  copyOf?: string // The Register: another outlet's copy of the article with this id; counted, never listed
   teams?: string[] // The Handle: NBA teams the story is about (ESPN ids), from the feed's own tags
 }
 

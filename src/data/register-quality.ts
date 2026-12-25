@@ -29,6 +29,8 @@ export function rankRegister(list: Story[], outlet: (s: Story) => string, now = 
     const src = sourceById(s.sourceId)
     let h = 50 + sourceWeight(s) - ageH * (src.mag ? 1 : 3)
     if (s.tags.includes('breaking') && ageH < 6) h += 18
+    // The same article back under a new headline: its newsroom is pushing it. Worth 6 to 12 hours of age.
+    if (s.headlines) h += Math.min(9 + 9 * s.headlines.length, 36) / (src.mag ? 3 : 1)
     if (src.kind === 'gov') h -= 6 // official releases are on their own shelves
     if (s.tags.includes('opinion') && !src.mag) h -= 10
     return { s, h }

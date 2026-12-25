@@ -16,7 +16,7 @@ import type { Story, StoryTag } from '../../data/types'
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
 import { searchFor } from '../Search'
-import { Bars, DESK_COLOR, DESKS, fmtDate, fmtTime, hourly, MastArt, matcher, Mod, outletOf, pct, QuoteTile, Spark, StoryList, useRegisterPosts, useRegisterStories, type Desk, askConflict, askSignals, askWire } from './parts'
+import { Bars, DESK_COLOR, DESKS, fmtDate, fmtTime, hourly, MastArt, matcher, Mod, outletOf, pct, QuoteTile, Spark, StoryList, useRegisterCoverage, useRegisterPosts, useRegisterStories, type Desk, askConflict, askSignals, askWire } from './parts'
 import { MorningSheets } from './MorningSheets'
 import { useWire, WireList } from './Wire'
 import { REGISTER_REFRESH_MS } from '../../data/register-state'
@@ -302,7 +302,12 @@ export function Following({ stories, pick, active = '', follows, toggle }: { sto
 export function Briefing({ open, activeId, wide, go }: { open: (s: Story) => void; activeId?: string; wide: boolean; go: (r: string) => void }) {
   const app = useApp()
   const all = useRegisterStories()
-  const page = useMemo(() => frontPage(all, { outlet: outletOf, coveredLimit: 5 }), [all])
+  const coverage = useRegisterCoverage()
+  const page = useMemo(() => {
+    const p = frontPage(coverage, { outlet: outletOf, coveredLimit: 5 })
+    // An article is on the page if any outlet's copy of it is.
+    return { ...p, shown: new Set([...p.shown, ...coverage.flatMap((s) => (s.copyOf && p.shown.has(s.id) ? [s.copyOf] : []))]) }
+  }, [coverage])
   const [desk, setDesk] = useState<Desk>('all')
   const [src, setSrc] = useState('all')
   // Search has its own tab now (Joe, 2026-12-20); a Following row opens it.
