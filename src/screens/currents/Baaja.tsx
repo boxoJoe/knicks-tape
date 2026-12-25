@@ -8,18 +8,21 @@ import { forDate, LAW_PARTS, passageOf, sectionsOf, type BaajaData, type LawDoc,
 import { docketUrl, PLANNING_REGIONS } from '../../data/currents'
 import { documentUrl } from '../../data/currents-hot'
 import { BAAJA_TRACKERS } from '../../data/currents-quality'
-import { BAAJA, BAAJA_FERC_URL, BAAJA_LAW_URL, BAAJA_SIGNED, endOf, LAW_NOW, LAW_TOPICS, lawChain, lawDate, order1920For, startOf, type LawDate, type LawTopic } from '../../data/planning-cycles'
+import { BAAJA, BAAJA_FERC_URL, BAAJA_LAW_URL, BAAJA_SIGNED, endOf, LAW_ACTORS, LAW_NOW, LAW_TOPICS, lawAction, lawChain, lawDate, order1920For, startOf, type LawActor, type LawDate, type LawTopic } from '../../data/planning-cycles'
 import { handoff, useBaaja, useLawText } from '../../data/planning-state'
 import type { Story } from '../../data/types'
 import { ago } from '../../lib/time'
 import { ExtLink, Mod } from '../register/parts'
 import { useCurrentsStories, useWidth } from './parts'
-import { daysTo, GROUPS, lanes, PLACE, type Mark } from './PlanBoard'
+import { ActorPill, ACTORS, daysTo, GROUPS, lanes, PLACE, type Mark } from './PlanBoard'
 import { dayText, regionName } from './planning-parts'
 
 const DAY = 864e5
 // ---------- the timeline ----------
 const TOPICS = Object.keys(LAW_TOPICS) as LawTopic[]
+/** One chip at a time: a subject, or whoever has to act. */
+type Pick = LawTopic | LawActor | ''
+const hits = (b: LawDate, p: Pick) => !p || b.topic === p || b.by === p
 const howFar = (d: LawDate) => {
   if (endOf(d.d) <= Date.now()) return 'passed'
   const n = daysTo(startOf(d.d))
@@ -28,19 +31,23 @@ const howFar = (d: LawDate) => {
 /** What one date means for one region. */
 function covers(b: LawDate, region: string) {
   const name = PLACE[region] ?? regionName(region)
-  if (b.scope === 'nation') return `This one is for ${b.who === 'Anyone' ? 'anyone who wants to comment' : 'the federal agencies'}, not for ${name} in particular.`
+  if (b.scope === 'nation') return `This one is for ${b.who === 'Anyone' ? 'anyone who wants to comment' : b.by === 'ferc' ? 'FERC' : 'other federal agencies'}, not for ${name}.`
   const r = PLANNING_REGIONS.find((x) => x.id === region)
   if (!r) return `${name} is outside this part of the law, because it runs under Texas rules.`
-  if (b.scope === 'operator') return r.market ? `${name} is covered.` : `${name} is not covered. This part is for grid operators, and it has none.`
+  if (b.scope === 'operator' && !r.market) return `${name} is not covered. This part is for RTOs, and it has none.`
+  // on FERC's own dates, say when the region's turn comes
+  const own = b.by === 'rto' ? undefined : lawDate(b.next)
+  const turn = b.by === 'rto' ? '' : ` FERC acts on this date, not ${name}.${own?.by === 'rto' && own.id === 'file' ? ` ${name}’s own filing is due ${dayText(own.d)}.` : ''}`
+  if (b.scope === 'operator') return `${name} is covered.${turn}`
   const filing = order1920For(region).find((f) => endOf(f.d) > Date.now())
-  return `${name} is covered.${b.topic === 'plan' && filing ? ` Its Order No. 1920 filing due ${dayText(filing.d)} counts toward its regional plan.` : ''}`
+  return `${name} is covered.${turn}${b.topic === 'plan' && filing ? ` Its Order No. 1920 filing due ${dayText(filing.d)} counts toward its regional plan.` : ''}`
 }
 
 /** Every electricity deadline in the law on one line per subject. Tap one for what it requires and what it leads to. */
-function LawBoard({ value, pick, topic, setTopic, region, setRegion, read }: { value: string; pick: (id: string) => void; topic: LawTopic | ''; setTopic: (t: LawTopic | '') => void; region: string; setRegion: (id: string) => void; read: (id: string) => void }) {
+function LawBoard({ value, pick, topic, setTopic, region, setRegion, read }: { value: string; pick: (id: string) => void; topic: Pick; setTopic: (t: Pick) => void; region: string; setRegion: (id: string) => void; read: (id: string) => void }) {
   const [box, w] = useWidth<HTMLDivElement>()
   const now = Date.now()
-  const shown = BAAJA.filter((b) => !topic || b.topic === topic)
+  const shown = BAAJA.filter((b) => hits(b, topic))
   const sel = shown.find((b) => b.id === value) ?? shown.find((b) => endOf(b.d) > now) ?? shown.at(-1)!
   const at = shown.indexOf(sel)
   const chain = lawChain(sel.id)
@@ -59,20 +66,21 @@ function LawBoard({ value, pick, topic, setTopic, region, setRegion, read }: { v
     const d = new Date(t)
     return `${d.toLocaleDateString([], { month: 'short', timeZone: 'UTC' })}${d.getUTCMonth() === 0 ? ` ${d.getUTCFullYear()}` : ''}`
   }
-  const choose = (t: LawTopic | '') => {
+  const choose = (t: Pick) => {
     setTopic(t)
-    const first = BAAJA.find((b) => (!t || b.topic === t) && endOf(b.d) > now)
-    if (t && sel.topic !== t && first) pick(first.id)
+    const first = BAAJA.find((b) => hits(b, t) && endOf(b.d) > now)
+    if (!hits(sel, t) && first) pick(first.id)
   }
   return (
     <div className="cur-lb">
-      <div className="chips sm" role="group" aria-label="Subject">
+      <div className="chips sm" role="group" aria-label="Dates shown">
         <button className={topic ? 'chip' : 'chip on'} aria-pressed={!topic} onClick={() => choose('')}>All {BAAJA.length}</button>
+        {ACTORS.map((t) => <button key={t} className={topic === t ? 'chip on' : 'chip'} aria-pressed={topic === t} onClick={() => choose(t)}><i className={`di ${t}`} />{LAW_ACTORS[t]} ({BAAJA.filter((b) => b.by === t).length})</button>)}
         {TOPICS.map((t) => <button key={t} className={topic === t ? 'chip on' : 'chip'} aria-pressed={topic === t} onClick={() => choose(t)}>{LAW_TOPICS[t]}</button>)}
       </div>
       <div className="cur-lb-chart" ref={box}>
-        {(topic ? [topic] : TOPICS).map((t) => {
-          const placed = lanes(BAAJA.filter((b) => b.topic === t).map((b): Mark => ({ key: b.id, a: x(startOf(b.d)) - 9, b: x(startOf(b.d)) + 9, t: b.s, when: dayText(b.d), past: false, shape: 'pt' })), W, 9)
+        {TOPICS.filter((t) => shown.some((b) => b.topic === t)).map((t) => {
+          const placed = lanes(shown.filter((b) => b.topic === t).map((b): Mark => ({ key: b.id, a: x(startOf(b.d)) - 9, b: x(startOf(b.d)) + 9, t: b.s, when: dayText(b.d), past: false, shape: 'pt' })), W, 9)
           return (
             <section key={t} aria-label={LAW_TOPICS[t]}>
               <h4>{LAW_TOPICS[t]}</h4>
@@ -81,10 +89,10 @@ function LawBoard({ value, pick, topic, setTopic, region, setRegion, read }: { v
                 {now < t1 && <i className="now" style={{ left: x(now) }} />}
                 {placed.map(({ m, k, label }) => {
                   const b = lawDate(m.key)!
-                  const cls = [b.id === sel.id ? 'on' : chain.length > 1 && chain.includes(b) ? 'linked' : '', endOf(b.d) <= now ? 'past' : '', label === 'before' ? 'back' : ''].join(' ')
+                  const cls = [b.by, b.id === sel.id ? 'on' : chain.length > 1 && chain.includes(b) ? 'linked' : '', endOf(b.d) <= now ? 'past' : '', label === 'before' ? 'back' : ''].join(' ')
                   return (
-                    <button key={m.key} className={cls} aria-pressed={b.id === sel.id} aria-label={`${m.when}: ${b.t}`} onClick={() => pick(b.id)} style={{ top: k * ROW, height: ROW, ...(label === 'before' ? { right: W - m.b } : { left: m.a }) }}>
-                      <i className={b.files ? 'di open' : 'di'} />
+                    <button key={m.key} className={cls} aria-pressed={b.id === sel.id} aria-label={`${m.when}, ${lawAction(b)}: ${b.t}`} onClick={() => pick(b.id)} style={{ top: k * ROW, height: ROW, ...(label === 'before' ? { right: W - m.b } : { left: m.a }) }}>
+                      <i className={`di ${b.by}`} />
                       {label && <em>{m.t}</em>}
                     </button>
                   )
@@ -95,8 +103,7 @@ function LawBoard({ value, pick, topic, setTopic, region, setRegion, read }: { v
         })}
         <div className="axis">{ticks.map((k) => x(k) < W - 30 && <span key={k} style={{ left: x(k) }}>{quarter(k)}</span>)}</div>
         <div className="key">
-          <span><i className="di" />An agency has to act</span>
-          <span><i className="di open" />Operators or regions have to file</span>
+          {ACTORS.map((a) => <span key={a}><i className={`di ${a}`} />{LAW_ACTORS[a]}</span>)}
           <span><i className="today" />Today</span>
         </div>
       </div>
@@ -111,6 +118,7 @@ function LawBoard({ value, pick, topic, setTopic, region, setRegion, read }: { v
             <button aria-label="Later date" disabled={at >= shown.length - 1} onClick={() => pick(shown[at + 1].id)}>›</button>
           </div>
         </div>
+        <p className={`cur-duty ${sel.by}`}><ActorPill b={sel} />{sel.duty}</p>
         <p>{sel.what}</p>
         {sel.has && <ul>{sel.has.map((h) => <li key={h}>{h}</li>)}</ul>}
         {sel.then && <p>{sel.then}</p>}
@@ -118,7 +126,7 @@ function LawBoard({ value, pick, topic, setTopic, region, setRegion, read }: { v
           <ol className="chain" aria-label="What leads to what">
             {chain.map((b) => (
               <li key={b.id}>
-                <button aria-current={b.id === sel.id} onClick={() => { if (topic && b.topic !== topic) setTopic(''); pick(b.id) }}><small>{dayText(b.d)}</small>{b.s}</button>
+                <button aria-current={b.id === sel.id} onClick={() => { if (!hits(b, topic)) setTopic(''); pick(b.id) }}><small>{dayText(b.d)} · {lawAction(b)}</small>{b.s}</button>
               </li>
             ))}
           </ol>
@@ -263,14 +271,14 @@ function Papers({ own, filed, id }: { own: LawDoc[]; filed: LawDoc[]; id: string
 
 // ---------- the list ----------
 const count = (n: number, one: string, many = `${one}s`) => (n ? `${n} ${n === 1 ? one : many}` : '')
-function Item({ id, when, sub, title, text, meta, past, open, toggle, data, story, activeId }: { id: string; when: string; sub: string; title: string; text: string; meta: string; past?: boolean; open: boolean; toggle: () => void; data: BaajaData; story: OpenStory; activeId?: string }) {
+function Item({ id, law, when, sub, title, text, meta, past, open, toggle, data, story, activeId }: { id: string; law?: LawDate; when: string; sub: string; title: string; text: string; meta: string; past?: boolean; open: boolean; toggle: () => void; data: BaajaData; story: OpenStory; activeId?: string }) {
   const { news, near, own, filed } = useMemo(() => forDate(data, id), [data, id])
   const has = [count(news.length, 'story', 'stories'), count(own.length, 'FERC paper'), count(filed.length, 'filing')].filter(Boolean).join(', ')
   return (
     <li id={`baaja-${id}`} className={[past ? 'past' : '', open ? 'open' : ''].join(' ').trim() || undefined}>
       <button className="cur-bj-top" aria-expanded={open} onClick={toggle}>
         <span className="d"><b>{when}</b><small>{sub}</small></span>
-        <span className="w"><strong>{title}</strong><span>{text}</span><small>{meta}{has && ` · ${has}`}</small></span>
+        <span className="w"><strong>{title}</strong>{law && <span><ActorPill b={law} /></span>}<span>{text}</span><small>{meta}{has && ` · ${has}`}</small></span>
         <i aria-hidden="true" />
       </button>
       {open && (
@@ -294,7 +302,7 @@ export function Baaja({ open, activeId }: { open: OpenStory; activeId?: string }
   })
   const data = useBaaja()
   const [picked, pick] = useState(asked ?? '')
-  const [topic, setTopic] = useState<LawTopic | ''>('')
+  const [topic, setTopic] = useState<Pick>('')
   const [region, setRegion] = useState('PJM')
   const [opened, setOpened] = useState<string[]>([])
   const toggle = (id: string) => setOpened((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]))
@@ -303,16 +311,16 @@ export function Baaja({ open, activeId }: { open: OpenStory; activeId?: string }
     requestAnimationFrame(() => document.getElementById(`baaja-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
   const now = Date.now()
-  const shown = BAAJA.filter((b) => !topic || b.topic === topic)
-  const item = (id: string, x: { when: string; sub: string; title: string; text: string; meta: string; past?: boolean }): ReactNode => <Item key={id} id={id} {...x} open={opened.includes(id)} toggle={() => toggle(id)} data={data} story={open} activeId={activeId} />
+  const shown = BAAJA.filter((b) => hits(b, topic))
+  const item = (id: string, x: { law?: LawDate; when: string; sub: string; title: string; text: string; meta: string; past?: boolean }): ReactNode => <Item key={id} id={id} {...x} open={opened.includes(id)} toggle={() => toggle(id)} data={data} story={open} activeId={activeId} />
   return (
     <div className="screen cur-bj">
       <Mod title="Every date on one timeline" note={<>Its planning, interconnection, permit, rate and market deadlines. The law is the Bipartisan American Affordability and Jobs Act, signed December 3, 2026. <ExtLink href={BAAJA_FERC_URL}>FERC’s page</ExtLink></>}>
         <LawBoard value={picked} pick={pick} topic={topic} setTopic={setTopic} region={region} setRegion={setRegion} read={read} />
       </Mod>
-      <Mod title={topic ? `${LAW_TOPICS[topic]}: ${shown.length} dates` : `All ${shown.length} dates`} note="Open one for the law’s own words, the news about it and what has been filed at FERC." action={topic && <button className="reg-more" onClick={() => setTopic('')}>Show all {BAAJA.length}</button>}>
+      <Mod title={topic ? `${{ ...LAW_TOPICS, ...LAW_ACTORS }[topic]}: ${shown.length} dates` : `All ${shown.length} dates`} note="Open one for the law’s own words, the news about it and what has been filed at FERC." action={topic && <button className="reg-more" onClick={() => setTopic('')}>Show all {BAAJA.length}</button>}>
         <ol className="cur-bj-list">
-          {shown.map((b) => item(b.id, { when: dayText(b.d), sub: howFar(b), title: b.t, text: b.what, meta: `${b.who} · ${b.sec}`, past: endOf(b.d) <= now }))}
+          {shown.map((b) => item(b.id, { law: b, when: dayText(b.d), sub: howFar(b), title: b.t, text: b.what, meta: `${b.who} · ${b.sec}`, past: endOf(b.d) <= now }))}
         </ol>
       </Mod>
       <Mod title="Already in force" note={`These took effect when the law was signed on ${dayText(BAAJA_SIGNED)}.`}>
