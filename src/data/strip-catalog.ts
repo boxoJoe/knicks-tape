@@ -1,13 +1,14 @@
 // The Strip: every daily comic the app knows, and where today's strip lives.
 //
-// The strips themselves stay on their publishers' sites (ArcaMax, Comics
+// The strips themselves stay on their publishers' sites (ArcaMax, GoComics, Comics
 // Kingdom, the cartoonists' own sites). The app builds the link to each day's
 // strip from the date, so the lineup is ready the moment the date turns over
 // and needs no server. Nothing is copied: the public website shows the
 // lineup and opens each strip where it is published. Webcomics whose license
 // allows it (xkcd, CC BY-NC) show inline; others show their latest title.
 //
-// ArcaMax (free):          https://www.arcamax.com/thefunnies/<slug>/   (latest strip; Joe 2026-12-25: no GoComics)
+// ArcaMax (free):          https://www.arcamax.com/thefunnies/<slug>/   (latest strip; preferred over GoComics, Joe 2026-12-25)
+// GoComics (only for strips nowhere else, plain links): https://www.gocomics.com/<slug>[/YYYY/MM/DD]
 // Comics Kingdom latest:  https://comicskingdom.com/<slug>   (today)
 // Comics Kingdom day page: https://comicskingdom.com/<slug>/YYYY-MM-DD
 // Comics Kingdom vintage:  https://comicskingdom.com/vintage/<slug> (no dates)
@@ -45,6 +46,7 @@ const O = '#f07b16'
 const K = '#222222'
 const T = '#13a3a8'
 
+const gc = (id: string, name: string, by: string, era: Era, slug: string, color: string, extra: Partial<Comic> = {}): Comic => ({ id, name, by, era, home: 'gocomics', slug, color, ...extra })
 const ax = (id: string, name: string, by: string, era: Era, slug: string, color: string, extra: Partial<Comic> = {}): Comic => ({ id, name, by, era, home: 'arcamax', slug, color, ...extra })
 const ck = (id: string, name: string, by: string, era: Era, slug: string, color: string, extra: Partial<Comic> = {}): Comic => ({ id, name, by, era, home: 'ck', slug, color, ...extra })
 const ckv = (id: string, name: string, by: string, slug: string, color: string, note?: string): Comic => ({ id, name, by, era: 'classic', home: 'ck-vintage', slug, color, note })
@@ -59,6 +61,17 @@ export const COMICS: Comic[] = [
   ax('fbofw', 'For Better or For Worse', 'Lynn Johnston', 'classic', 'forbetterorforworse', B),
   ax('cathy', 'Cathy', 'Cathy Guisewite', 'classic', 'cathy', R, { note: 'The original run, 1976 on' }),
   ax('doonesbury', 'Doonesbury', 'Garry Trudeau', 'classic', 'doonesbury', R, { note: 'Flashbacks on weekdays, new on Sundays' }),
+  // Only on GoComics: plain links (Joe 2026-12-25), never through Unwall.
+  gc('calvin', 'Calvin and Hobbes', 'Bill Watterson', 'classic', 'calvinandhobbes', R, { note: 'The original run, one strip a day' }),
+  gc('peanuts-begins', 'Peanuts Begins', 'Charles M. Schulz', 'classic', 'peanuts-begins', Y, { note: 'From the very first strip, 1950' }),
+  gc('bloom', 'Bloom County', 'Berkeley Breathed', 'classic', 'bloomcounty', B),
+  gc('garfield-classics', 'Garfield Classics', 'Jim Davis', 'classic', 'garfield-classics', O),
+  gc('foxtrot-classics', 'FoxTrot Classics', 'Bill Amend', 'classic', 'foxtrotclassics', R),
+  gc('bignate-first', 'Big Nate: First Class', 'Lincoln Peirce', 'classic', 'big-nate-first-class', O),
+  gc('nancy-classics', 'Nancy Classics', 'Ernie Bushmiller', 'classic', 'nancy-classics', P),
+  gc('back-to-bc', 'Back to B.C.', 'Johnny Hart', 'classic', 'back-to-bc', O),
+  gc('herman', 'Herman', 'Jim Unger', 'classic', 'herman', T),
+  gc('little-nemo', 'Little Nemo', 'Winsor McCay', 'classic', 'little-nemo', P, { note: 'Slumberland, from 1905' }),
   ckv('krazy-kat', 'Krazy Kat', 'George Herriman', 'krazy-kat', R, 'Vintage'),
   ckv('thimble', 'Thimble Theatre', 'E.C. Segar', 'thimble-theater', Y, 'Popeye’s first strip, vintage'),
   ckv('flash-vintage', 'Flash Gordon Vintage', 'Alex Raymond', 'flash-gordon-vintage', B, 'Vintage'),
@@ -111,6 +124,28 @@ export const COMICS: Comic[] = [
   ax('dustin', 'Dustin', 'Steve Kelley & Jeff Parker', 'modern', 'dustin', B),
   ax('betweenfriends', 'Between Friends', 'Sandra Bell-Lundy', 'modern', 'betweenfriends', P),
   ax('curtis', 'Curtis', 'Ray Billingsley', 'modern', 'curtis', O),
+  // Only on GoComics: plain links (Joe 2026-12-25), never through Unwall.
+  gc('foxtrot', 'FoxTrot', 'Bill Amend', 'modern', 'foxtrot', R, { days: [0], note: 'New every Sunday' }),
+  gc('bignate', 'Big Nate', 'Lincoln Peirce', 'modern', 'bignate', O),
+  gc('phoebe', 'Phoebe and Her Unicorn', 'Dana Simpson', 'modern', 'phoebe-and-her-unicorn', P),
+  gc('nancy', 'Nancy', 'Olivia Jaimes', 'modern', 'nancy', P),
+  gc('lio', 'Lio', 'Mark Tatulli', 'modern', 'lio', K),
+  gc('frazz', 'Frazz', 'Jef Mallett', 'modern', 'frazz', B),
+  gc('heart', 'Heart of the City', 'Steenz', 'modern', 'heartofthecity', R),
+  gc('overthehedge', 'Over the Hedge', 'T Lewis & Michael Fry', 'modern', 'overthehedge', G),
+  gc('baldo', 'Baldo', 'Hector Cantú & Carlos Castellanos', 'modern', 'baldo', O),
+  gc('arlo', 'Arlo and Janis', 'Jimmy Johnson', 'modern', 'arloandjanis', T),
+  gc('offthemark', 'Off the Mark', 'Mark Parisi', 'modern', 'offthemark', B),
+  gc('duplex', 'The Duplex', 'Glenn McCoy', 'modern', 'duplex', B),
+  gc('brewster', 'Brewster Rockit', 'Tim Rickard', 'modern', 'brewsterrockit', K),
+  gc('inthebleachers', 'In the Bleachers', 'Steve Moore', 'modern', 'inthebleachers', G, { note: 'Sports' }),
+  gc('tank', 'Tank McNamara', 'Bill Hinds', 'modern', 'tankmcnamara', B, { note: 'Sports' }),
+  gc('yeti', 'The Awkward Yeti', 'Nick Seluk', 'modern', 'the-awkward-yeti', R, { irregular: true }),
+  gc('tomdancing', 'Tom the Dancing Bug', 'Ruben Bolling', 'modern', 'tomthedancingbug', P, { irregular: true, note: 'Weekly' }),
+  gc('frankernest', 'Frank and Ernest', 'Thaves', 'modern', 'frank-and-ernest', B),
+  gc('ziggy', 'Ziggy', 'Tom Wilson', 'modern', 'ziggy', Y),
+  gc('adam', 'Adam@Home', 'Rob Harrell', 'modern', 'adamathome', G),
+  gc('monty', 'Monty', 'Jim Meddick', 'modern', 'monty', T),
   ck('sallyforth', 'Sally Forth', 'Francesco Marciuliano & Jim Keefe', 'modern', 'sally-forth', T),
   ax('pardon', 'Pardon My Planet', 'Vic Lee', 'modern', 'pardonmyplanet', G),
   ax('sixchix', 'Six Chix', 'Six cartoonists', 'modern', 'sixchix', P),
@@ -153,7 +188,7 @@ export const COMICS: Comic[] = [
 ]
 
 /** On the reader's page until they pick their own. */
-export const DEFAULT_PAGE = ['peanuts', 'farside', 'garfield', 'pearls', 'zits', 'nonsequitur', 'bizarro', 'getfuzzy', 'boondocks', 'babyblues', 'wallace', 'doonesbury', 'xkcd']
+export const DEFAULT_PAGE = ['calvin', 'peanuts', 'farside', 'bloom', 'garfield', 'pearls', 'zits', 'nonsequitur', 'bizarro', 'getfuzzy', 'boondocks', 'babyblues', 'wallace', 'doonesbury', 'inthebleachers', 'xkcd']
 
 export const comicById = (id: string) => COMICS.find((c) => c.id === id)
 

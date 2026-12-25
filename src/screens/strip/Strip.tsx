@@ -18,8 +18,8 @@ import './strip.css'
 
 const BACK_DAYS = 13
 
-/** Opens a strip. ArcaMax and the cartoonists' sites go through Unwall when that setting is on
- *  (Settings, shared by every app); Comics Kingdom pages open as they are. */
+/** Opens a strip. ArcaMax and the cartoonists' sites go through Unwall when that setting is on; GoComics and
+ *  Comics Kingdom pages open as they are (Settings, shared by every app). */
 function openUrl(url: string, route: ReadOnRoute = 'off') {
   const target = routedUrl(url, route)
   if (route === 'shortcut' && target !== url) {
@@ -51,7 +51,7 @@ function useReadStrip(day: string) {
   const openStrip = (c: Comic) => {
     tap()
     app.markRead(day, c.id)
-    openUrl(stripUrl(c, day, app.stripToday), c.home === 'ck' || c.home === 'ck-vintage' ? 'off' : app.readOnRoute)
+    openUrl(stripUrl(c, day, app.stripToday), c.home === 'ck' || c.home === 'ck-vintage' || c.home === 'gocomics' ? 'off' : app.readOnRoute)
   }
   return { read, openStrip }
 }
@@ -194,7 +194,7 @@ export function StripToday({ open, activeId, go, wide }: { open: (s: Story) => v
       )}
 
       <p className="ts-foot">
-        Strips open on ArcaMax, Comics Kingdom or the cartoonist’s own site, where they’re published, and through Unwall when that’s switched on in Settings. The lineup turns over at midnight New York time; the news and webcomics refresh once a day.
+        Strips open on ArcaMax, Comics Kingdom, GoComics or the cartoonist’s own site, where they’re published. ArcaMax and cartoonists’ sites go through Unwall when that’s switched on in Settings. The lineup turns over at midnight New York time; the news and webcomics refresh once a day.
       </p>
     </div>
   )
