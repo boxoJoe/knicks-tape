@@ -11,6 +11,7 @@ import { ago } from '../../lib/time'
 import { ExtLink, Mod } from '../register/parts'
 import { useArrive } from './arrive'
 import { dayText, moneyShort, regionName } from './planning-parts'
+import { AREAS, Tariffs } from './Tariffs'
 
 const TONE: Record<RateStatus, string> = { pending: 'wait', answered: 'wait', deficient: 'warn', hearing: 'warn', ruled: 'done', accepted: 'ok', settled: 'ok', denied: 'bad', withdrawn: 'bad', info: 'done' }
 const ICON: Record<string, string> = { wait: '…', warn: '!', ok: '✓', bad: '×', done: '•' }
@@ -31,6 +32,7 @@ export function CaseRow({ c, start = false }: { c: RateCase; start?: boolean }) 
   const mine = followedDockets.includes(c.docket)
   const figures = c.asks.filter((a) => a.k !== 'incentive')
   const extra = c.asks.find((a) => a.k === 'incentive')
+  const won = !!c.roe?.base && (c.roe.how === 'accepted' || c.roe.how === 'settled')
   return (
     <li className={open ? 'open' : undefined} id={`rate-${c.docket}`}>
       <button className="cur-rate" onClick={() => setOpen(!open)} aria-expanded={open}>
@@ -41,7 +43,9 @@ export function CaseRow({ c, start = false }: { c: RateCase; start?: boolean }) 
         <span className="t">{c.title}</span>
         {(figures.length > 0 || extra) && (
           <span className="asks">
-            {figures.map((a) => <span key={a.k}><small>{ASK_LABEL[a.k]}</small><b>{a.v}</b></span>)}
+            {figures.map((a) => <span key={a.k}><small>{ASK_LABEL[a.k]}{/ROE/.test(ASK_LABEL[a.k]) ? ' asked for' : ''}</small><b>{a.v}</b></span>)}
+            {won && <span className="won"><small>ROE granted by FERC</small><b>{c.roe!.base}{c.roe!.total ? ` (${c.roe!.total} with adders)` : ''}</b></span>}
+            {!won && figures.some((a) => a.k === 'base' || a.k === 'roe') && <span className="wide"><small>ROE granted by FERC</small>{roeState(c).t}</span>}
             {extra && <span className="wide"><small>Asked for</small>{extra.v}</span>}
           </span>
         )}
@@ -59,10 +63,19 @@ export function CaseRow({ c, start = false }: { c: RateCase; start?: boolean }) 
             </blockquote>
           )}
           {!c.ruling && c.by && <p><ExtLink href={documentUrl(c.by.id)}>{strip(c.by.t)}</ExtLink> <small>{dayText(c.by.d)}</small></p>}
+          {c.roe && c.roe.q !== c.ruling && (
+            <blockquote>
+              {c.roe.q}
+              <cite>
+                {won ? 'The return granted' : 'On the return'}, from <ExtLink href={documentUrl(c.roe.id)}>{c.roe.how === 'settled' || c.roe.how === 'offered' ? 'the settlement papers' : 'FERC’s order'}, {dayText(c.roe.d)}</ExtLink>
+                {c.roe.ok && <>, approved in <ExtLink href={documentUrl(c.roe.ok.id)}>FERC’s order of {dayText(c.roe.ok.d)}</ExtLink></>}
+              </cite>
+            </blockquote>
+          )}
           {c.asks.map((a) => (
             <blockquote key={a.k}>
               {a.q}
-              <cite>{ASK_LABEL[a.k]}, from <ExtLink href={documentUrl(c.id)}>the filing</ExtLink></cite>
+              <cite>{ASK_LABEL[a.k]} the utility asked for, from <ExtLink href={documentUrl(c.id)}>the filing</ExtLink></cite>
             </blockquote>
           ))}
           <ul className="cur-mini">
@@ -82,36 +95,64 @@ export function CaseRow({ c, start = false }: { c: RateCase; start?: boolean }) 
   )
 }
 
-/** Return on equity asked for, by filing: base as a ring, total with adders as a dot. */
-function RoeChart({ cases, pick }: { cases: RateCase[]; pick: (docket: string) => void }) {
-  const rows = cases.flatMap((c) => {
-    const n = (k: 'base' | 'roe') => parseFloat(c.asks.find((a) => a.k === k)?.v ?? '')
-    const [base, all] = [n('base'), n('roe')]
-    return base || all ? [{ c, base: base || undefined, all: all || undefined }] : []
-  }).sort((a, b) => (b.all ?? b.base!) - (a.all ?? a.base!))
-  if (rows.length < 3) return null
-  const v = rows.flatMap((r) => [r.base, r.all]).filter((x): x is number => !!x)
-  const [lo, hi] = [Math.floor(Math.min(...v)), Math.ceil(Math.max(...v))]
+const share = (v?: string) => parseFloat(v ?? '') || undefined
+/** What a utility asked for as its base return and what FERC has let it have. */
+function roeOf(c: RateCase) {
+  const ask = c.asks.find((a) => a.k === 'base') ?? c.asks.find((a) => a.k === 'roe')
+  const granted = c.roe && (c.roe.how === 'accepted' || c.roe.how === 'settled') ? c.roe : undefined
+  return ask && { c, asked: share(ask.v)!, total: ask.k === 'roe', granted: granted && share(granted.base) }
+}
+/** Where the return stands, in words that keep "asked for" and "granted" apart. */
+export function roeState(c: RateCase): { t: string; tone: string } {
+  const r = c.roe
+  if (r?.how === 'accepted') return { t: `FERC accepted it ${dayText(r.d)}`, tone: 'ok' }
+  if (r?.how === 'settled') return { t: `FERC approved a settlement${r.ok ? ` ${dayText(r.ok.d)}` : ''}`, tone: 'ok' }
+  if (r?.how === 'offered') return { t: 'Not granted yet: settlement awaits FERC', tone: 'wait' }
+  if (r?.how === 'hearing') return { t: 'Not granted: FERC sent it to a hearing', tone: 'warn' }
+  if (openCase(c.status)) return { t: `Not granted yet: ${c.status === 'deficient' ? 'FERC asked for more' : 'awaiting FERC'}`, tone: 'wait' }
+  if (c.status === 'denied' || c.status === 'withdrawn') return { t: `Not granted: ${RATE_STATUS[c.status].toLowerCase()}`, tone: 'bad' }
+  return { t: 'Decided, but no granted figure found', tone: 'done' }
+}
+
+/** Returns on equity: a ring for what the utility asked for, a filled dot for what FERC granted. */
+function RoeBoard({ cases, where, pick }: { cases: RateCase[]; where: string; pick: (docket: string) => void }) {
+  const rows = cases.map(roeOf).filter((r): r is NonNullable<typeof r> => !!r).sort((a, b) => b.asked - a.asked)
+  if (!rows.length) return <p className="empty sm">No rate case {where} in the past year states a return on equity in its cover letter.</p>
+  const v = rows.flatMap((r) => [r.asked, r.granted]).filter((x): x is number => !!x)
+  const lo = Math.floor(Math.min(...v) - 0.25)
+  const hi = Math.ceil(Math.max(...v) + 0.25)
   const x = (n: number) => `${((n - lo) / (hi - lo)) * 100}%`
+  const groups = [
+    { t: 'Granted by FERC', l: rows.filter((r) => r.granted) },
+    { t: 'Asked for, not granted', l: rows.filter((r) => !r.granted) },
+  ].filter((g) => g.l.length)
   return (
-    <figure className="cur-roe">
-      <figcaption>
-        <span>Return on equity asked for</span>
-        <span className="cur-legend"><span><i className="ring" />Base</span><span><i className="dot" />With adders</span></span>
-      </figcaption>
-      {rows.map(({ c, base, all }) => (
-        <button key={c.docket} onClick={() => pick(c.docket)} title={`${c.docket}: ${[base && `base ${base}%`, all && `total ${all}%`].filter(Boolean).join(', ')}`}>
-          <span>{c.utility}</span>
-          <span className="track">
-            {base && all && <i className="bar" style={{ insetInlineStart: x(base), width: `calc(${x(all)} - ${x(base)})` }} />}
-            {base && <i className="ring" style={{ insetInlineStart: x(base) }} />}
-            {all && <i className="dot" style={{ insetInlineStart: x(all) }} />}
-          </span>
-          <b>{(all ?? base)!.toFixed(2)}%</b>
-        </button>
+    <div className="cur-re">
+      <div className="cur-legend"><span><i className="ring" />Asked for by the utility</span><span><i className="dot" />Granted by FERC</span></div>
+      {groups.map((g) => (
+        <figure key={g.t}>
+          <figcaption>{g.t} <small>{plural(g.l.length, 'case')}</small></figcaption>
+          {g.l.map(({ c, asked, total, granted }) => {
+            const s = roeState(c)
+            return (
+              <button key={c.docket} onClick={() => pick(c.docket)}>
+                <span className="who"><b>{c.utility}</b><small className={s.tone}>{s.t}</small></span>
+                <span className="track">
+                  {granted && granted !== asked && <i className="bar" style={{ insetInlineStart: x(Math.min(asked, granted)), width: `calc(${x(Math.max(asked, granted))} - ${x(Math.min(asked, granted))})` }} />}
+                  <i className="ring" style={{ insetInlineStart: x(asked) }} />
+                  {granted && <i className="dot" style={{ insetInlineStart: x(granted) }} />}
+                </span>
+                <span className="n">
+                  <span><small>Asked{total ? ', total' : ''}</small> {asked.toFixed(2)}%</span>
+                  {granted ? <span className="yes"><small>Granted</small> <b>{granted.toFixed(2)}%</b></span> : <span><small>Granted</small> none</span>}
+                </span>
+              </button>
+            )
+          })}
+        </figure>
       ))}
       <div className="axis" aria-hidden="true"><span /><span><small>{lo}%</small><small>{hi}%</small></span><span /></div>
-    </figure>
+    </div>
   )
 }
 
@@ -120,7 +161,7 @@ function PjmTable({ pjm, start = false }: { pjm: NonNullable<RatesData['pjm']>; 
   const rows = all ? pjm.rows : pjm.rows.slice(0, 10)
   const max = pjm.rows[0].atrr
   return (
-    <Mod title="What PJM’s owners collect a year" note={<ExtLink href={pjm.url}>{pjm.title}</ExtLink>}>
+    <Mod title="What each PJM owner collects a year" note={<ExtLink href={pjm.url}>{pjm.title}</ExtLink>}>
       <div className="cur-bars one">
         {rows.map((r) => (
           <div key={r.owner}>
@@ -132,7 +173,7 @@ function PjmTable({ pjm, start = false }: { pjm: NonNullable<RatesData['pjm']>; 
       </div>
       <div className="cur-row">
         <button className="reg-more" onClick={() => setAll(!all)}>{all ? 'Show the ten largest' : `All ${pjm.rows.length} owners`}</button>
-        <small className="cur-note">Annual transmission revenue requirement, {moneyShort(pjm.rows.reduce((a, r) => a + r.atrr, 0))} in all. No other operator publishes one like it that can be read here.</small>
+        <small className="cur-note">Annual transmission revenue requirement, {moneyShort(pjm.rows.reduce((a, r) => a + r.atrr, 0))} in all.</small>
       </div>
     </Mod>
   )
@@ -149,12 +190,17 @@ export function RateDesk() {
     return d
   })
   const [focus, setFocus] = useState(asked ?? '')
-  useArrive(asked && (asked === 'atrr' ? 'cur-atrr' : 'cur-rate-picked'))
-  const [tab, setTab] = useState<Tab>('open')
+  const [rate] = useState(() => {
+    const d = handoff.rate
+    delete handoff.rate
+    return d
+  })
+  useArrive(asked && (asked === 'atrr' ? 'cur-atrr' : 'cur-rate-picked'), rate && 'cur-tf')
+  const [chosen, setTab] = useState<Tab | ''>('')
   const [region, setRegion] = useState(() => {
     const r = handoff.region ?? ''
     delete handoff.region
-    return r
+    return asked === 'atrr' ? 'PJM' : r
   })
   const [kind, setKind] = useState<RateKind | ''>('')
   const [q, setQ] = useState('')
@@ -167,24 +213,31 @@ export function RateDesk() {
   )
   if (!rates.cases.length) return <p className="empty">Loading the rate cases…</p>
   const picked = focus ? rates.cases.find((c) => c.docket === focus) : undefined
+  // until a list is picked, the first that has something in it
+  const tab: Tab = chosen || (['open', 'decided', 'update'] as const).find((t) => match.some((c) => inTab(c, t))) || 'open'
   const rows = match.filter((c) => inTab(c, tab)).sort((a, b) => (tab === 'decided' ? (b.by?.d ?? b.filed).localeCompare(a.by?.d ?? a.filed) : b.filed.localeCompare(a.filed)))
   const n = (t: Tab) => match.filter((c) => inTab(c, t)).length
-  const regions = [...new Set(rates.cases.map((c) => c.region).filter((r): r is string => !!r))].sort((a, b) => regionName(a).localeCompare(regionName(b)))
+  const here = region ? rates.cases.filter((c) => c.region === region) : rates.cases
+  const where = region ? `in ${regionName(region)}` : 'anywhere'
   const pick = (d: string) => {
     setFocus(d)
     requestAnimationFrame(() => document.getElementById('cur-rate-picked')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
   return (
     <>
-      <Mod title="Transmission formula rates" note={`${new Set(rates.cases.map((c) => c.utility)).size} utilities with a filing since ${dayText(rates.from)}, from FERC’s eLibrary · checked ${ago(rates.updatedAt)} ago`}>
+      <div className="chips cur-tf-regions" role="tablist" aria-label="Region">
+        {['', ...AREAS].map((r) => (
+          <button key={r} role="tab" aria-selected={region === r} className={region === r ? 'chip on' : 'chip'} onClick={() => { setRegion(r); setLimit(20); setFocus('') }}>{r ? regionName(r) : 'All regions'}</button>
+        ))}
+      </div>
+      <div id="cur-tf" className="cur-sec"><Tariffs key={region} region={region} start={rate} pick={(r) => { setRegion(r); setLimit(20) }} /></div>
+      <Mod title={region ? `Returns on equity in ${regionName(region)}` : 'Returns on equity'} note="Base return each utility asked for beside what FERC granted, for cases active in the past year">
+        <RoeBoard cases={here} where={where} pick={pick} />
+        <p className="cur-note">Adders for joining a market come on top. After a hearing is ordered a utility can often charge what it asked for, and refund the difference if FERC settles on less.</p>
+      </Mod>
+      <Mod title={region ? `Rate cases in ${regionName(region)}` : 'Transmission formula rate cases'} note={`${plural(new Set(here.map((c) => c.utility)).size, 'utilit').replace(/utilits$/, 'utilities').replace(/utilit$/, 'utility')} with a filing since ${dayText(rates.from)}, from FERC’s eLibrary · checked ${ago(rates.updatedAt)} ago`}>
         <div className="cur-row">
           <input className="cur-search" type="search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(20) }} placeholder="Utility, docket or topic" aria-label="Search rate cases" />
-          <label className="cur-pick"><span>Region</span>
-            <select value={region} onChange={(e) => { setRegion(e.target.value); setLimit(20) }}>
-              <option value="">All</option>
-              {regions.map((r) => <option key={r} value={r}>{regionName(r)}</option>)}
-            </select>
-          </label>
           <label className="cur-pick"><span>Type</span>
             <select value={kind} onChange={(e) => { setKind(e.target.value as RateKind | ''); setLimit(20) }}>
               <option value="">All</option>
@@ -206,12 +259,9 @@ export function RateDesk() {
         {!rows.length ? <p className="empty sm">No case matches.</p> : <ul className="cur-rates two">{rows.slice(0, limit).map((c) => <CaseRow key={c.docket} c={c} />)}</ul>}
         {rows.length > limit && <button className="reg-more" onClick={() => setLimit(limit + 40)}>Show more ({rows.length - limit} left)</button>}
       </Mod>
-      <Mod title="Returns utilities are asking for" note="Cases active in the past year whose cover letter states a figure">
-        <RoeChart cases={rates.cases} pick={pick} />
-      </Mod>
-      {rates.pjm && <div id="cur-atrr" className="cur-sec"><PjmTable pjm={rates.pjm} start={asked === 'atrr'} /></div>}
+      {region === 'PJM' && rates.pjm && <div id="cur-atrr" className="cur-sec"><PjmTable pjm={rates.pjm} start={asked === 'atrr'} /></div>}
       <p className="cur-note">
-        Figures come only from a sentence in the filing’s cover letter that states them; open a case to read it. Many annual updates put their numbers in attached spreadsheets, so those show the filing without a figure. Annual updates are filed for information and FERC does not normally rule on them.
+        Figures in the cases come only from a sentence that states them, in the filing’s cover letter, FERC’s order or the settlement; open a case to read it. Many annual updates put their numbers in attached spreadsheets, so those show the filing without a figure. Annual updates are filed for information and FERC does not normally rule on them.
       </p>
     </>
   )

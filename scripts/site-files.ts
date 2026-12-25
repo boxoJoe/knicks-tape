@@ -64,6 +64,7 @@ export const SITE_FILES: SiteFile[] = [
   { site: 'currents-baaja.json', local: 'src/data/currents-baaja.json', seed: true, optional: true },
   { site: 'currents-docs.json', local: 'src/data/currents-docs.json', seed: true, optional: true },
   { site: 'currents-rates.json', local: 'src/data/currents-rates.json', seed: true, optional: true },
+  { site: 'currents-tariffs.json', local: 'src/data/currents-tariffs.json', seed: true, optional: true },
   { site: 'currents-planning.json', local: 'src/data/currents-planning.json', seed: true, optional: true },
   { site: 'currents-projects.json', local: 'src/data/currents-projects.json', seed: true, optional: true },
   { site: 'currents-more.json', local: 'src/data/currents-more.json', optional: true },

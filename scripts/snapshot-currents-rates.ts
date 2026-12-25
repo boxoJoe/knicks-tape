@@ -12,7 +12,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { localDay } from '../src/data/currents.ts'
 import { dayAdd, librarySearch } from '../src/data/currents-hot.ts'
-import { caseStatus, openCase, RATE_TERMS, rateKind, rateSearch, rateTitle, readAsks, readRuling, regionOf, settledBy, utilityOf, type Ask, type RateCase, type RateEvent, type RatesData } from '../src/data/currents-rates.ts'
+import { caseStatus, openCase, RATE_TERMS, rateKind, rateSearch, orderedRoe, rateTitle, readAsks, readRuling, regionOf, settledBy, settledRoe, utilityOf, type Ask, type RateCase, type RateEvent, type RatesData, type RoeRuling } from '../src/data/currents-rates.ts'
 import { ask, letterOf, parallel, readable, textOf, UA, type Hit } from './elibrary.ts'
 import { lineText, pdfLines } from './pdf.ts'
 
@@ -41,8 +41,10 @@ interface Store {
   dockets: Record<string, { at: string; docs: Hit[] }>
   letters: Record<string, Ask[]>
   rulings: Record<string, string>
+  /** what each order or settlement paper says of the return on equity */
+  returns: Record<string, { set?: ReturnType<typeof settledRoe>; did?: ReturnType<typeof orderedRoe> }>
 }
-const store: Store = { year: '', recent: '', found: {}, dockets: {}, letters: {}, rulings: {}, ...read<Partial<Store>>(`${CACHE}currents-rates.json`, {}) }
+const store: Store = { year: '', recent: '', found: {}, dockets: {}, letters: {}, rulings: {}, returns: {}, ...read<Partial<Store>>(`${CACHE}currents-rates.json`, {}) }
 const save = () => writeFileSync(`${CACHE}currents-rates.json`, JSON.stringify(store))
 const each = <T,>(list: T[], job: (x: T) => Promise<void>) =>
   // a run cut short keeps what it has read
@@ -131,6 +133,51 @@ for (const { c } of plan) {
   c.ruling = (c.by && store.rulings[c.by.id]) || (c.by && before.get(c.docket)?.by?.id === c.by.id ? before.get(c.docket)!.ruling : undefined) || undefined
   c.status = settledBy(c.status, c.ruling)
 }
+
+// ---------- what became of each return asked for ----------
+// The newest order is often about a later compliance filing, so every order in the case is read.
+const aboutRoe = plan.filter(({ c }) => c.kind !== 'update' && (c.status === 'settled' || c.asks.some((a) => a.k === 'base' || a.k === 'roe')))
+const PAPER = /certification of .*settlement|settlement/i
+const NOISE = /^(combined |errata |supplemental )?notice|^errata|delegat|tolling|chief judge|conference|status report|intervene|deficien|requesting additional information/i
+const papers = (docket: string) =>
+  (store.dockets[docket]?.docs ?? [])
+    .filter((h) => !NOISE.test(h.t) && (h.k === 'issuance' || (PAPER.test(h.t) && h.k !== 'protest')))
+    .sort((a, b) => a.d.localeCompare(b.d) || a.id.localeCompare(b.id))
+await each(aboutRoe.flatMap(({ c }) => papers(c.docket)).filter((h) => !store.returns[h.id]), async (h) => {
+  const f = readable(h)[0]
+  const text = f ? await textOf(f) : ''
+  store.returns[h.id] = { set: PAPER.test(h.t) && !/settlement judge procedures re/i.test(h.t) ? settledRoe(text) : undefined, did: h.k === 'issuance' ? orderedRoe(text) : undefined }
+})
+for (const { c } of aboutRoe) {
+  const docs = papers(c.docket)
+  // cut short before every paper was read: keep what the last run said
+  if (docs.some((h) => !store.returns[h.id]) || !store.dockets[c.docket]) {
+    c.roe = before.get(c.docket)?.roe
+    continue
+  }
+  let roe: RoeRuling | undefined
+  for (const h of docs) {
+    const { did } = store.returns[h.id]
+    if (did) roe = { ...did, id: h.id, d: h.d, ...(did.how === 'accepted' ? { base: c.asks.find((a) => a.k === 'base')?.v } : {}) }
+  }
+  // the judge's certification says it best, then FERC staff, then the filing that carries it out
+  const said = [...docs].sort((a, b) => Number(/^certification/i.test(b.t)) - Number(/^certification/i.test(a.t)) || Number(b.k === 'comment') - Number(a.k === 'comment')).find((h) => store.returns[h.id].set)
+  const yes = docs.filter((h) => h.k === 'issuance' && /approv\w*.{0,220}settlement/i.test(h.t)).at(0)
+  if (said) roe = { how: yes ? 'settled' : 'offered', ...store.returns[said.id].set!, id: said.id, d: said.d, ...(yes ? { ok: { id: yes.id, d: yes.d } } : {}) }
+  // a case settled on terms that give no figure is neither granted nor still at hearing
+  if (c.status === 'settled' && roe?.how === 'hearing') roe = undefined
+  // a letter order lets a new return stand without repeating the figure
+  if (!roe && c.kind === 'roe' && c.status === 'accepted' && c.by && c.ruling) roe = { how: 'accepted', base: c.asks.find((a) => a.k === 'base')?.v, total: c.asks.find((a) => a.k === 'roe')?.v, q: c.ruling, id: c.by.id, d: c.by.d }
+  c.roe = roe
+  // accepting a later compliance filing does not end the hearing on the return
+  if (roe?.how === 'hearing' && c.status === 'accepted') {
+    c.status = 'hearing'
+    c.ruling = roe.q
+    c.by = { d: roe.d, id: roe.id, t: docs.find((h) => h.id === roe.id)!.t, k: 'order' }
+  }
+}
+const live2 = new Set(aboutRoe.flatMap(({ c }) => papers(c.docket).map((h) => h.id)))
+for (const k of Object.keys(store.returns)) if (!live2.has(k)) delete store.returns[k]
 const have = new Set(plan.map((p) => p.c.docket))
 const cases = [...plan.map((p) => p.c), ...[...before.values()].filter((c) => !have.has(c.docket) && c.filed >= from && !store.dockets[c.docket])].sort((a, b) => b.filed.localeCompare(a.filed) || a.docket.localeCompare(b.docket))
 const live = new Set(plan.flatMap((p) => [p.c.id, p.c.by?.id]))

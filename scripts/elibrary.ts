@@ -19,7 +19,7 @@ interface Raw {
   affiliations?: { afType?: string; affiliation?: string }[]
   transmittals?: { fileId?: string; fileType?: string; fileName?: string; fileDesc?: string; fileSize?: number }[]
 }
-const toHit = (h: Raw): Hit | null => {
+const toHit = (h: Raw, files: number): Hit | null => {
   const m = h.filedDate?.match(/^(\d\d)\/(\d\d)\/(\d{4})/)
   if (!h.acesssionNumber || !m) return null
   const t = (h.description ?? '').replace(/&#39;|&apos;/g, '’').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
@@ -28,17 +28,18 @@ const toHit = (h: Raw): Hit | null => {
     id: h.acesssionNumber, d: `${m[3]}-${m[1]}-${m[2]}`, k: docKind(h.category ?? '', cls, t), cls, t,
     dockets: [...new Set((h.docketNumbers ?? []).map((d) => d.trim().match(/^[A-Z]{2}\d{2}-\d+/)?.[0]).filter((d): d is string => !!d))],
     by: [...new Set((h.affiliations ?? []).filter((a) => a.afType === 'AUTHOR').map((a) => a.affiliation ?? ''))].slice(0, 6),
-    files: (h.transmittals ?? []).slice(0, 12).map((f) => ({ id: f.fileId ?? '', name: `${f.fileName ?? ''} ${f.fileDesc ?? ''}`, type: (f.fileType ?? '').toUpperCase(), size: f.fileSize ?? 0 })),
+    files: (h.transmittals ?? []).slice(0, files).map((f) => ({ id: f.fileId ?? '', name: `${f.fileName ?? ''} ${f.fileDesc ?? ''}`, type: (f.fileType ?? '').toUpperCase(), size: f.fileSize ?? 0 })),
   }
 }
-export async function ask(body: unknown): Promise<{ total: number; hits: Hit[] }> {
+/** `files` caps how many of a filing's files are listed. */
+export async function ask(body: unknown, files = 12): Promise<{ total: number; hits: Hit[] }> {
   for (let tries = 0; ; tries++) {
     try {
       const r = await fetch(ELIBRARY_SEARCH, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': UA }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) })
       if (!r.ok) throw new Error(`eLibrary HTTP ${r.status}`)
       const j = (await r.json()) as { searchHits?: Raw[]; totalHits?: number; success?: boolean; errorMessage?: string }
       if (j.success === false || !Array.isArray(j.searchHits)) throw new Error(j.errorMessage || 'eLibrary sent no result list')
-      return { total: j.totalHits ?? 0, hits: j.searchHits.map(toHit).filter((h): h is Hit => !!h) }
+      return { total: j.totalHits ?? 0, hits: j.searchHits.map((h) => toHit(h, files)).filter((h): h is Hit => !!h) }
     } catch (e) {
       if (tries >= 2) throw e
       await sleep(1500 * (tries + 1))

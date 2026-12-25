@@ -30,6 +30,23 @@ export interface RateEvent {
   t: string
   k: 'filing' | 'order' | 'protest' | 'comment'
 }
+/**
+ * accepted: FERC let the return stand. settled: FERC approved a settlement that sets it. offered: a
+ * settlement states it and FERC has yet to approve. hearing: FERC has not granted the return and sent it
+ * to a hearing, even where the rate is charged meanwhile, subject to refund.
+ */
+export type RoeState = 'accepted' | 'settled' | 'offered' | 'hearing'
+export interface RoeRuling {
+  how: RoeState
+  base?: string
+  total?: string
+  /** the sentence it was read from, and the document that sentence is in */
+  q: string
+  id: string
+  d: string
+  /** the order that approved the settlement */
+  ok?: { id: string; d: string }
+}
 export interface RateCase {
   docket: string
   utility: string
@@ -48,6 +65,8 @@ export interface RateCase {
   asks: Ask[]
   /** what FERC's order says it does, in its own words */
   ruling?: string
+  /** what has come of the return on equity asked for; missing while FERC has said nothing on it */
+  roe?: RoeRuling
   protests: number
   comments: number
   events: RateEvent[]
@@ -244,6 +263,35 @@ export function readRuling(text: string): string | undefined {
   const own = s.replace(/^\d+\.\s*/, '').replace(/^Pursuant to (the )?authority delegated .*?375\.307,? /, '').replace(/^The Commission orders: /, '')
   return clip(own[0].toUpperCase() + own.slice(1))
 }
+// ---------- what became of the return asked for ----------
+const ROE = String.raw`(?:ROE|(?:rate of )?return on (?:common )?equity)`
+/** The return a settlement sets, from a certification, an order or a filing that describes the settlement. */
+export function settledRoe(text: string): { base?: string; total?: string; q: string } | undefined {
+  for (const s of sentences(text)) {
+    if (s.length > 900 || !new RegExp(ROE, 'i').test(s)) continue
+    // what was asked for, argued or in force before is not what was agreed
+    if (/\b(initial(ly)?|filed|trial staff|requests?|requested|protest|contend|argue|previous|existing|zone of reasonableness)\b/i.test(s) || /proposed base/i.test(s)) continue
+    const base = s.match(new RegExp(String.raw`base ${ROE}(?: \(“?ROE”?\))?[^%]{0,220}?${PCT}`, 'i'))
+    if (!base || +base[1] < 7 || +base[1] > 14) continue
+    const total = s.match(new RegExp(String.raw`${PCT},? (?:inclusive of|including) the`, 'i')) ?? s.match(new RegExp(String.raw`(?:total|overall) ${ROE} of ${PCT}`, 'i'))
+    return { base: `${base[1]}%`, total: total && total[1] !== base[1] ? `${total[1]}%` : undefined, q: clip(s, base[1]) }
+  }
+}
+/** What an order does with the return asked for: lets it stand, or sends it to a hearing. */
+export function orderedRoe(text: string): { how: 'accepted' | 'hearing'; q: string } | undefined {
+  const ss = sentences(text).filter((s) => s.length < 1200)
+  const own = ss.filter((s) => /\bwe\b|the Commission orders/i.test(s) && !/\b(argues?|contends?|asserts?|requests?|states?) that|we should/i.test(s))
+  const roe = new RegExp(ROE, 'i')
+  const q =
+    own.find((s) => roe.test(s) && /not (been shown|demonstrated|shown)/i.test(s)) ??
+    own.find((s) => roe.test(s) && /suspend/i.test(s)) ??
+    own.find((s) => /\bset for (a )?(paper )?hearing/i.test(s) && roe.test(s)) ??
+    own.find((s) => /accept/i.test(s) && /suspend/i.test(s) && /hearing/i.test(s))
+  if (q) return { how: 'hearing', q: clip(q.replace(/^\d+\.\s*/, '').replace(/^.+(?=In this order, we )/, '')) }
+  const ok = own.find((s) => /\bwe (?:\w+ )?accept\b/i.test(s) && new RegExp(String.raw`base ${ROE}`, 'i').test(s) && !/suspend/i.test(s))
+  return ok ? { how: 'accepted', q: clip(ok.replace(/^\d+\.\s*/, '')) } : undefined
+}
+
 /** An order that does not say in its title which way it went, or that also set the case for hearing: its own words decide. */
 export function settledBy(status: RateStatus, ruling?: string): RateStatus {
   if (!ruling || !['ruled', 'accepted'].includes(status)) return status

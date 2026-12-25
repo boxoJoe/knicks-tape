@@ -11,6 +11,7 @@ import { EMPTY_LOADS, type LoadsData } from './currents-loads'
 import { EMPTY_LOAD_DATES, liveCycles, type LoadDates } from './load-dates'
 import { CYCLES } from './planning-cycles'
 import { EMPTY_RATES, type RatesData } from './currents-rates'
+import { EMPTY_TARIFFS, type TariffsData } from './currents-tariffs'
 import { EMPTY_PLANNING, unpackProjects, type PlacedProject, type PlanningData, type ProjectsFile } from './planning'
 
 const SITE = 'https://boxojoe.github.io/knicks-tape/'
@@ -54,6 +55,7 @@ function shared<T>(load: () => Promise<T | null>) {
 }
 const planning = shared<PlanningData>(async () => (import.meta.env.DEV ? ((await import('./currents-planning.json')).default as unknown as PlanningData) : published<PlanningData>('currents-planning.json')))
 const rates = shared<RatesData>(async () => (import.meta.env.DEV ? ((await import('./currents-rates.json')).default as unknown as RatesData) : published<RatesData>('currents-rates.json')))
+const tariffs = shared<TariffsData>(async () => (import.meta.env.DEV ? ((await import('./currents-tariffs.json')).default as unknown as TariffsData) : published<TariffsData>('currents-tariffs.json')))
 const loads = shared<LoadsData>(async () => (import.meta.env.DEV ? ((await import('./currents-loads.json')).default as unknown as LoadsData) : published<LoadsData>('currents-loads.json')))
 const loadDates = shared<LoadDates>(async () => (import.meta.env.DEV ? ((await import('./currents-load-dates.json')).default as unknown as LoadDates) : published<LoadDates>('currents-load-dates.json')))
 const baaja = shared<BaajaData>(async () => (import.meta.env.DEV ? ((await import('./currents-baaja.json')).default as unknown as BaajaData) : published<BaajaData>('currents-baaja.json')))
@@ -82,6 +84,9 @@ function useShared<T>(get: () => Promise<T | null>, on = true): { data: T | null
 }
 export const usePlanning = () => useShared(planning).data ?? EMPTY_PLANNING
 export const useRates = () => useShared(rates).data ?? EMPTY_RATES
+/** Transmission rates by utility and region, `failed` when the file could not be read. */
+export const useTariffs = () => useShared(tariffs)
+export const NO_TARIFFS = EMPTY_TARIFFS
 export const useLoads = () => useShared(loads).data ?? EMPTY_LOADS
 export const useLoadDates = () => useShared(loadDates).data ?? EMPTY_LOAD_DATES
 /** News and FERC papers about each part of BAAJA. */
@@ -103,6 +108,8 @@ export const handoff: {
   view?: PlanView
   region?: string
   docket?: string
+  /** a utility's transmission rate, with `region` */
+  rate?: string
   project?: PlacedProject
   /** a planned project by name, for the list */
   find?: string
