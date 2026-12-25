@@ -66,6 +66,8 @@ interface Say {
   lasts?: { months?: number; days?: number }
   /** for a posting: the title of a rule change that means it has happened */
   done?: string
+  /** gives way to the first dated meeting the source lists */
+  meets?: boolean
 }
 /** item id → step title → the words. A step with no rule here stays as it was read by hand. */
 export const RULES: Record<string, Record<string, Say>> = {
@@ -122,6 +124,11 @@ export const RULES: Record<string, Record<string, Say>> = {
     'Market rules start': { from: ['{D} for the Large Load market participation'] },
     'Old behind-the-meter program ends': { from: ['{D} for the sunsetting'] },
   },
+  bpa: {
+    'Next workshop': { from: [], meets: true },
+    'Tariff case argued': { from: ['{D}: (?:FRN|Federal Register Notice) and Initial Proposal', 'start of the proceedings to {D}'], to: ['{D}: Hearing Officer.s Recommended'] },
+    'Final decision': { from: ['{D}: Final ROD', 'Final ROD: {D}'] },
+  },
   'isone-load': { 'Applications start': { from: ['start accepting Large Load Transmission Service Applications on {D}'] } },
   'isone-service': { 'New services start': { from: ['terms and conditions of the OATT starting on {D}'] } },
 }
@@ -139,12 +146,12 @@ export interface SourceDoc { t: string; u: string; d: string }
 export interface DateRead extends Span { item: string; step: string; quote: string; doc: SourceDoc }
 export interface LoadDates {
   /** when each kind of source last answered in full */
-  checked: { ercot?: string; ferc?: string }
+  checked: { ercot?: string; ferc?: string; bpa?: string }
   /** the newest reading of each step, whether or not it changes anything */
   reads: DateRead[]
   /** documents posted since the hand reading, newest first */
   docs: Record<string, SourceDoc[]>
-  /** meetings on ERCOT's calendar */
+  /** meetings on ERCOT's calendar and Bonneville's page */
   meets: (SourceDoc & { item: string })[]
   /** rule changes ERCOT has posted since the hand reading */
   rules: (SourceDoc & { item: string })[]
@@ -252,7 +259,8 @@ export function liveItems(dates: LoadDates, loads: LoadsData, docUrl: (id: strin
     const gone = dead({ news })
     // a target for posting a rule gives way to the rule
     const posted = (s: LoadStep) => {
-      const done = RULES[i.id]?.[s.t]?.done
+      const { done, meets } = RULES[i.id]?.[s.t] ?? {}
+      if (meets && dates.meets.some((m) => m.item === i.id)) return true
       return !!done && dates.rules.some((x) => x.item === i.id && new RegExp(done, 'i').test(x.t))
     }
     const steps: LiveStep[] = i.steps.filter((s) => !(s.until && own && own.status !== s.until) && !posted(s)).map((s) => {

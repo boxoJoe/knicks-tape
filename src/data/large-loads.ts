@@ -97,7 +97,8 @@ const NERC_ORDER = documentUrl('20260716-3041')
 const NERC_STANDARDS = documentUrl('20261117-5143')
 const NERC_REGISTRY = documentUrl('20261021-5204')
 const TRISTATE_ORDER = documentUrl('20260814-3083')
-const BPA_DECK = 'https://bpa.gov/-/media/Aep/transmission/grid-access-transformation/Oct-19-Workshop-Presentation_updated.pdf'
+const BPA_NOV = 'https://www.bpa.gov/-/media/Aep/transmission/grid-access-transformation/Nov-18-Workshop-Presentation.pdf'
+const BPA_DEC = 'https://www.bpa.gov/-/media/Aep/transmission/grid-access-transformation/Dec16-17-Workshop-Presentation.pdf'
 const DUKE_NC = 'https://www.selc.org/wp-content/uploads/2026/10/2026-10-06-Duke-Energy-LLT-Settlement.pdf'
 
 export const LOAD_ITEMS: LoadItem[] = [
@@ -379,16 +380,19 @@ export const LOAD_ITEMS: LoadItem[] = [
   // ---------- outside the markets ----------
   {
     id: 'bpa', area: 'OUT', topic: 'connect', name: 'Bonneville large load process', state: 'ahead',
-    what: 'The Northwest’s federal transmission agency is rewriting its tariff for loads over 50 MW, with a combined load study and a yearly open season. Its schedule is still anticipated, not started.',
-    facts: [['Who it covers', 'Loads over 50 MW'], ['Impact study', '90 days'], ['Facilities study', '120 days']],
+    what: 'The Northwest’s federal transmission agency is rewriting its tariff for loads over 50 MW. The first step is SPRINT, a one-time open season for interim, non-firm service at a few substations. The tariff case slipped two months in November, and Bonneville calls every date approximate.',
+    facts: [['Who it covers', 'Loads over 50 MW'], ['First round', 'Five winning projects'], ['Impact study', '90 days'], ['Facilities study', '120 days']],
     steps: [
-      { from: '2026-12', to: '2027-03', t: 'Tariff case argued', k: 'input', note: 'Initial proposal in December, direct cases in January, rebuttal in February, recommended decision in March.', soft: true, u: BPA_DECK },
-      { from: '2027-04', t: 'Final decision', k: 'decide', soft: true, key: true, u: BPA_DECK },
-      { from: '2027-04', to: '2027-06', t: 'Open season', k: 'input', soft: true, key: true, u: BPA_DECK },
-      { from: '2027-09-30', t: 'Interim agreements signed by', k: 'decide', soft: true, u: BPA_DECK },
+      { from: '2027-01', t: 'Next workshop', k: 'input', note: 'Two days in late January, with complete draft tariff and rate language.', soft: true, key: true, u: BPA_DEC },
+      { from: '2027-02', to: '2027-05', t: 'Tariff case argued', k: 'input', note: 'Notice and first proposal in February, direct cases in March, rebuttal in April, recommended decision in May.', soft: true, key: true, u: BPA_NOV },
+      { from: '2027-06', t: 'Final decision', k: 'decide', soft: true, key: true, u: BPA_NOV },
+      { from: '2027-06', to: '2027-07', t: 'SPRINT proposals taken', k: 'input', note: '30 business days, read from a chart. The November slides had said July and August.', soft: true, key: true, u: BPA_DEC },
+      { from: '2027-08', to: '2027-09', t: 'Proposals scored', k: 'study', note: '60 days.', soft: true, u: BPA_DEC },
+      { from: '2027-10', t: 'Five winners offered interim service', k: 'decide', note: 'Preliminary agreements, around the start of the month.', soft: true, key: true, u: BPA_DEC },
+      { from: '2027-10', to: '2028-06', t: 'Interim load studies', k: 'study', note: 'Six to nine months.', soft: true, u: BPA_DEC },
     ],
     see: 'tristate',
-    sources: [{ t: 'Bonneville workshop slides, Oct 19, 2026', u: BPA_DECK }, { t: 'Bonneville’s tariff case page', u: 'https://www.bpa.gov/energy-and-services/rate-and-tariff-proceedings/bp-27r-rate-case-and-tc-27r-tariff-proceeding' }],
+    sources: [{ t: 'Bonneville workshop slides, Dec 16 and 17, 2026', u: BPA_DEC }, { t: 'Nov 18, 2026', u: BPA_NOV }, { t: 'Bonneville’s tariff case page', u: 'https://www.bpa.gov/energy-and-services/rate-and-tariff-proceedings/bp-27r-rate-case-and-tc-27r-tariff-proceeding' }],
   },
   {
     id: 'tristate', area: 'OUT', topic: 'service', name: 'Tri-State high impact tariff', state: 'force',
@@ -469,7 +473,7 @@ export const STUDY_ROWS: StudyRow[] = [
   { area: 'CAISO', item: 'caiso-load', size: '50 MW', parts: [{ t: 'Utility study', days: 60, most: 90, k: 'study' }], total: '60 to 90 days', state: 'asked', u: CAISO_FILING },
   { area: 'MISO', item: 'miso-pair', size: '200 MW', parts: [{ t: 'Load and generation', days: 120, k: 'study' }], total: 'About 120 days', state: 'asked', note: 'LARS, for load paired with generation. The review for other loads runs three times a year; its letter gives no single length.', u: MISO_LARS },
   { area: 'ISONE', item: 'isone-load', size: '50 MW', parts: [{ t: 'Impact', days: 90, k: 'study' }, { t: 'Facilities', days: 90, k: 'study' }], total: '90 to 180 days', state: 'asked', note: 'The facilities study is optional. Another 120 days when extra analysis is needed', u: ISONE_FILING },
-  { area: 'OUT', item: 'bpa', size: 'Over 50 MW', parts: [{ t: 'Impact', days: 90, k: 'study' }, { t: 'Facilities', days: 120, k: 'study' }], total: '90, then 120 days', state: 'ahead', note: 'Bonneville', u: BPA_DECK },
+  { area: 'OUT', item: 'bpa', size: 'Over 50 MW', parts: [{ t: 'Impact', days: 90, k: 'study' }, { t: 'Facilities', days: 120, k: 'study' }], total: '90, then 120 days', state: 'ahead', note: 'Bonneville', u: BPA_NOV },
   { area: 'ERCOT', item: 'batch-zero', size: '75 MW', parts: [{ t: 'Batch study', days: 169, k: 'study' }, { t: 'Commit', days: 60, k: 'input' }, { t: 'Refine', days: 90, k: 'study' }], total: 'About 10 months', state: 'force', note: 'Batch Zero: Apr 22, 2027 to Mar 6, 2028', u: PUC_DECK },
   { area: 'PJM', item: 'pjm-fast', size: '50 MW', parts: [{ t: 'One cluster, with generation', days: 365, k: 'study' }], total: '12 months', state: 'asked', u: PJM_FEP },
   { area: 'NYISO', item: 'nyiso-load', size: '50 MW', parts: [{ t: 'Initial study, one or two rounds', days: 182, most: 365, k: 'study' }, { t: 'Assessment and facilities', days: 365, k: 'study' }], total: '18 to 24 months', state: 'asked', u: NYISO_FILING },

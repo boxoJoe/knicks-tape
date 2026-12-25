@@ -3,13 +3,13 @@
 // ERCOT's coming meetings and rule changes. No key needed. Run by the scheduled GitHub build.
 //   node scripts/snapshot-load-dates.ts            (CHECK=1 reads everything again and reports)
 //
-// ERCOT is asked every three hours and FERC's library every six; a document is read once.
+// ERCOT is asked every three hours, FERC's library and Bonneville every six; a document is read once.
 // What counts as a date is decided in src/data/load-dates.ts.
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { documentUrl, librarySearch } from '../src/data/currents-hot.ts'
 import { LOAD_ITEMS, LOADS_READ } from '../src/data/large-loads.ts'
-import { EMPTY_LOAD_DATES, readDoc, RULES, settle, type DateRead, type LoadDates, type SourceDoc } from '../src/data/load-dates.ts'
+import { EMPTY_LOAD_DATES, readDate, readDoc, RULES, settle, type DateRead, type LoadDates, type SourceDoc } from '../src/data/load-dates.ts'
 import { ask, fileOf, letterOf, parallel } from './elibrary.ts'
 import { columnText, lineText, pdfLines, prose } from './pdf.ts'
 import { unzip } from './xlsx.ts'
@@ -146,7 +146,7 @@ async function ercot() {
     if (posted) store.issues[r.u] = { ...r, d: posted }
   }, { n: 2, stop, fail: (m) => { whole = false; problems.push(m) } })
   const changes = Object.values(store.issues).filter((r) => r.d > LOADS_READ).flatMap((r) => about(r).slice(0, 1).map((item) => ({ ...r, item })))
-  last.meets = meets
+  last.meets = [...last.meets.filter((m) => m.item === 'bpa'), ...meets]
   last.rules = changes.sort((a, b) => a.d.localeCompare(b.d))
   if (whole && !stop()) last.checked.ercot = new Date().toISOString()
   console.log(`     ERCOT: ${fresh.length} documents, ${meets.length} meetings, ${rows.length} open rule changes, ${changes.length} new about large loads`)
@@ -180,14 +180,46 @@ async function ferc() {
   if (whole && !stop()) last.checked.ferc = new Date().toISOString()
 }
 
+// ---------- Bonneville's workshops ----------
+async function bpa() {
+  const site = 'https://www.bpa.gov'
+  const html = (await get(`${site}/energy-and-services/transmission/grid-access-transformation-project`)).toString('utf8')
+  // the workshops, newest first, each a dated heading and its files; customers' comments follow
+  const part = html.slice(html.search(/Public Workshops/), html.search(/Customer comments in response/i))
+  const shops = [...part.matchAll(/<strong>\s*([A-Z][a-z]+\.? \d{1,2}(?:-\d{1,2})?, 20\d\d)([\s\S]*?)(?=<strong>\s*[A-Z][a-z]+\.? \d{1,2}|$)/g)].map((m) => ({ at: readDate(m[1]), t: plain(m[2].split('</strong>')[0]), body: m[2] })).filter((s) => s.at)
+  if (!shops.length) throw new Error('Bonneville’s page has changed: no workshops found')
+  let whole = true
+  const mine: SourceDoc[] = []
+  for (const s of shops.filter((x) => x.at!.from > dayFrom(-75)).reverse())
+    for (const f of s.body.matchAll(/href="(\/-\/media\/[^"]+\.pdf)"[^>]*>([\s\S]*?)<\/a>/g)) {
+      if (!/presentation/i.test(plain(f[2]))) continue
+      const d: SourceDoc = { t: `Bonneville workshop slides, ${s.t || 'transmission'}`.slice(0, 140), u: site + f[1], d: s.at!.from }
+      if (!(d.u in store.seen))
+        try {
+          store.seen[d.u] = readDoc('bpa', await texts(d.u), d)
+          read1++
+        } catch (e) {
+          whole = false
+          problems.push((e as Error).message)
+          continue
+        }
+      reads.push(...store.seen[d.u])
+      if (d.d > LOADS_READ) mine.push(d)
+    }
+  if (mine.length) docs.set('bpa', [...new Map([...mine, ...(docs.get('bpa') ?? [])].map((d) => [d.u, d])).values()].sort((a, b) => b.d.localeCompare(a.d)).slice(0, 6))
+  last.meets = [...last.meets.filter((m) => m.item !== 'bpa'), ...shops.filter((s) => s.at!.from >= dayFrom(-1)).map((s) => ({ item: 'bpa', t: `Workshop: ${s.t || 'transmission'}`.slice(0, 90), u: `${site}/energy-and-services/transmission/grid-access-transformation-project`, d: s.at!.from }))]
+  if (whole) last.checked.bpa = new Date().toISOString()
+}
+
 const jobs: Promise<void>[] = []
 if (hours(last.checked.ercot) > 3) jobs.push(ercot())
 if (hours(last.checked.ferc) > 6) jobs.push(ferc())
+if (hours(last.checked.bpa) > 6) jobs.push(bpa())
 for (const r of await Promise.allSettled(jobs)) if (r.status === 'rejected') problems.push((r.reason as Error).message)
 writeFileSync(`${CACHE}currents-load-dates.json`, JSON.stringify(store))
 
 // a reading of a step that is gone from the hand-read file is dropped with it
-const { reads: kept, refused } = settle([...new Map(reads.map((r) => [`${r.item}|${r.step}|${r.doc.u}`, r])).values()])
+const { reads: kept, refused } = settle([...new Map(reads.filter((r) => RULES[r.item]?.[r.step]).map((r) => [`${r.item}|${r.step}|${r.doc.u}`, r])).values()])
 for (const p of [...new Set(problems)].slice(0, 5)) console.log(`FAIL load dates: ${p}`)
 for (const p of refused) console.log(`WARN load dates left out: ${p}`)
 writeFileSync(OUT, JSON.stringify({ checked: last.checked, reads: kept, docs: Object.fromEntries([...docs].filter(([, l]) => l.length)), meets: last.meets, rules: last.rules } satisfies LoadDates))

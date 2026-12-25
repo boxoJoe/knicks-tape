@@ -60,7 +60,7 @@ const stateOf = (i: LiveItem) => (i.news?.status === 'rejected' ? 'Rejected' : i
 function Changes({ items, dates, open }: { items: LiveItem[]; dates: LoadDates; open: Open }) {
   const [more, setMore] = useState(false)
   const list = changes(items, dates).filter((c) => startOf(c.d) > Date.now() - 60 * DAY)
-  const seen = [dates.checked.ercot && `ERCOT ${since(dates.checked.ercot)}`, dates.checked.ferc && `FERC filings ${since(dates.checked.ferc)}`].filter(Boolean).join(', ')
+  const seen = [dates.checked.ercot && `ERCOT ${since(dates.checked.ercot)}`, dates.checked.ferc && `FERC filings ${since(dates.checked.ferc)}`, dates.checked.bpa && `Bonneville ${since(dates.checked.bpa)}`].filter(Boolean).join(', ')
   if (!seen) return null
   if (!list.length) return <p className="cur-note cur-ll-calm">No date has moved since {dayText(LOADS_READ)}. Checked {seen}.</p>
   return (
@@ -398,7 +398,7 @@ function Dates({ i, by }: { i: LiveItem; by: Map<string, LoadDocket> }) {
 function ItemCard({ i, all, by, dates, open }: { i: LiveItem; all: LiveItem[]; by: Map<string, LoadDocket>; dates: LoadDates; open: Open }) {
   const see = all.find((x) => x.id === i.see)
   const w = watched(i, Date.now())
-  const checked = i.area === 'ERCOT' ? dates.checked.ercot : dates.checked.ferc
+  const checked = i.area === 'ERCOT' ? dates.checked.ercot : i.id === 'bpa' ? dates.checked.bpa : dates.checked.ferc
   const cases = (i.dockets ?? []).map((d) => by.get(d)).filter((x): x is LoadDocket => !!x)
   const now = loadStanding(i, Date.now())
   const lead = now.on ?? now.next
@@ -426,7 +426,7 @@ function ItemCard({ i, all, by, dates, open }: { i: LiveItem; all: LiveItem[]; b
         </div>
       )}
       {see && <button className="cur-follow" onClick={() => open({ item: see.id })}>See also: {see.name}</button>}
-      <p className="cur-note">From {i.sources.map((s, n) => <span key={s.u}>{n > 0 && '; '}<ExtLink href={s.u}>{s.t}</ExtLink></span>)}. Written on {dayText(LOADS_READ)}. {w.auto > 0 ? `${w.auto === w.ahead ? (w.auto === 1 ? 'Its coming date updates' : 'All its coming dates update') : `${w.auto} of its ${w.ahead} coming dates update`} when ${i.area === 'ERCOT' ? 'ERCOT posts a new schedule' : 'the operator files a new one'}${checked ? `, last checked ${since(checked)}` : ''}.` : w.ahead > 0 ? 'Its dates do not update on their own.' : ''}</p>
+      <p className="cur-note">From {i.sources.map((s, n) => <span key={s.u}>{n > 0 && '; '}<ExtLink href={s.u}>{s.t}</ExtLink></span>)}. Written on {dayText(LOADS_READ)}. {w.auto > 0 ? `${w.auto === w.ahead ? (w.auto === 1 ? 'Its coming date updates' : 'All its coming dates update') : `${w.auto} of its ${w.ahead} coming dates update`} when ${i.area === 'ERCOT' ? 'ERCOT posts a new schedule' : i.id === 'bpa' ? 'Bonneville posts new workshop slides' : 'the operator files a new one'}${checked ? `, last checked ${since(checked)}` : ''}.` : w.ahead > 0 ? 'Its dates do not update on their own.' : ''}</p>
     </>
   )
 }
@@ -540,7 +540,7 @@ export function LargeLoads({ go }: { go: (r: string) => void }) {
   const board = (
     <Mod title="Every region on one timeline" note="Tap a track for its dates, study steps and documents">
       {items.length ? <Board items={items} every={every} all={!area} by={by} sel={item?.id} open={open} only={setArea} /> : <p className="cur-note">Nothing on file for this pairing. Try all topics.</p>}
-      <p className="cur-note">A striped bar is a target or an estimate. ERCOT’s slide decks and the operators’ FERC filings are checked for new dates several times a day. Each card says which of its dates update on their own.</p>
+      <p className="cur-note">A striped bar is a target or an estimate. ERCOT’s and Bonneville’s slide decks and the operators’ FERC filings are checked for new dates several times a day. Each card says which of its dates update on their own.</p>
     </Mod>
   )
   const studies = (
