@@ -56,3 +56,8 @@
   .cur-bj .cur-lb > .chips { grid-column: 1 / -1; }
   .cur-bj-list .in { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 28px; }
 }
+
+.cur-duty { font-weight: 600; }
+.cur-duty .cur-act { margin-inline-end: 8px; }
+.cur-lb > .chips .chip { display: inline-flex; align-items: center; gap: 7px; }
+.cur-lb .chip.on i.di { background: currentColor; border-color: currentColor; }
