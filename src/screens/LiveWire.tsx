@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { Chips, Monogram } from '../components/ui'
 import { Keep } from '../components/Keep'
 import { WireViewButton } from '../components/WireView'
+import { TopicBoard } from '../components/TopicBoard'
 import { KeepVideo, PostRow } from '../components/Social'
 import { sourceById } from '../data/sources'
 import { outletName } from '../data/storytools'
@@ -140,8 +141,13 @@ export function LiveWire({ open, activeId, wide }: { open: (s: Story) => void; a
         </label>
         {wide && <WireViewButton />}
       </div>
-      <LiveWireList items={items} open={open} activeId={activeId} />
-      {!items.length && <p className="empty">{source ? `Nothing from ${source} in the last two days.` : f === 'breaking' ? 'No breaking Knicks news right now.' : 'Nothing on the wire yet.'}</p>}
+      <div className="wire-two">
+        <div className="wire-main">
+          <LiveWireList items={items} open={open} activeId={activeId} />
+          {!items.length && <p className="empty">{source ? `Nothing from ${source} in the last two days.` : f === 'breaking' ? 'No breaking Knicks news right now.' : 'Nothing on the wire yet.'}</p>}
+        </div>
+        <TopicBoard open={open} />
+      </div>
     </div>
   )
 }
