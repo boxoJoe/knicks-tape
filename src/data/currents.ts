@@ -286,9 +286,13 @@ export interface WeatherAlert {
   url: string
   /** Every Weather Service zone it covers ("forecast/MNZ012"); outlines are in currents-wx.json. */
   zones?: string[]
+  /** The zones that lie in each market's footprint, by operator; 'outside' for those in none of the seven. */
+  regions?: Partial<Record<WxRegion, string[]>>
   /** The separate warnings behind this row: neighboring offices issue their own, with their own end times. */
   parts?: WeatherPart[]
 }
+/** Where weather is read for: one market, or everywhere the seven do not reach. */
+export type WxRegion = IsoId | 'outside'
 export interface WeatherPart {
   area: string
   ends?: string
@@ -925,6 +929,39 @@ export function parseGridWeather(json: string): WeatherAlert[] {
   }
   const rank = (e: string) => (/warning/i.test(e) ? 0 : 1)
   return [...by.values()].sort((a, b) => rank(a.event) - rank(b.event)).slice(0, 60)
+}
+
+/** Notes which footprints each warning's zones lie in. `where` answers null for a zone that can't be placed; its state decides then. */
+export function placeAlerts(alerts: WeatherAlert[], where: (zone: string) => IsoId[] | null): WeatherAlert[] {
+  return alerts.map((a) => {
+    if (!a.zones?.length) return a
+    const regions: NonNullable<WeatherAlert['regions']> = {}
+    for (const z of a.zones) {
+      const st = z.split('/')[1]?.slice(0, 2)
+      const at: WxRegion[] = where(z) ?? ISOS.filter((i) => i.states.includes(st)).map((i) => i.id)
+      for (const r of at.length ? at : (['outside'] as const)) (regions[r] ??= []).push(z)
+    }
+    return { ...a, regions, isos: ISOS.filter((i) => regions[i.id]).map((i) => i.id) }
+  })
+}
+/** The warnings in one region, each cut down to the areas, states and end time that apply there. */
+export function regionAlerts(alerts: WeatherAlert[], id: WxRegion): WeatherAlert[] {
+  return alerts.flatMap((a) => {
+    // a copy saved before zones were matched to footprints knows only its states
+    if (!a.regions || !a.parts) return (id === 'outside' ? !a.isos.length : a.isos.includes(id)) ? [a] : []
+    const zones = a.regions[id]
+    if (!zones?.length) return []
+    const mine = new Set(zones)
+    const parts = a.parts.flatMap((p) => {
+      const names = p.area.split(';')
+      const keep = p.zones.map((z) => mine.has(z))
+      if (!keep.some(Boolean)) return []
+      // the Weather Service names areas in the order it lists their zones
+      return [{ ...p, area: names.length === p.zones.length ? names.filter((_, i) => keep[i]).join(';') : p.area, zones: p.zones.filter((_, i) => keep[i]) }]
+    })
+    const ends = parts.reduce<string | undefined>((m, p) => (p.ends && (!m || Date.parse(p.ends) > Date.parse(m)) ? p.ends : m), undefined)
+    return [{ ...a, zones, parts, states: [...new Set(zones.map((z) => z.split('/')[1].slice(0, 2)))], area: parts.map((p) => p.area).join('; '), ends: ends ?? a.ends }]
+  })
 }
 
 // ---------- FERC in the Federal Register ----------

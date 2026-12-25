@@ -3,7 +3,7 @@
 // across the footprint, reserves. Every panel is built from fields all the
 // operators share, and hides unless at least two operators can fill it.
 import { useMemo, useState } from 'react'
-import { ISOS, isoById, trackPoints, type Fuel, type IsoId, type IsoSnapshot, type MixRow, type Point } from '../../data/currents'
+import { ISOS, isoById, regionAlerts, trackPoints, type Fuel, type IsoId, type IsoSnapshot, type MixRow, type Point } from '../../data/currents'
 import { diagnose, fuelInfo, FUELS, mixNowAndBefore, priceColor, sharedBy, stress, STRESS_COLOR, STRESS_WORD, topConstraint, type Driver } from '../../data/currents-grid'
 import { useApp } from '../../state'
 import { fmtClock, fmtGW, fmtMW, fmtPrice, fmtShadow, TimeChart, useWidth, valueAt, type ChartSeries } from './parts'
@@ -105,7 +105,7 @@ const ROW_WORD = ['Fine', 'Watch', 'Tight', 'Emergency'] as const
 function TrendBox({ d, s }: { d: Driver; s: IsoSnapshot }) {
   const { cur } = useApp()
   if (d.id === 'weather') {
-    const wx = cur.alerts.filter((a) => a.isos.includes(s.id))
+    const wx = regionAlerts(cur.alerts, s.id)
     return wx.length ? (
       <ul className="cur-d-wx">
         {wx.slice(0, 8).map((a) => (

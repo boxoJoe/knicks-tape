@@ -20,12 +20,12 @@ import {
   CAISO_HUBS, EIA_BAS, EMPTY_CURRENTS, frQuery, frResults, ISOS, localDay, parseCaisoDemand, parseCaisoLmp, parseCaisoNomogram, htmlRows, parseCaisoMeetings, parseCalendarLinks, eia930Rows, parseNyisoPjmBorder, parseCombinedNotice, parseEia, parseErcotCondition, parseErcotDam,
   parseErcotOutages, parseErcotRtPrices, parseErcotSupplyDemand, parseGridWeather, parseIcs, parseIsoneCalendar, parseIsoneCondition, parseIsoneDaLmp, parseIsoneLoad, parseIsoneRtPrices, parseMisoConstraints, parseMisoDaLmp, parseMisoLoad,
   parseMisoRtPrices, parseNyisoConstraints, parseNyisoDaPrices, parseNyisoEvents, parseNyisoForecast, parseNyisoGenOutages, parseNyisoLoad, parseNyisoOutages, parseNyisoRtPrices, parseReactors, parseSppConstraints, parseSppMtlf, parseSppRtPrices,
-  frParagraphs, keepTracks, parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries, type GridStatus, type Reserves,
+  frParagraphs, keepTracks, placeAlerts, parseStaffAttendance, parseSunshine, PJM_HUBS, pjmItems, pjmT, round, zoned, type Constraint, type CurrentsData, type FercDoc, type Filing, type IsoId, type IsoSnapshot, type LoadSeries, type MixRow, type Point, type Meeting, type PriceRow, type PriceSeries, type GridStatus, type Reserves,
 } from '../src/data/currents.ts'
 import { parseCaisoReserves, parseCaisoRtConstraints, parseCaisoStatus, parseCaisoZones, parseErcotConstraints, parseErcotZones, parseIsoneOutages, parseIsoneRenewable, parseMisoRenewable, parseMisoZones, parsePjmEmergency, parsePjmViewerForecast, parseSppDaPrices, parseSppStatus, parseSppZones } from '../src/data/currents-feeds.ts'
 import { csvShape, parseCaisoOutages, parseMisoOutages, parseSppOutages, type OutageRead, parseNyisoZonalForecast, parseNyisoZonalLoad, parseIsoneConstraints, parseIsoneZonalForecast, parseIsoneZonalLoad, PJM_VIEWER, PJM_VIEWER_AREAS, parsePjmViewerConstraints, parsePjmHomePrices, parsePjmViewerFuel, parsePjmViewerLmp, parsePjmViewerLoad, parsePjmViewerReserves, parsePjmViewerSnapshots, pjmViewerZone, capacityMargin, keepMix, GS_RESERVE_PRICES, GS_ZONE_LOAD, keepZones, parseGsCatalog, parseGsReservePrices, parseGsZones, parseGsConstraints, pickGsConstraints, type GsDataset, parseGsFuelMix, parseGsLmp, parseGsLoad, parseCaisoFuelMix, parseCaisoRenewables, parseEiaFuel, parseEiaInterchange, parseErcotFuelMix, parseErcotReserves, parseErcotWindSolar, parseIsoneFuelMix, parseIsoneMorning, parseMisoFuelMix, parseNyisoFuelMix, parsePjmFuelMix, parseSppFuelMix, parseSppResourceForecast } from '../src/data/currents-grid.ts'
 import { leadPrices, parseCaisoReservePrices, parseErcotDayAheadReserves, parseErcotReservePrices, parseIsoneDayAheadReserves, parseIsoneRegulation, parseIsoneReserves, parseMisoDayAheadReserves, parseMisoReserves, parseNyisoReserves, parsePjmDayAheadReserves, parsePjmReserves, parseSppReserves, reserveBoard, SPP_EAST, thisHour, type AsPrice } from '../src/data/currents-reserves.ts'
-import { parseZone, zoneUrl, type WxShapes, type WxZone } from '../src/data/currents-wx.ts'
+import { footprints, parseZone, zoneIn, zoneUrl, type WxShapes, type WxZone } from '../src/data/currents-wx.ts'
 
 const OUT = new URL('../src/data/currents.json', import.meta.url).pathname
 const WX_OUT = new URL('../src/data/currents-wx.json', import.meta.url).pathname
@@ -1039,7 +1039,7 @@ for (const s of Object.values(isos)) {
 
 // ---------- nuclear units and weather ----------
 const reactorsRaw = await step('NRC reactor status', async () => parseReactors(await get('https://www.nrc.gov/reading-rm/doc-collections/event-status/reactor-status/powerreactorstatusforlast365days.txt')), { date: prev.reactorDate ?? '', units: prev.reactors })
-const alerts = await step('NWS grid weather alerts', async () => parseGridWeather(await get('https://api.weather.gov/alerts/active?status=actual&message_type=alert,update', { headers: { Accept: 'application/geo+json' } })), prev.alerts, true)
+let alerts = await step('NWS grid weather alerts', async () => parseGridWeather(await get('https://api.weather.gov/alerts/active?status=actual&message_type=alert,update', { headers: { Accept: 'application/geo+json' } })), prev.alerts, true)
 
 // The outlines of the zones under warning, for the weather map. A zone's shape hardly ever changes, so
 // each is read once and kept; a storm that lights up hundreds at once is filled in over a few runs.
@@ -1070,6 +1070,10 @@ const alerts = await step('NWS grid weather alerts', async () => parseGridWeathe
   keep('currents-wx-zones.json', Object.fromEntries(Object.entries(shapes).filter(([k, z]) => wanted.includes(k) || now.getTime() - z.read < 3 * month)))
   const have = wanted.filter((k) => shapes[k])
   writeFileSync(WX_OUT, JSON.stringify({ updatedAt: iso(now), zones: Object.fromEntries(have.map((k) => [k, { name: shapes[k].name, rings: shapes[k].rings }])) } satisfies WxShapes))
+  const prints = footprints(JSON.parse(readFileSync(new URL('../src/data/currents-geo.json', import.meta.url), 'utf8')))
+  const at = new Map(have.map((k) => [k, zoneIn(shapes[k], prints)]))
+  // the simplified footprints leave out small islands: a zone in none of them goes by its state
+  alerts = placeAlerts(alerts, (z) => (at.get(z)?.length ? at.get(z)!.filter((id): id is IsoId => ISOS.some((i) => i.id === id)) : null))
   report.push(`${wanted.length && !have.length ? 'FAIL' : 'ok  '} ${'NWS warning outlines'.padEnd(30)} ${have.length} of ${wanted.length} zones, ${got} read this run${miss ? ` (last miss ${miss})` : ''}`)
 }
 
