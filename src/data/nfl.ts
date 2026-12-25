@@ -752,6 +752,11 @@ export async function fetchGiants(get: Fetcher, prev: Giants, log: (s: string) =
     if (d) games[id] = d
   }
   out.games = games
+  // ESPN's schedule leaves the score out until a game is final, so a live one takes it from the game itself.
+  out.schedule = out.schedule.map((x) => {
+    const d = x.state === 'in' ? games[x.id] : undefined
+    return d && d.state !== 'pre' ? { ...x, state: d.state, detail: d.detail, us: x.home ? d.home.score : d.away.score, them: x.home ? d.away.score : d.home.score } : x
+  })
 
   if (full) {
     const [roster, depth, stats] = await Promise.all([

@@ -118,9 +118,13 @@ export function useSportsState(active = true) {
     }
     poll()
     const id = setInterval(poll, 20e3)
+    // Coming back to the app asks for the score at once, not at the next tick.
+    const onVisible = () => document.visibilityState === 'visible' && poll()
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       stop = true
       clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisible)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameId])

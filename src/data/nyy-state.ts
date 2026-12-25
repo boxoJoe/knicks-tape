@@ -17,6 +17,12 @@ const apiGet = async (url: string) => {
 }
 const newer = (a?: string, b?: string) => (a ?? '') > (b ?? '')
 
+/** A refreshed schedule knows less about a game being played than the live poll does: keep the live score. */
+const keepLive = (next: MGame[], cur: MGame[]) => {
+  const live = new Map(cur.filter((g) => g.state === 'in' && g.us !== undefined).map((g) => [g.id, g]))
+  return next.map((g) => (g.state !== 'post' && live.get(g.id)) || g)
+}
+
 export function useNyyState(active: boolean) {
   const [nyy, setNyy] = useState<Yanks>(EMPTY_NYY)
   const latest = useRef(nyy)
@@ -34,7 +40,7 @@ export function useNyyState(active: boolean) {
     try {
       if (onSite) {
         const built = await published<Yanks>('nyy.json')
-        if (built?.games?.length && newer(built.updatedAt, latest.current.updatedAt)) setNyy(built)
+        if (built?.games?.length && newer(built.updatedAt, latest.current.updatedAt)) setNyy((cur) => ({ ...built, games: keepLive(built.games, cur.games) }))
       } else {
         // Device and dev server: refresh this season's schedule straight from ESPN.
         const y = new Date().getFullYear()
@@ -43,7 +49,7 @@ export function useNyyState(active: boolean) {
           setNyy((cur) => {
             const m = new Map(cur.games.map((g) => [g.id, g]))
             for (const g of got) m.set(g.id, g)
-            const next = { ...cur, games: [...m.values()].sort((a, b) => a.date.localeCompare(b.date)), updatedAt: new Date().toISOString() }
+            const next = { ...cur, games: keepLive([...m.values()], cur.games).sort((a, b) => a.date.localeCompare(b.date)), updatedAt: new Date().toISOString() }
             save('nyyCache', next)
             return next
           })
@@ -112,9 +118,12 @@ export function useNyyState(active: boolean) {
     }
     poll()
     const id = setInterval(poll, curLive ? 10e3 : 60e3)
+    // Coming back to the app asks for the score at once, not at the next tick.
+    document.addEventListener('visibilitychange', poll)
     return () => {
       stop = true
       clearInterval(id)
+      document.removeEventListener('visibilitychange', poll)
     }
   }, [curId, curLive, pullGame])
 

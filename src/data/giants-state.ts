@@ -86,9 +86,12 @@ export function useGiantsState(active: boolean) {
     }
     poll()
     const id = setInterval(poll, 15e3)
+    // Coming back to the app asks for the score at once, not at the next tick.
+    document.addEventListener('visibilitychange', poll)
     return () => {
       stop = true
       clearInterval(id)
+      document.removeEventListener('visibilitychange', poll)
     }
   }, [liveId, refresh])
 
