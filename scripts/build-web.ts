@@ -74,6 +74,9 @@ const STEPS: Step[] = [
   { app: 'currents', name: 'Currents large load glossary', script: 'snapshot-load-terms.ts', writes: ['src/data/currents-load-terms.json'], limit: 1 },
   { app: 'currents', name: 'Currents rate cases', script: 'snapshot-currents-rates.ts', writes: ['src/data/currents-rates.json'], limit: 4 },
   { app: 'currents', name: 'Currents planning', script: 'snapshot-currents-planning.ts', writes: ['src/data/currents-planning.json', 'src/data/currents-projects.json'], limit: 5 },
+  feeds('byte', 'byte', 'Byte'),
+  keep('byte', 'byte', 'Byte'),
+  { app: 'byte', name: 'Byte data', script: 'snapshot-byte.ts', writes: ['src/data/byte.json'], limit: 3 },
   { app: 'strip', name: 'Strip data', script: 'snapshot-strip.ts', env: { PUBLIC: '1' }, writes: ['src/data/strip.json', 'src/data/strip-snapshot.json', 'strip-full.enc.json'], limit: 6 },
   // Riptide: NOAA's station lists, refreshed weekly. The app reads tides from NOAA itself.
   { app: 'riptide', name: 'Riptide stations', script: 'snapshot-riptide.ts', writes: ['public/riptide/stations.json', 'public/riptide/currents.json'] },

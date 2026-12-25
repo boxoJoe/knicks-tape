@@ -17,6 +17,7 @@ const SKIP: Record<string, string[]> = {
   giants: ['New York Giants', 'Giants', 'Big Blue', 'MetLife Stadium'],
   nyy: ['New York Yankees', 'Yankees', 'Yankee Stadium'],
   register: ['White House', 'Supreme Court', 'Security Council', 'Prime Minister', 'Middle East'],
+  byte: ['White House', 'Supreme Court', 'New York', 'San Francisco', 'Silicon Valley', 'United States', 'Artificial Intelligence', 'Big Tech', 'Data Center', 'Google News'],
   strip: ['Comics Kingdom'],
 }
 
@@ -25,7 +26,7 @@ export function useAllStories(): Story[] {
   const app = useApp()
   const sports = useRanked().list
   const news = useRegisterStories()
-  return app.brand === 'register' || app.brand === 'currents' ? news : sports
+  return app.brand === 'register' || app.brand === 'currents' || app.brand === 'byte' ? news : sports
 }
 
 function useTrends(only?: (s: Story) => boolean, limit = 10) {
@@ -128,7 +129,7 @@ export function Pulse({ stories, posts, videos }: { stories: Story[]; posts: Pos
 export function MostCovered({ open, limit = 6, title = 'Most covered today' }: { open: (s: Story) => void; limit?: number; title?: string }) {
   const app = useApp()
   const all = useAllStories()
-  const outlet = app.brand === 'register' || app.brand === 'currents' ? outletOf : outletName
+  const outlet = app.brand === 'register' || app.brand === 'currents' || app.brand === 'byte' ? outletOf : outletName
   const topics = useMemo(() => frontPage(all, { outlet, hours: 24, breakingLimit: 0, coveredLimit: limit, minOutlets: 2 }).covered, [all, outlet, limit])
   if (!topics.length) return null
   return (

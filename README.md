@@ -309,6 +309,27 @@ Nothing in the live apps depends on Claude or on this project staying active.
 - **What can age:** feed addresses and ESPN's API can change, and GitHub retires old action versions (`actions/checkout@v4` etc.) every couple of years. Each failure is soft: the site keeps serving its last good data until the workflow is fixed.
 - **To change the app without Claude:** `npm ci`, `npm run dev`, edit, push to `main`. The push deploys.
 
+## The Byte (technology news)
+
+Open with `?app=byte` or the logo switcher. The Register's story pipeline (`BRAND=byte` in
+`snapshot-feeds.ts`, `keep-stories.ts`) with its own rules, plus `scripts/snapshot-byte.ts`,
+which writes `src/data/byte.json`. Run both with `npm run byte:snapshot`.
+
+- **Sources**: `src/data/byte-sources.ts`. An outlet whose own feed refuses the build is read
+  through a news search of its site (`backup`).
+- **Filter**: `src/data/byte-filter.ts` drops deals, buying guides, puzzle hints and stock tips,
+  files stories on desks, and keeps only listed outlets from open news searches.
+- **Ranking**: `src/data/byte-quality.ts` (outlet, subject, age, volume, repeated topics).
+  Company announcements stay on their own desk.
+- **Compute**: weekly rental price per chip from GetDeploying's dataset (CC BY 4.0: keep the
+  credit on screen), clouds' list prices from the SkyPilot catalog, token prices from OpenRouter.
+  The build keeps one reading a day. H100 indexes from Ornn, Silicon Data and CF Benchmarks are
+  not used: their terms don't allow it.
+- **Security**: CISA's Known Exploited Vulnerabilities list. **Outages**: 18 public status pages.
+  **Discussions**: Hacker News and Lobsters.
+- "Read on" links go through Unwall unless the reader has chosen otherwise in Settings
+  (`readOn` in `src/brand.ts`). No key is needed; `OPENROUTER_API_KEY` is optional.
+
 ## Riptide (tides, same site)
 
 Open with `?app=riptide` or the logo switcher. No feeds, no keys and no server: the

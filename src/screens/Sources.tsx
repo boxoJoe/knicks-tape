@@ -113,7 +113,7 @@ export function Sources({ sections, tabCount, onOrder, onReset, children }: { se
               <strong>Open “Read on” links through Unwall</strong>
               <span>Turn it on once and it applies in every app on this device. Also opens the article a Bluesky post links to. Sources you mark “I subscribe” still open normally.</span>
             </div>
-            <Toggle label="Open Read on links through Unwall" on={app.readOnRoute !== 'off'} onChange={() => app.setReadOnRoute(app.readOnRoute === 'off' ? 'shortcut' : 'off')} />
+            <Toggle label="Open Read on links through Unwall" on={app.readOnRoute !== 'off'} onChange={() => app.setReadOnRoute(app.readOnRoute === 'off' ? (app.cfg.readOn ?? 'shortcut') : 'off')} />
           </li>
         </ul>
         {app.readOnRoute !== 'off' && (

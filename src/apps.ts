@@ -30,7 +30,8 @@ export const currents = pack(() => import('./screens/currents'))
 export const snap = pack(() => import('./screens/snap'))
 export const nba = pack(() => import('./screens/nba'))
 export const riptide = pack(() => import('./screens/riptide'))
-const PACKS: Record<Brand, { ready: () => Promise<unknown> }> = { knicks, ufc, golf, giants, nyy, register, strip, currents, snap, nba, riptide }
+export const byte = pack(() => import('./screens/byte'))
+const PACKS: Record<Brand, { ready: () => Promise<unknown> }> = { knicks, ufc, golf, giants, nyy, register, strip, currents, snap, nba, riptide, byte }
 
 /** Slow news doesn't hold an app back: it opens after this long and the news fills in. */
 const NEWS_WAIT_MS = 4000

@@ -20,3 +20,5 @@ snap-full.enc.json
 src/data/snap-more.json
 nba-full.enc.json
 src/data/nba-more.json
+byte-full.enc.json
+src/data/byte-more.json
