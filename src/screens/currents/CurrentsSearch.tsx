@@ -92,6 +92,9 @@ export default function CurrentsSearch({ q, stories, news, open, go }: { q: stri
       case 'load':
         handoff.load = { item: to.item }
         return go('cur-loads')
+      case 'baaja':
+        handoff.baaja = to.id
+        return go('cur-baaja')
       case 'plan':
         handoff.view = to.view
         return go('cur-planning')

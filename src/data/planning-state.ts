@@ -3,6 +3,7 @@
 // website's published copy; nothing is shown until it arrives.
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { useEffect, useMemo, useState } from 'react'
+import { EMPTY_BAAJA, type BaajaData, type LawText } from './baaja'
 import type { Kind } from './currents-atlas'
 import type { GridAsk } from './currents-search'
 import { EMPTY_DOCS, type DocIndex } from './currents-docs'
@@ -55,6 +56,12 @@ const planning = shared<PlanningData>(async () => (import.meta.env.DEV ? ((await
 const rates = shared<RatesData>(async () => (import.meta.env.DEV ? ((await import('./currents-rates.json')).default as unknown as RatesData) : published<RatesData>('currents-rates.json')))
 const loads = shared<LoadsData>(async () => (import.meta.env.DEV ? ((await import('./currents-loads.json')).default as unknown as LoadsData) : published<LoadsData>('currents-loads.json')))
 const loadDates = shared<LoadDates>(async () => (import.meta.env.DEV ? ((await import('./currents-load-dates.json')).default as unknown as LoadDates) : published<LoadDates>('currents-load-dates.json')))
+const baaja = shared<BaajaData>(async () => (import.meta.env.DEV ? ((await import('./currents-baaja.json')).default as unknown as BaajaData) : published<BaajaData>('currents-baaja.json')))
+// the law's text ships with the app and does not change
+const law = shared<LawText>(async () => {
+  const r = await fetch(`${new URL('./', location.href)}baaja/law.json`).catch(() => null)
+  return r?.ok ? ((await r.json().catch(() => null)) as LawText | null) : null
+})
 const docs = shared<DocIndex>(async () => (import.meta.env.DEV ? ((await import('./currents-docs.json')).default as unknown as DocIndex) : published<DocIndex>('currents-docs.json')))
 const projects = shared<{ at: string; list: PlacedProject[] }>(async () => {
   const f = import.meta.env.DEV ? ((await import('./currents-projects.json')).default as unknown as ProjectsFile) : await published<ProjectsFile>('currents-projects.json')
@@ -77,6 +84,10 @@ export const usePlanning = () => useShared(planning).data ?? EMPTY_PLANNING
 export const useRates = () => useShared(rates).data ?? EMPTY_RATES
 export const useLoads = () => useShared(loads).data ?? EMPTY_LOADS
 export const useLoadDates = () => useShared(loadDates).data ?? EMPTY_LOAD_DATES
+/** News and FERC papers about each part of BAAJA. */
+export const useBaaja = () => useShared(baaja).data ?? EMPTY_BAAJA
+/** The words of the law, asked for when a date is opened. */
+export const useLawText = () => useShared(law)
 export const useDocs = () => useShared(docs).data ?? EMPTY_DOCS
 /** Every region's planning cycle, with the ERCOT dates that are re-read from its newest schedule. */
 export function useCycles() {
@@ -102,6 +113,8 @@ export const handoff: {
   ferc?: string
   /** a track or a docket on the Large Loads tab */
   load?: { item: string } | { docket: string }
+  /** a date to pick on the BAAJA pane */
+  baaja?: string
   meeting?: string
   facility?: { kind: Kind; osm: string; name: string }
   reactor?: string

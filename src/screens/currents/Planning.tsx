@@ -6,7 +6,6 @@ import { ORDER_1920_SCHEDULE_URL, PLANNING_REGIONS, type PlanningRegion } from '
 import { documentUrl } from '../../data/currents-hot'
 import { openCase } from '../../data/currents-rates'
 import type { PlanDoc, PlanningData } from '../../data/planning'
-import { BAAJA_FERC_URL } from '../../data/planning-cycles'
 import { handoff, usePlanning, useRates, type PlanView } from '../../data/planning-state'
 import type { Story } from '../../data/types'
 import { useApp } from '../../state'
@@ -14,7 +13,7 @@ import { ago } from '../../lib/time'
 import { ExtLink, Mod, outletOf, StoryList } from '../register/parts'
 import { fmtDay, useCurrentsStories, useWidth } from './parts'
 import { useArrive } from './arrive'
-import { Board, LawBoard, NextUp, PLACE, Steps } from './PlanBoard'
+import { Board, NextUp, PLACE, Steps } from './PlanBoard'
 import { dayText, regionName } from './planning-parts'
 import { PlanProjects } from './PlanProjects'
 import { RateDesk } from './RateCases'
@@ -126,7 +125,7 @@ function RegionDetail({ r, law, planning, stories, open, show, start = false }: 
   )
 }
 
-function Overview({ planning, stories, open, show }: { planning: PlanningData; stories: Story[]; open: (s: Story) => void; show: (v: PlanView, region: string) => void }) {
+function Overview({ planning, stories, open, show, go }: { go: (r: string) => void; planning: PlanningData; stories: Story[]; open: (s: Story) => void; show: (v: PlanView, region: string) => void }) {
   const rates = useRates()
   const [asked] = useState(() => {
     const c = handoff.card
@@ -138,11 +137,10 @@ function Overview({ planning, stories, open, show }: { planning: PlanningData; s
   // with room, the picked region opens beside the board, so one is always open
   const beside = width >= 860
   const [picked, setSel] = useState(asked?.region ?? '')
-  const [lawId, setLawId] = useState('')
-  const [lawFor, setLawFor] = useState('')
+  // what the federal law requires has a pane of its own
   const showLaw = (id: string) => {
-    setLawId(id)
-    document.getElementById('cur-baaja')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    handoff.baaja = id
+    go('cur-baaja')
   }
   const sel = picked || (beside ? 'PJM' : '')
   const detail = (id: string) => {
@@ -155,26 +153,17 @@ function Overview({ planning, stories, open, show }: { planning: PlanningData; s
   }
   const openRates = rates.cases.filter((c) => openCase(c.status))
   const latest = Object.entries(planning.regions).flatMap(([id, r]) => r.docs.filter((x) => !/minutes|agenda/i.test(x.t)).slice(0, 6).map((x) => ({ ...x, id }))).sort((a, b) => b.d.localeCompare(a.d)).filter((x, i, a) => a.slice(0, i).filter((y) => y.id === x.id).length < 2).slice(0, 8)
-  const law = (
-    <div id="cur-baaja"><Mod title="What BAAJA requires" note={<>Its planning, interconnection, permit, rate and market deadlines. The law is the Bipartisan American Affordability and Jobs Act, signed December 3, 2026. <ExtLink href={BAAJA_FERC_URL}>FERC’s page</ExtLink></>}>
-      <LawBoard value={lawId} pick={setLawId} region={lawFor || sel || 'PJM'} setRegion={setLawFor} />
-    </Mod></div>
-  )
   return (
     <div ref={box} className="cur-ov">
-      <NextUp pick={pick} />
+      <NextUp pick={pick} law={showLaw} />
       {beside ? (
         <div className="cur-pbx">
-          <div>
-            <Mod title="Where each region stands"><Board value={sel} pick={(id) => id && setSel(id)} law={showLaw} /></Mod>
-            {law}
-          </div>
+          <Mod title="Where each region stands"><Board value={sel} pick={(id) => id && setSel(id)} law={showLaw} /></Mod>
           <Mod title={PLACE[sel] ?? regionName(sel)}>{detail(sel)}</Mod>
         </div>
       ) : (
         <Mod title="Where each region stands"><Board value={sel} pick={setSel} law={showLaw} detail={detail} /></Mod>
       )}
-      {!beside && law}
       <div>
         <Mod title="Just posted" note={planning.updatedAt ? `Study documents from the regions’ own pages, read ${ago(planning.updatedAt)} ago` : 'Loading…'}>
           <ul className="cur-mini big cur-posted">
@@ -219,7 +208,7 @@ export function Planning({ open, activeId, go }: { open: (s: Story) => void; act
           <button key={id} role="tab" aria-selected={view === id} className={view === id ? 'chip on' : 'chip'} onClick={() => setView(id)}>{l}</button>
         ))}
       </div>
-      {view === 'regions' && <Overview planning={planning} stories={stories} open={open} show={show} />}
+      {view === 'regions' && <Overview planning={planning} stories={stories} open={open} show={show} go={go} />}
       {view === 'projects' && <PlanProjects planning={planning} go={go} />}
       {view === 'rates' && <RateDesk />}
       {view === 'news' && (

@@ -303,11 +303,11 @@ export function lawChain(id: string): LawDate[] {
   return BAAJA.filter((b) => ids.has(b.id))
 }
 /** Parts of the law with no deadline, because they took effect when it was signed. */
-export const LAW_NOW: { t: string; sec: string }[] = [
-  { t: 'FERC can permit lines of 230 kV and up that it finds in the national interest, with the state’s year to act counted from the day the state application is filed.', sec: 'Sec. 2101' },
-  { t: 'Work that keeps or adds capacity in an existing right-of-way needs no federal environmental review.', sec: 'Sec. 2102' },
-  { t: 'Incumbent utilities have no federal right of first refusal on lines picked in regional plans, unless a FERC rule in force at signing says otherwise.', sec: 'Sec. 2105' },
-  { t: 'FERC has clear authority over how grid operators are governed.', sec: 'Sec. 2116' },
+export const LAW_NOW: { id: string; h: string; t: string; sec: string }[] = [
+  { id: 'now-siting', h: 'Federal permits for the biggest lines', t: 'FERC can permit lines of 230 kV and up that it finds in the national interest, with the state’s year to act counted from the day the state application is filed.', sec: 'Sec. 2101' },
+  { id: 'now-row', h: 'Upgrades in existing rights-of-way', t: 'Work that keeps or adds capacity in an existing right-of-way needs no federal environmental review.', sec: 'Sec. 2102' },
+  { id: 'now-rofr', h: 'No federal right of first refusal', t: 'Incumbent utilities have no federal right of first refusal on lines picked in regional plans, unless a FERC rule in force at signing says otherwise.', sec: 'Sec. 2105' },
+  { id: 'now-governance', h: 'FERC’s say over grid operators’ boards', t: 'FERC has clear authority over how grid operators are governed.', sec: 'Sec. 2116' },
 ]
 /** The dates shown over the regions' own timelines. */
 export const LAW_BOARD = BAAJA.filter((b) => b.board)
