@@ -20,13 +20,14 @@ export const SOURCES: Source[] = [
 
   // Blogs – free, most publish full text in RSS
   { id: 'pnt', name: 'Posting and Toasting', short: 'P&T', kind: 'blog', access: 'free', url: 'https://www.postingandtoasting.com', feed: { type: 'rss', url: 'https://www.postingandtoasting.com/rss/current.xml' }, fullText: true, color: '#f58426' },
-  { id: 'kfs', name: 'Knicks Film School', short: 'KFS', kind: 'blog', access: 'free', url: 'https://knicksfilmschool.net', feed: { type: 'rss', url: 'https://knicksfilmschool.net/feed/' }, fullText: true, color: '#2a2a2a' },
+  { id: 'kfs', name: 'Knicks Film School', short: 'KFS', kind: 'blog', access: 'free', url: 'https://www.youtube.com/@KnickFilmSkool', color: '#2a2a2a' },
   { id: 'dailyknicks', name: 'Daily Knicks', short: 'DK', kind: 'blog', access: 'free', url: 'https://dailyknicks.com', feed: { type: 'rss', url: 'https://dailyknicks.com/feed/' }, fullText: true, color: '#1d4e89' },
   { id: 'esny', name: 'Elite Sports NY', short: 'ESNY', kind: 'blog', access: 'free', url: 'https://elitesportsny.com', feed: { type: 'rss', url: 'https://elitesportsny.com/feed/', knicksOnly: true }, fullText: true, color: '#111' },
 
   // News – free
   { id: 'nypost', name: 'New York Post', short: 'NYP', kind: 'news', access: 'free', url: 'https://nypost.com/new-york-knicks/', feed: { type: 'rss', url: 'https://nypost.com/new-york-knicks/feed/' }, color: '#c8102e' },
-  { id: 'knickswire', name: 'Knicks Wire', short: 'KW', kind: 'news', access: 'free', url: 'https://knickswire.usatoday.com', feed: { type: 'rss', url: 'https://knickswire.usatoday.com/feed/' }, fullText: true, color: '#009bff' },
+  // Knicks Wire has closed; its owner's own Knicks stories took its place (same id, so saved stories and settings carry over).
+  { id: 'knickswire', name: 'USA Today', short: 'USAT', kind: 'news', access: 'free', agg: 'gnews', url: 'https://www.usatoday.com/sports/nba/knicks/', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=intitle:Knicks+site:usatoday.com+when:4d&hl=en-US&gl=US&ceid=US:en' }, color: '#009bff' },
   { id: 'hoopshype', name: 'HoopsHype', short: 'HH', kind: 'news', access: 'free', url: 'https://hoopshype.com/team/new-york-knicks/', agg: 'gnews', late: true, feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=intitle:Knicks+site:hoopshype.com+when:2d&hl=en-US&gl=US&ceid=US:en' }, color: '#e0262b' },
   { id: 'si', name: 'Knicks On SI', short: 'SI', kind: 'news', access: 'free', url: 'https://www.si.com/nba/knicks', color: '#0a0a0a' },
   { id: 'espn', name: 'ESPN', short: 'E', kind: 'news', access: 'free', url: 'https://www.espn.com/nba/team/_/name/ny/new-york-knicks', feed: { type: 'rss', url: 'https://www.espn.com/espn/rss/nba/news', knicksOnly: true }, color: '#d00' },
@@ -68,7 +69,6 @@ const MIXED = { match: KNICKS_POST, scan: 60 }
 export const BLUESKY: Account[] = [
   { handle: 'jledwardsiii.bsky.social', name: 'James L. Edwards III', role: 'The Athletic' },
   { handle: 'fredkatz.bsky.social', name: 'Fred Katz', role: 'The Athletic', ...MIXED },
-  { handle: 'sbondynba.bsky.social', name: 'Stefan Bondy', role: 'NY Post' },
   { handle: 'stevepopper.bsky.social', name: 'Steve Popper', role: 'Newsday' },
   { handle: 'krisplashed.bsky.social', name: 'Kristian Winfield', role: 'NY Daily News' },
   { handle: 'tommybeernba.bsky.social', name: 'Tommy Beer', role: 'Knicks Centric', ...MIXED },

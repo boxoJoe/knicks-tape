@@ -13,7 +13,8 @@ export const NYY_SOURCES: Source[] = [
   // Blogs – free, most publish full text in RSS
   { id: 'pinstripealley', name: 'Pinstripe Alley', short: 'PA', kind: 'blog', access: 'free', url: 'https://www.pinstripealley.com', feed: { type: 'rss', url: 'https://www.pinstripealley.com/rss/current.xml' }, fullText: true, topic: 'nyy', color: '#1c2841' },
   { id: 'yanksgoyard', name: 'Yanks Go Yard', short: 'YGY', kind: 'blog', access: 'free', url: 'https://yanksgoyard.com', feed: { type: 'rss', url: 'https://yanksgoyard.com/feed/' }, fullText: true, topic: 'nyy', color: '#13274f' },
-  { id: 'yankeeswire', name: 'Yankees Wire', short: 'YW', kind: 'news', access: 'free', url: 'https://yankeeswire.usatoday.com', feed: { type: 'rss', url: 'https://yankeeswire.usatoday.com/feed/' }, fullText: true, topic: 'nyy', color: '#009bff' },
+  // Yankees Wire has closed (same id, so saved stories and settings carry over).
+  { id: 'yankeeswire', name: 'USA Today', short: 'USAT', kind: 'news', access: 'free', agg: 'gnews', url: 'https://www.usatoday.com/sports/mlb/yankees/', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=intitle:Yankees+site:usatoday.com+when:30d&hl=en-US&gl=US&ceid=US:en' }, topic: 'nyy', color: '#009bff' },
   { id: 'esny-nyy', name: 'Elite Sports NY', short: 'ESNY', kind: 'blog', access: 'free', url: 'https://elitesportsny.com', feed: { type: 'rss', url: 'https://elitesportsny.com/feed/', match: YANKS }, fullText: true, topic: 'nyy', color: '#111' },
   { id: 'fangraphs-nyy', name: 'FanGraphs', short: 'FG', kind: 'blog', access: 'free', url: 'https://blogs.fangraphs.com', feed: { type: 'rss', url: 'https://blogs.fangraphs.com/feed/', match: YANKS }, fullText: true, topic: 'nyy', color: '#3b7a3e' },
 

@@ -12,7 +12,7 @@ export const UFC_SOURCES: Source[] = [
 
   // MMA news sites and blogs – free, most publish RSS
   { id: 'mmafighting', name: 'MMA Fighting', short: 'MMAF', kind: 'blog', access: 'free', url: 'https://www.mmafighting.com', feed: { type: 'rss', url: 'https://www.mmafighting.com/rss/current.xml' }, fullText: true, topic: 'ufc', color: '#c41e3a' },
-  { id: 'mmajunkie', name: 'MMA Junkie', short: 'MMAJ', kind: 'news', access: 'free', url: 'https://mmajunkie.usatoday.com', feed: { type: 'rss', url: 'https://mmajunkie.usatoday.com/feed/' }, fullText: true, topic: 'ufc', color: '#0a5fd1' },
+  { id: 'mmajunkie', name: 'MMA Junkie', short: 'MMAJ', kind: 'news', access: 'free', agg: 'gnews', url: 'https://mmajunkie.usatoday.com', feed: { type: 'rss', url: 'https://news.google.com/rss/search?q=site:mmajunkie.usatoday.com+when:3d&hl=en-US&gl=US&ceid=US:en' }, topic: 'ufc', color: '#0a5fd1' },
   { id: 'bloodyelbow', name: 'Bloody Elbow', short: 'BE', kind: 'blog', access: 'free', url: 'https://bloodyelbow.com', feed: { type: 'rss', url: 'https://bloodyelbow.com/feed/', match: MMA }, fullText: true, topic: 'ufc', color: '#8b0000' },
   { id: 'sherdog', name: 'Sherdog', short: 'SD', kind: 'news', access: 'free', url: 'https://www.sherdog.com', feed: { type: 'rss', url: 'https://www.sherdog.com/rss/news.xml', match: MMA }, topic: 'ufc', color: '#1f1f1f' },
   { id: 'mmamania', name: 'MMA Mania', short: 'MMAM', kind: 'blog', access: 'free', url: 'https://www.mmamania.com', feed: { type: 'rss', url: 'https://www.mmamania.com/rss/current.xml' }, fullText: true, topic: 'ufc', color: '#e3262b' },

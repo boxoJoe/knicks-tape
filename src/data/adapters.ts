@@ -332,6 +332,7 @@ export function parseRss(src: Source, xml: string): Story[] {
     const dek = src.agg === 'gnews' ? undefined : (paragraphs(desc)[0] ?? body[0] ?? '').slice(0, 220) || undefined
     const text = `${title} ${dek ?? ''} ${body.slice(0, 4).join(' ')}`
     const cats = (it.match(/<category[^>]*>[\s\S]*?<\/category>/gi) ?? []).map((c) => decode(c.replace(/<[^>]+>/g, ''))).join(' ')
+    if (src.agg === 'gnews' && NOT_A_STORY.test(title)) continue
     const only = relevance(src)
     if (only && !only.test(`${title} ${dek ?? ''} ${cats}`)) continue
     const words = body.join(' ').split(/\s+/).length
@@ -355,6 +356,9 @@ export function parseRss(src: Source, xml: string): Story[] {
   }
   return out
 }
+
+/** What news search lists of a site besides its stories: pictures by file name, author, topic and page-number listings, game pages, blanks. */
+const NOT_A_STORY = /^\s*(-|$)|^(author name:|page \d+\b)|^\S*[_-]\S*$|^title: all articles|news, rumou?rs (&|and) analysis|sports news (&|and) analysis|\bMLB game summary\b|^day: \w+ \d+, 20\d\d$/i
 
 /** A page that lists documents by date: table rows with a date cell, or entries that open with 2026-11-30.
  *  An entry whose date can't be read is left out. */
@@ -458,6 +462,7 @@ async function readSource(src: Source, get: Fetcher): Promise<Story[]> {
   // Magazines whose own feed is down, or turns this reader away, are read through news search instead.
   if (backup) {
     const own = await get(src.feed.url).then((xml) => (src.feed!.type === 'page' ? parsePage(src, xml) : parseRss(src, xml)), () => [])
+    if (isSports(src)) return tidy(src, own.length ? own : parseRss({ ...src, agg: 'gnews' }, await get(backup)))
     if (own.length) return src.topic === 'currents' ? currentsStories(src, own) : src.topic === 'byte' ? byteStories(src, own) : own
     if (src.topic === 'currents') return currentsStories({ ...src, agg: 'gnews', feed: { type: 'rss', url: backup } }, parseRss({ ...src, agg: 'gnews' }, await get(backup)))
     if (src.topic === 'byte') return byteStories(src, parseRss({ ...src, agg: 'gnews' }, await get(backup)), true)
@@ -480,6 +485,11 @@ async function readSource(src: Source, get: Fetcher): Promise<Story[]> {
     return currentsStories(src, docs)
   }
   const list = src.feed.type === 'espn' ? parseEspnNews(src, raw) : src.feed.type === 'reddit' ? parseReddit(src, raw) : parseRss(src, raw)
+  return tidy(src, list)
+}
+
+const isSports = (src: Source) => !['register', 'currents', 'byte', 'strip'].includes(src.topic ?? '')
+function tidy(src: Source, list: Story[]): Story[] {
   // The sports apps: no sportsbook promos, betting guides, "watch for free", shopping posts or index pages,
   // and nothing from another sport that a league-wide feed mixes in.
   if (src.topic === 'register') return list

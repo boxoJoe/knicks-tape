@@ -107,6 +107,8 @@ const worker = async () => {
     // Google lists up to 100 stories, not newest first. Knicks Tape takes them all, so a game's coverage isn't cut short.
     const cap = s.agg === 'gnews' && !BRAND ? 100 : s.agg === 'gnews' || BRAND === 'register' || BRAND === 'currents' || BRAND === 'byte' ? 25 : 15
     const read = await fetchSource(s, get)
+    // One outlet read through news search: its newest stories, not the ones Google puts first.
+    if (s.agg === 'gnews' && BRAND !== 'register' && BRAND !== 'currents' && BRAND !== 'byte' && decodeURIComponent(s.feed!.url).includes('site:')) read.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
     const stories = s.span ? read.filter((x) => Date.now() - new Date(x.publishedAt).getTime() < s.span! * 3600e3) : read.slice(0, cap)
     const full = stories.filter((x) => x.full).length
     report.push(`ok   ${s.id.padEnd(12)} ${String(stories.length).padStart(3)} stories, ${full} full text${!s.agg && stories.some((x) => x.url.includes('//news.google.com/')) ? ' (own feed failed, read through news search)' : ''}`)
