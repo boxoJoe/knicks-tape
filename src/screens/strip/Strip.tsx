@@ -13,13 +13,21 @@ import type { Story } from '../../data/types'
 import { useApp } from '../../state'
 import { tap } from '../../lib/haptics'
 import { useFeed } from '../Today'
+import { routedUrl, type ReadOnRoute } from '../../lib/readOn'
 import './strip.css'
 
 const BACK_DAYS = 13
 
-function openUrl(url: string) {
-  if (Capacitor.isNativePlatform()) Browser.open({ url, presentationStyle: 'popover' })
-  else window.open(url, '_blank', 'noopener')
+/** Opens a strip. ArcaMax and the cartoonists' sites go through Unwall when that setting is on
+ *  (Settings, shared by every app); Comics Kingdom pages open as they are. */
+function openUrl(url: string, route: ReadOnRoute = 'off') {
+  const target = routedUrl(url, route)
+  if (route === 'shortcut' && target !== url) {
+    window.location.href = target
+    return
+  }
+  if (Capacitor.isNativePlatform()) Browser.open({ url: target, presentationStyle: 'popover' })
+  else window.open(target, '_blank', 'noopener')
 }
 
 const longDate = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
@@ -43,7 +51,7 @@ function useReadStrip(day: string) {
   const openStrip = (c: Comic) => {
     tap()
     app.markRead(day, c.id)
-    openUrl(stripUrl(c, day, app.stripToday))
+    openUrl(stripUrl(c, day, app.stripToday), c.home === 'ck' || c.home === 'ck-vintage' ? 'off' : app.readOnRoute)
   }
   return { read, openStrip }
 }
@@ -186,7 +194,7 @@ export function StripToday({ open, activeId, go, wide }: { open: (s: Story) => v
       )}
 
       <p className="ts-foot">
-        Strips open on GoComics, Comics Kingdom or the cartoonist’s own site, where they’re published. GoComics lets you read a number of strips free before asking you to sign up. The lineup turns over at midnight New York time; the news and webcomics refresh once a day.
+        Strips open on ArcaMax, Comics Kingdom or the cartoonist’s own site, where they’re published, and through Unwall when that’s switched on in Settings. The lineup turns over at midnight New York time; the news and webcomics refresh once a day.
       </p>
     </div>
   )

@@ -6,8 +6,8 @@
 // sources only once per New York day. The day's files are kept in .cache
 // (restored between GitHub runs) and reused until the date turns over.
 //
-// Nothing from GoComics or Comics Kingdom is fetched: the app links to each
-// day's strip on the publisher's site (see src/data/strip-catalog.ts).
+// Nothing from ArcaMax or Comics Kingdom is fetched: the app links to each
+// strip on the publisher's site (see src/data/strip-catalog.ts).
 // Webcomics: the public file holds the latest strip's title and link; the image
 // is public only for xkcd (CC BY-NC). With READER_KEY the other images go into
 // the owner's encrypted file, like full article text.
@@ -118,9 +118,8 @@ const FEEDS: [string, string, RegExp?][] = [
   ['commitstrip', 'https://www.commitstrip.com/en/feed/'],
   ['pbf', 'https://pbfcomics.com/feed/feed.xml'],
   ['lunarbaboon', 'http://www.lunarbaboon.com/comics/rss.xml'],
-  // Strips the app opens on GoComics; their cartoonists' own feeds give the latest picture.
+  // Strips the app opens on ArcaMax; their cartoonists' own feeds give the latest picture.
   ['pdl', 'https://poorlydrawnlines.com/feed/', /\/comic\//],
-  ['yeti', 'https://theawkwardyeti.com/feed/', /\/comic\//],
   ['fowl', 'https://www.fowllanguagecomics.com/feed/', /\/comic\//],
 ]
 const queue = [...FEEDS]
