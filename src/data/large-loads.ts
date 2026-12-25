@@ -38,6 +38,12 @@ export interface LoadStep {
   soft?: boolean
   /** worth listing among the next dates across the country */
   key?: boolean
+  /** a step in the regulator's own process (FERC, or the Texas PUC in ERCOT): a filing, a deadline, a ruling */
+  reg?: boolean
+  /** words that mark the place in a long source */
+  find?: string
+  /** where this step stands, when it differs from its item: a later version not filed yet */
+  state?: LoadState
   /** only true while the item's own docket has this status */
   until?: 'deficient'
   u: string
@@ -61,7 +67,7 @@ export interface LoadItem {
 }
 
 // ---------- sources used more than once ----------
-const PUC_DECK = 'https://www.ercot.com/files/docs/2026/12/17/9.-ERCOT_Batch_Zero_Verification_PUC_OM_2026-12-17-FINAL.pptx'
+const PUC_DECK = 'https://www.ercot.com/files/docs/2026/12/17/ERCOT_Batch_Zero_Verification_PUC_OM_2026-12-17.pdf'
 const PUC_AUDIT = 'https://www.ercot.com/files/docs/2026/12/10/Batch_Zero_Verification_and_Audit_Report_2026-12-10-.pdf'
 const ERCOT_TRENDING = 'https://www.ercot.com/files/docs/2026/06/18/Trending-Topics-ERCOT-s-New-Batch-Connection-Process-for-Large-Electricity-Users-v2.pdf'
 const ERCOT_ITEM7 = 'https://www.ercot.com/files/docs/2026/12/02/7-High-Impact-Policy-Discussions-in-the-Stakeholder-Process.pdf'
@@ -115,12 +121,12 @@ export const LOAD_ITEMS: LoadItem[] = [
       ],
     },
     steps: [
-      { from: '2026-06-18', t: 'PUC approves the process', k: 'decide', u: ERCOT_TRENDING },
+      { from: '2026-06-18', t: 'PUC approves the process', reg: true, k: 'decide', u: ERCOT_TRENDING },
       { from: '2026-08-03', to: '2026-12-10', t: 'Paused for an audit', k: 'decide', note: 'The Governor’s directive stopped the study until ERCOT verified the projects. Results had been due April 9, 2027.', u: PUC_AUDIT },
       { from: '2027-01-15', to: '2027-01-22', t: 'Starting cases posted', k: 'study', key: true, u: PUC_DECK },
       { from: '2027-01-29', t: 'Last day to shrink or withdraw', k: 'input', note: 'By 5 p.m. Central: reduce megawatts, withdraw, or change the mix of firm and flexible load.', key: true, u: PUC_DECK },
-      { from: '2027-02', t: 'PUC asked to move an April 9 deadline', k: 'decide', note: 'A good cause exception, so transmission companies get 30 more days for their project lists.', u: PUC_DECK },
-      { from: '2027-03-31', t: 'PUC rulings on disputed projects', k: 'decide', note: 'The schedule assumes contested eligibility cases are settled by then.', soft: true, u: PUC_DECK },
+      { from: '2027-02', t: 'PUC asked to move an April 9 deadline', reg: true, k: 'decide', note: 'A good cause exception, so transmission companies get 30 more days for their project lists.', u: PUC_DECK },
+      { from: '2027-03-31', t: 'PUC rulings on disputed projects', reg: true, k: 'decide', note: 'The schedule assumes contested eligibility cases are settled by then.', soft: true, u: PUC_DECK },
       { from: '2027-04-15', to: '2027-04-22', t: 'Transmission projects due', k: 'input', note: 'Transmission companies propose the lines and stations the new load needs.', u: PUC_DECK },
       { from: '2027-04-22', to: '2027-10-08', t: 'Batch study', k: 'study', note: 'ERCOT gives April to October 2027.', u: PUC_DECK },
       { from: '2027-10-08', t: 'Study results', k: 'decide', note: 'Each project learns the megawatts it can have, by year.', key: true, u: PUC_DECK },
@@ -176,8 +182,8 @@ export const LOAD_ITEMS: LoadItem[] = [
     what: 'New kinds of service for loads that share a site with a generator or can live with less than full firm supply, and the contracts that make the customer cover its transmission costs.',
     facts: [['New services', 'Interim, firm contract demand, non-firm contract demand'], ['Interim rights start', 'In 2029, PJM estimates'], ['Cost contracts', 'From the transmission owners, ER27-520']],
     steps: [
-      { from: '2026-06-18', t: 'FERC order on co-location', k: 'decide', u: documentUrl('20260618-3103') },
-      { from: '2026-12-17', t: 'FERC order on rehearing and compliance', k: 'decide', u: documentUrl('20261217-3080') },
+      { from: '2026-06-18', t: 'FERC order on co-location', reg: true, k: 'decide', u: documentUrl('20260618-3103') },
+      { from: '2026-12-17', t: 'FERC order on rehearing and compliance', reg: true, k: 'decide', u: documentUrl('20261217-3080') },
       { from: '2029-01', to: '2029-12', t: 'Interim rights begin', k: 'decide', note: 'PJM estimates it can start granting them in 2029, with no month.', soft: true, u: PJM_FEP },
     ],
     dockets: ['ER27-531', 'ER27-520', 'EL25-49', 'ER26-1479'],
@@ -189,10 +195,10 @@ export const LOAD_ITEMS: LoadItem[] = [
     what: 'A one-time purchase of new supply outside the capacity auction, driven by large load growth. FERC accepted the first version in September and asked for more on who pays; PJM filed revised rules in November.',
     facts: [['Latest auction', '16,313 MW short of the 2029/30 requirement'], ['Offers', 'Four-week window'], ['PJM asked for an order', 'By Jan 29, 2027'], ['Still argued', 'Cost split, exit rules, collateral']],
     steps: [
-      { from: '2026-09-29', t: 'FERC accepts, suspends to Feb 28', k: 'decide', u: PJM_BACKSTOP_ORDER },
+      { from: '2026-09-29', t: 'FERC accepts, suspends to Feb 28', reg: true, k: 'decide', u: PJM_BACKSTOP_ORDER },
       { from: '2026-12-22', t: '2029/30 auction falls short', k: 'decide', u: PJM_AUCTION },
-      { from: '2027-01-11', t: 'Opening briefs due', k: 'input', note: 'On cost allocation, owner exit rules and collateral, by 5 p.m. in EL26-108.', key: true, u: PJM_BRIEFS },
-      { from: '2027-01-26', t: 'Reply briefs due', k: 'input', key: true, u: PJM_BRIEFS },
+      { from: '2027-01-11', t: 'Opening briefs due', reg: true, k: 'input', note: 'On cost allocation, owner exit rules and collateral, by 5 p.m. in EL26-108.', key: true, u: PJM_BRIEFS },
+      { from: '2027-01-26', t: 'Reply briefs due', reg: true, k: 'input', key: true, u: PJM_BRIEFS },
       { from: '2027-03-01', to: '2027-03-28', t: 'Offer window', k: 'input', note: 'PJM anticipates starting March 1, for four weeks, if FERC accepts the revised rules.', soft: true, key: true, u: PJM_BACKSTOP },
       { from: '2027-05', t: 'Winners committed', k: 'decide', note: 'Early May 2027.', soft: true, key: true, u: PJM_BACKSTOP },
     ],
@@ -205,8 +211,8 @@ export const LOAD_ITEMS: LoadItem[] = [
     what: 'FERC let PJM define and register large loads from October 12, 2026, but rejected Interim Resource Adequacy Service, which would have curtailed loads that arrive without their own supply. PJM is working on another version.',
     facts: [['Accepted', 'Definition and registry'], ['Rejected', 'Interim Resource Adequacy Service'], ['Next', 'A revised proposal, no filing date given']],
     steps: [
-      { from: '2026-10-09', t: 'FERC splits the proposal', k: 'decide', u: PJM_REGISTRY_ORDER },
-      { from: '2026-11-09', t: 'PJM files the registry rules', k: 'input', u: documentUrl('20261109-5217') },
+      { from: '2026-10-09', t: 'FERC splits the proposal', reg: true, k: 'decide', u: PJM_REGISTRY_ORDER },
+      { from: '2026-11-09', t: 'PJM files the registry rules', reg: true, k: 'input', u: documentUrl('20261109-5217') },
     ],
     dockets: ['ER26-3515'],
     see: 'pjm-backstop',
@@ -236,8 +242,8 @@ export const LOAD_ITEMS: LoadItem[] = [
     what: 'A load and the generation that will serve it, studied side by side in about 120 days. FERC found the filing incomplete on November 30.',
     facts: [['Size', '200 MW or more, with new generation'], ['Study', 'About 120 days'], ['Room for', '10 applications a period, three periods a year']],
     steps: [
-      { from: '2026-11-30', t: 'FERC asks for more', k: 'decide', u: MISO_LARS_LETTER },
-      { from: '2027-01-29', t: 'MISO’s answer due', k: 'input', note: '60 days from the November 30 letter, by our count.', key: true, until: 'deficient', u: MISO_LARS_LETTER },
+      { from: '2026-11-30', t: 'FERC asks for more', reg: true, k: 'decide', u: MISO_LARS_LETTER },
+      { from: '2027-01-29', t: 'MISO’s answer due', reg: true, k: 'input', note: '60 days from the November 30 letter, by our count.', key: true, until: 'deficient', u: MISO_LARS_LETTER },
       { from: '2027-01', to: '2027-03', t: 'First period planned', k: 'study', note: 'MISO planned the first quarter of 2027, before FERC’s letter.', soft: true, u: MISO_LARS },
     ],
     dockets: ['ER27-25'],
@@ -248,7 +254,7 @@ export const LOAD_ITEMS: LoadItem[] = [
     id: 'miso-zero', area: 'MISO', topic: 'connect', name: 'Zero-injection generators', state: 'asked',
     what: 'A faster agreement for generation that serves a load on site and never sends power to the grid. MISO answered FERC’s questions on November 23.',
     facts: [['Assessment', '90 days'], ['Power to the grid', 'None']],
-    steps: [{ from: '2026-11-23', t: 'MISO answers FERC’s questions', k: 'input', u: documentUrl('20261123-5262') }],
+    steps: [{ from: '2026-11-23', t: 'MISO answers FERC’s questions', reg: true, k: 'input', u: documentUrl('20261123-5262') }],
     dockets: ['ER26-3552'],
     see: 'miso-pair',
     sources: [{ t: 'MISO’s filing, ER26-3552', u: MISO_ZERO }],
@@ -266,7 +272,7 @@ export const LOAD_ITEMS: LoadItem[] = [
     id: 'miso-reliability', area: 'MISO', topic: 'reliability', name: 'Reliability requirements', state: 'asked',
     what: 'What a large load must prove before it connects, including how it rides through disturbances. MISO answered FERC’s December 1 questions on December 18.',
     facts: [['Who is covered', 'Loads of 50 MW or more']],
-    steps: [{ from: '2026-12-18', t: 'MISO answers FERC’s questions', k: 'input', u: documentUrl('20261218-5230') }],
+    steps: [{ from: '2026-12-18', t: 'MISO answers FERC’s questions', reg: true, k: 'input', u: documentUrl('20261218-5230') }],
     dockets: ['ER26-3650'],
     see: 'nerc',
     sources: [{ t: 'MISO’s filing, ER26-3650', u: MISO_IRR }],
@@ -326,7 +332,7 @@ export const LOAD_ITEMS: LoadItem[] = [
     id: 'caiso-flex', area: 'CAISO', topic: 'service', name: 'Flexible interconnection', state: 'asked',
     what: 'FILI would let a load connect before its upgrades are done if it can be curtailed. A permanent version, FLIP, would let it skip some upgrades altogether, and that policy work starts in 2027.',
     facts: [['Interim (FILI)', 'In the pending filing'], ['Permanent (FLIP)', 'Policy work in 2027']],
-    steps: [{ from: '2027-01', to: '2027-03', t: 'Permanent version: policy work begins', k: 'input', note: 'CAISO says 2027 for the permanent version and early 2027 for its policy on loads near generators.', soft: true, key: true, u: CAISO_FILING }],
+    steps: [{ from: '2027-01', to: '2027-03', t: 'Permanent version: policy work begins', state: 'ahead', k: 'input', note: 'CAISO says 2027 for the permanent version and early 2027 for its policy on loads near generators.', soft: true, key: true, u: CAISO_FILING }],
     dockets: ['ER27-532'],
     see: 'caiso-load',
     sources: [{ t: 'CAISO’s filing, ER27-532', u: CAISO_FILING }],
@@ -398,7 +404,7 @@ export const LOAD_ITEMS: LoadItem[] = [
     id: 'tristate', area: 'OUT', topic: 'service', name: 'Tri-State high impact tariff', state: 'force',
     what: 'The West’s Tri-State cooperative studies very large member loads together every two years, under a tariff FERC accepted in August.',
     facts: [['Who must use it', 'Over 45 MW within four years'], ['Study cycle', 'Every two years']],
-    steps: [{ from: '2026-08-14', t: 'FERC accepts, effective Jul 16', k: 'decide', u: TRISTATE_ORDER }],
+    steps: [{ from: '2026-08-14', t: 'FERC accepts, effective Jul 16', reg: true, k: 'decide', u: TRISTATE_ORDER }],
     dockets: ['ER26-1929'],
     see: 'bpa',
     sources: [{ t: 'FERC’s Aug 14 order', u: TRISTATE_ORDER }],
@@ -420,8 +426,8 @@ export const LOAD_ITEMS: LoadItem[] = [
     what: 'On June 18, 2026 FERC told every operator under its authority to justify its large load rules or change them. It suggested a study should take 60 to 90 days. The November filings are the answers.',
     facts: [['FERC’s suggested study', '60 to 90 days'], ['Answers', 'Filed in November 2026'], ['Not covered', 'ERCOT'], ['The wider rulemaking', 'RM26-4, no final rule yet']],
     steps: [
-      { from: '2026-06-18', t: 'Orders issued', k: 'decide', u: SHOW_CAUSE },
-      { from: '2026-08-14', to: '2026-11-16', t: 'Cases on hold for filings', k: 'input', note: 'SPP had until November 20.', u: documentUrl('20260814-3058') },
+      { from: '2026-06-18', t: 'Orders issued', reg: true, k: 'decide', u: SHOW_CAUSE },
+      { from: '2026-08-14', to: '2026-11-16', t: 'Cases on hold for filings', reg: true, k: 'input', note: 'SPP had until November 20.', u: documentUrl('20260814-3058') },
     ],
     dockets: ['RM26-4', 'EL26-67', 'EL26-68', 'EL26-69', 'EL26-70', 'EL26-71', 'EL26-72'],
     see: 'law',
@@ -431,7 +437,7 @@ export const LOAD_ITEMS: LoadItem[] = [
     id: 'law', area: 'US', topic: 'service', name: 'BAAJA: computing loads pay in full', state: 'force',
     what: 'Section 2107 of the new federal law makes computing sites that connect from December 3, 2026 pay the full added cost of serving them, with financial assurance before anything is built for them.',
     facts: [['Applies to', 'Sites connecting on or after Dec 3, 2026'], ['Before building', 'Financial assurance'], ['States may', 'Hold open seasons']],
-    steps: [{ from: '2026-12-03', t: 'Signed into law', k: 'decide', u: BAAJA_LAW_URL }],
+    steps: [{ from: '2026-12-03', t: 'Signed into law', find: 'FERC pricing policy for transmission', k: 'decide', u: BAAJA_LAW_URL }],
     see: 'show-cause',
     sources: [{ t: 'The law, sections 2107 and 2117', u: BAAJA_LAW_URL }],
   },
@@ -440,10 +446,10 @@ export const LOAD_ITEMS: LoadItem[] = [
     what: 'Proposed mandatory standards for computing sites: studies before connecting, communication with operators and riding through disturbances. NERC sent them to FERC ahead of the year-end deadline.',
     facts: [['Who is covered', '50 MW or more at 100 kV or above'], ['Standards', 'CLO-001, CLO-002, CLO-003'], ['Start', 'The quarter after FERC approves, then in phases']],
     steps: [
-      { from: '2026-07-16', t: 'FERC orders the standards', k: 'decide', u: NERC_ORDER },
-      { from: '2026-10-21', t: 'Registration rules filed', k: 'input', u: NERC_REGISTRY },
-      { from: '2026-11-17', t: 'Standards filed', k: 'input', u: NERC_STANDARDS },
-      { from: '2026-12-31', t: 'FERC’s deadline for the standards', k: 'decide', note: 'Met: NERC filed on November 17.', u: NERC_ORDER },
+      { from: '2026-07-16', t: 'FERC orders the standards', reg: true, k: 'decide', u: NERC_ORDER },
+      { from: '2026-10-21', t: 'Registration rules filed', reg: true, k: 'input', u: NERC_REGISTRY },
+      { from: '2026-11-17', t: 'Standards filed', reg: true, k: 'input', u: NERC_STANDARDS },
+      { from: '2026-12-31', t: 'FERC’s deadline for the standards', reg: true, k: 'decide', note: 'Met: NERC filed on November 17.', u: NERC_ORDER },
     ],
     dockets: ['RD27-3', 'RR27-1', 'RD26-7'],
     see: 'pjm-ops',
