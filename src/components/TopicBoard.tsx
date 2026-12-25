@@ -15,7 +15,7 @@ const BUCKETS = 12
 export function TopicBoard({ open }: { open: (s: Story) => void }) {
   const app = useApp()
   const all = useAllStories()
-  const outlet = app.brand === 'register' || app.brand === 'currents' ? outletOf : outletName
+  const outlet = app.brand === 'register' || app.brand === 'currents' || app.brand === 'byte' ? outletOf : outletName
   const topics = useMemo(() => {
     const now = Date.now()
     return frontPage(all, { outlet, hours: HOURS, breakingLimit: 0, coveredLimit: 14, minOutlets: 2 }).covered.map((c) => {
