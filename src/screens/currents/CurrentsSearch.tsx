@@ -152,7 +152,7 @@ export default function CurrentsSearch({ q, stories, news, open, go }: { q: stri
   sections.sort((a, b) => b.rank - a.rank)
   const loading = paused && q.length > 2 && ((!atlas && !noAtlas) || (!projects && !noProjects))
   const missing = [noAtlas && 'the map’s list of lines and substations', noProjects && 'the planned projects'].filter(Boolean).join(' and ')
-  const tabs: { id: Tab; label: string; n?: number }[] = [{ id: 'all', label: 'All' }, ...sections.map((s) => ({ id: s.id, label: GROUP_SHORT[s.id as Group], n: s.total })), ...(stories ? [{ id: 'news' as Tab, label: 'News', n: stories }] : []), ...(posts.length ? [{ id: 'beat' as Tab, label: 'The beat', n: posts.length }] : [])]
+  const tabs: { id: Tab; label: string; n?: number }[] = [{ id: 'all', label: 'All' }, ...sections.map((s) => ({ id: s.id, label: GROUP_SHORT[s.id as Group], n: s.total })), ...(stories ? [{ id: 'news' as Tab, label: 'News', n: stories }] : []), ...(posts.length ? [{ id: 'beat' as Tab, label: 'The wire', n: posts.length }] : [])]
   const on = tabs.some((t) => t.id === tab) ? tab : 'all'
   const one = sections.find((s) => s.id === on)
   const beat = (list: Post[]) => <div className="posts">{list.map((p) => <PostRow key={p.id} p={p} />)}</div>
@@ -201,7 +201,7 @@ export default function CurrentsSearch({ q, stories, news, open, go }: { q: stri
       {!newsFirst && newsBlock}
       {(on === 'beat' || (on === 'all' && posts.length > 0)) && (
         <section>
-          {on === 'all' && <h2 className="h2">The beat</h2>}
+          {on === 'all' && <h2 className="h2">The wire</h2>}
           {beat(posts.slice(0, on === 'all' ? FEW : 60))}
         </section>
       )}

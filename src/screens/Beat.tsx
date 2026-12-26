@@ -14,6 +14,7 @@ import { initials } from '../lib/initials'
 export function Beat(_: { open: (s: Story) => void; activeId?: string }) {
   const app = useApp()
   const BLUESKY = app.accounts
+  const wire = app.brand === 'currents' // Currents calls this tab The wire
   const [who, setWho] = useState('all')
   const [shown, setShown] = useState(60)
   const posts = who === 'all' ? app.feed.posts : app.feed.posts.filter((p) => p.handle === who)
@@ -35,7 +36,7 @@ export function Beat(_: { open: (s: Story) => void; activeId?: string }) {
             ))}
           </Cols>
         ) : (
-          <p className="empty sm">Beat writers' and fan accounts' posts load here in the app.</p>
+          <p className="empty sm">{wire ? "Reporters' and analysts' posts load here in the app." : "Beat writers' and fan accounts' posts load here in the app."}</p>
         )}
         {posts.length > shown && (
           <button className="crowd-more" onClick={() => setShown((n) => n + 60)}>
@@ -44,7 +45,7 @@ export function Beat(_: { open: (s: Story) => void; activeId?: string }) {
         )}
       </section>
       <section className="sec">
-        <h2 className="h2">Who's on the beat</h2>
+        <h2 className="h2">Who's on the {wire ? 'wire' : 'beat'}</h2>
         <div className="xlist">
           {BLUESKY.map((a) => (
             <a key={a.handle} href={`https://bsky.app/profile/${a.handle}`} target="_blank" rel="noreferrer" className="xacct">

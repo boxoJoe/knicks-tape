@@ -133,7 +133,7 @@ export const CURRENTS_SOURCES: Source[] = [
   { id: 'c-brattle-site', name: 'Brattle: news and insights', short: 'BRT', kind: 'team', access: 'free', agg: 'bing', url: 'https://www.brattle.com/insights-events/', feed: { type: 'rss', url: bing('site:brattle.com') }, topic: C, voice: 'consult', desk: ['brattle'], color: '#00365f' },
 ]
 
-// The beat: reporters, analysts and outlets on Bluesky. Mixed-topic accounts keep only power posts.
+// The wire (route cur-beat): reporters, analysts and outlets on Bluesky. Mixed-topic accounts keep only power posts.
 const POWER = 'grid|power|electric|utilit|FERC|PJM|MISO|ERCOT|CAISO|NYISO|ISO-NE|SPP|transmission|interconnect|capacity|load|data cent|megawatt|\\bMW\\b|\\bGW\\b|kilowatt|battery|batteries|solar|wind|nuclear|gas plant|blackout|outage|reliability|NERC|rate case|ratepayer'
 export const CURRENTS_BLUESKY: Account[] = [
   { handle: 'ethanhowl.bsky.social', name: 'Ethan Howland', role: 'Utility Dive, FERC', days: 7, min: 3, prefer: POWER },

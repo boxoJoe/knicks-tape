@@ -287,7 +287,7 @@ export function News({ open, activeId, wide, go }: { open: (s: Story) => void; a
   const pickIso = (i: 'all' | IsoId) => { setIso(i); setSrc('all'); setOnlyNew(false) }
   const posts = app.feed.posts.slice(0, 6)
   const beat = posts.length > 0 && (
-    <Mod title="On the wire" note="Reporters and analysts on Bluesky" action={<button className="reg-more" onClick={() => go('cur-beat')}>The beat</button>}>
+    <Mod title="On the wire" note="Reporters and analysts on Bluesky" action={<button className="reg-more" onClick={() => go('cur-beat')}>All posts</button>}>
       <div className="posts">{posts.map((p) => <PostRow key={p.id} p={p} />)}</div>
     </Mod>
   )
@@ -345,7 +345,7 @@ export function NewsRail({ go, open }: { go: (r: string) => void; open: (s: Stor
   return (
     <div className="rail reg-rail cur-rail">
       <Contested go={go} />
-      <Mod title="Live wire" note="Stories and posts, newest first" action={<button className="reg-more" onClick={() => go('cur-beat')}>The beat</button>}>
+      <Mod title="Live wire" note="Stories and posts, newest first" action={<button className="reg-more" onClick={() => go('cur-beat')}>All posts</button>}>
         {items.length ? <WireList items={items} open={open} /> : <p className="empty sm">Nothing on the wire yet.</p>}
       </Mod>
     </div>
