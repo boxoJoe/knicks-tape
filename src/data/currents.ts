@@ -873,8 +873,8 @@ export function parseEia(json: string): DemandSeries[] {
 // ---------- NRC: power reactor status ----------
 // The NRC's daily text file: ReportDt|Unit|Power, newest day first.
 export const REACTOR_ISO: [RegExp, IsoId][] = [
-  [/beaver valley|braidwood|byron|calvert|dresden|hope creek|lasalle|limerick|north anna|peach bottom|quad cities|salem|surry|susquehanna|davis-besse|perry/i, 'PJM'],
-  [/clinton|cook|fermi|monticello|prairie island|palisades|callaway|arkansas|river bend|waterford|grand gulf|point beach/i, 'MISO'],
+  [/beaver valley|braidwood|byron|calvert|\bcook\b|dresden|hope creek|lasalle|limerick|north anna|peach bottom|quad cities|salem|surry|susquehanna|davis-besse|perry/i, 'PJM'],
+  [/clinton|fermi|monticello|prairie island|palisades|callaway|arkansas|river bend|waterford|grand gulf|point beach/i, 'MISO'],
   [/comanche|south texas/i, 'ERCOT'],
   [/wolf creek|cooper/i, 'SPP'],
   [/diablo/i, 'CAISO'],
