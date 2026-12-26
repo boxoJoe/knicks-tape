@@ -11,6 +11,8 @@ export const regionName = (id?: string) => (id === 'ERCOT' ? 'ERCOT' : id === 'I
 export const money = (n: number) => (n >= 1e9 ? `$${(n / 1e9).toFixed(n >= 1e10 ? 0 : 1)} billion` : n >= 1e6 ? `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} million` : `$${Math.round(n / 1e3).toLocaleString()},000`)
 export const moneyShort = (n: number) => (n >= 1e9 ? `$${(n / 1e9).toFixed(n >= 1e10 ? 0 : 1)}B` : `$${Math.round(n / 1e6)}M`)
 export const dayText = (d: string) => (d.length === 7 ? fmtDay(`${d}-15T17:00:00Z`, { month: 'short', year: 'numeric' }) : fmtDay(`${d}T17:00:00Z`, { month: 'short', day: 'numeric', year: 'numeric' }))
+/** Said, small, wherever something was read or written by hand and does not refresh. `d` is the day it was read. */
+export const byHand = (d: string, did = 'Read') => `${did} by hand, current as of ${dayText(d)}`
 /** Regions and lists whose costs come with them. */
 export const facts = (p: TxProject) => [p.kv && `${p.kv} kV`, p.miles && `${p.miles.toLocaleString()} miles`, p.cost ? money(p.cost) : undefined, p.due && `${p.due < new Date().toISOString().slice(0, p.due.length) ? 'was due' : 'due'} ${dayText(p.due)}`].filter(Boolean).join(' · ')
 

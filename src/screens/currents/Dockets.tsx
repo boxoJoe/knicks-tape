@@ -4,7 +4,7 @@
 // with their comment dates, the newest RTO/ISO filings, and FERC coverage.
 import { useMemo, useState } from 'react'
 import { Block, Cols } from '../../components/Cols'
-import { baseDocket, DOCKETS, docketUrl, isoById, type CurrentsData, type Filing } from '../../data/currents'
+import { baseDocket, DOCKETS, DOCKETS_READ, docketUrl, isoById, type CurrentsData, type Filing } from '../../data/currents'
 import type { Story } from '../../data/types'
 import { useApp } from '../../state'
 import { readRule } from '../../data/currents-read'
@@ -16,6 +16,7 @@ import { documentUrl, hotOf, type HotData } from '../../data/currents-hot'
 import { HotBadge, HotFilings } from './HotFilings'
 import { CaseRow, RateWatch } from './RateCases'
 import { fmtClock, fmtDay, isoColor, untilLabel, useCurrentsStories } from './parts'
+import { byHand } from './planning-parts'
 
 type Scope = 'rto' | 'rules' | 'hot' | 'all'
 type DocketSort = 'active' | 'news' | 'due' | 'list'
@@ -200,6 +201,7 @@ function DocketFocus({ docket, stories, hot, open, close }: { docket: string; st
   return (
     <Mod title={docket} note="Everything here on this docket" action={<button className="reg-more" onClick={close}>Close</button>}>
       <DocketCard v={v} hot={hot} open={open} full />
+      {DOCKETS.some((x) => x.docket === docket) && <p className="cur-note">{byHand(DOCKETS_READ, 'Description written')}.</p>}
       {rate && <ul className="cur-rates"><CaseRow c={rate} /></ul>}
     </Mod>
   )
@@ -252,6 +254,7 @@ function DocketCards({ stories, open, hot }: { stories: Story[]; hot: HotData; o
       <div className="cur-dockets">
         {ranked.map((v) => <DocketCard key={v.d.docket} v={v} hot={hot} open={open} heat={sort !== 'list'} />)}
       </div>
+      <p className="cur-note">{byHand(DOCKETS_READ, 'Docket descriptions written')}. Filings, notices and coverage refresh on their own.</p>
     </Mod>
   )
 }

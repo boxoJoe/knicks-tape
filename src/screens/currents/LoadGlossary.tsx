@@ -4,8 +4,9 @@
 import { useMemo, useState } from 'react'
 import type { LoadDocket } from '../../data/currents-loads'
 import { areaName, LOAD_AREAS, type LoadArea } from '../../data/large-loads'
-import { LOAD_TERMS, termId, type LoadTerm } from '../../data/load-glossary'
+import { LOAD_TERMS, TERMS_READ, termId, type LoadTerm } from '../../data/load-glossary'
 import type { LoadTerms } from '../../data/load-terms'
+import { byHand } from './planning-parts'
 
 type Sort = 'az' | 'region' | 'most'
 interface Entry { id: string; x: LoadTerm; used: LoadDocket[]; areas: LoadArea[] }
@@ -98,7 +99,7 @@ export function Glossary({ dockets, area, terms, find, setFind, show }: {
             </div>
           ))}
           {!q && hits.length > FIRST + 5 && <button className="cur-follow" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${hits.length} terms`}</button>}
-          <p className="cur-note">Plain explanations, not the legal definitions. Each filing’s own wording is what counts. The build checks which open filings use each term, so the list changes as cases open and close.</p>
+          <p className="cur-note">Plain explanations, not the legal definitions. {byHand(TERMS_READ, 'Written')}. Each filing’s own wording is what counts. The build checks which open filings use each term, so the list changes as cases open and close.</p>
         </>
       )}
     </section>

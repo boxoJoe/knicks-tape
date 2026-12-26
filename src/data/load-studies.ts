@@ -13,6 +13,8 @@ export const SPP_MISSOURI = 'https://psc.mo.gov/CMSInternetData/Agenda%20Present
 
 // ---------- MISO ----------
 export interface Round { name: string; asked: number; mw: number; approved: number; shown: number; study: number }
+/** When MISO's slides and SPP's meeting deck and reports were read. */
+export const STUDIES_READ = '2026-12-25'
 /** Read from MISO's statistics of November 3, 2026, which list every request. */
 export const EPR_AS_OF = '2026-11-03'
 export const EPR_ROUNDS: Round[] = [

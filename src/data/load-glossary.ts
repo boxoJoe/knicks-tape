@@ -28,6 +28,8 @@ const p = (t: string, d: string, more: More = {}): LoadTerm => ({ t, d, ...more 
 
 export const termId = (x: LoadTerm) => (x.in ? `${x.t}@${x.in.join('+')}` : x.t)
 
+/** When the explanations were written. */
+export const TERMS_READ = '2026-12-25'
 export const LOAD_TERMS: LoadTerm[] = [
   // ---------- the law and how a FERC case runs ----------
   a('FERC', 'Federal Energy Regulatory Commission', 'The federal agency that regulates interstate electricity transmission and wholesale power sales. Every case on this list is waiting on it.'),

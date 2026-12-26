@@ -6,7 +6,7 @@ import { BAAJA, LAW_ACTORS, LAW_BOARD, lawAction, type LawActor, type LawDate, t
 import { useCycles } from '../../data/planning-state'
 import { ExtLink } from '../register/parts'
 import { useWidth } from './parts'
-import { dayText, regionName } from './planning-parts'
+import { byHand, dayText, regionName } from './planning-parts'
 
 /** Same three hues as the project colors, checked for color-blind separation on both themes. */
 const KIND_COLOR: Record<StepKind, string> = { study: 'light-dark(#0891b2, #0e9bbd)', input: 'light-dark(#c2570c, #e07b1f)', decide: 'light-dark(#7c5cd6, #8f74e8)' }
@@ -272,7 +272,7 @@ export function Board({ value, pick, law, detail }: { value: string; pick: (id: 
           })}
         </section>
       ))}
-      <p className="cur-note">Tap a region for its dates, documents and filings, or a BAAJA date for what the law requires. A red line across a region is a date for FERC to act, and a blue one is a date for the region itself. Each one says when its dates were read and links the source. A month with no day is as exact as the source.</p>
+      <p className="cur-note">Tap a region for its dates, documents and filings, or a BAAJA date for what the law requires. A red line across a region is a date for FERC to act, and a blue one is a date for the region itself. Each one links its sources. A month with no day is as exact as the source.</p>
     </div>
   )
 }
@@ -313,7 +313,7 @@ export function Steps({ region, law }: { region: string; law: (id: string) => vo
       {c.after && <div className="cur-after"><strong>After that: <ExtLink href={c.after.u}>{c.after.t}</ExtLink></strong><p>{c.after.what}</p></div>}
       {c.meets && meeting && <p>The <ExtLink href={c.meets.u}>{c.meets.t}</ExtLink> meets next on {dayText(meeting)}, then about once a month.</p>}
       {region === 'ERCOT' && <p className="cur-note">FERC’s Order No. 1920 and BAAJA’s planning sections do not cover ERCOT.</p>}
-      <p className="cur-note">Read on {dayText(c.read ?? CYCLES_READ)} from {c.sources.map((s, i) => <span key={s.u}>{i > 0 && '; '}<ExtLink href={s.u}>{s.t}</ExtLink></span>)}.{region === 'ERCOT' && ' The Batch Zero and Batch 1 dates update when ERCOT posts new ones.'}</p>
+      <p className="cur-note">{byHand(c.read ?? CYCLES_READ)}, from {c.sources.map((s, i) => <span key={s.u}>{i > 0 && '; '}<ExtLink href={s.u}>{s.t}</ExtLink></span>)}.{region === 'ERCOT' && ' The Batch Zero and Batch 1 dates update when ERCOT posts new ones.'}</p>
     </div>
   )
 }
