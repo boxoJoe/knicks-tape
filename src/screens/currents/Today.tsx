@@ -457,7 +457,7 @@ export function CurrentsToday({ open, activeId, wide, go }: { open: (s: Story) =
   )
 }
 
-/** Right-hand column on the wide layout: the newest stories and the beat. */
+/** Right-hand column on the wide layout: the newest stories and the wire (Bluesky posts). */
 export function CurrentsRail({ go, open }: { go: (r: string) => void; open: (s: Story) => void }) {
   const app = useApp()
   const stories = useCurrentsStories()
@@ -481,7 +481,7 @@ export function CurrentsRail({ go, open }: { go: (r: string) => void; open: (s: 
         </ul>
       </Mod>
       {app.feed.posts.length > 0 && (
-        <Mod title="The beat" action={<button className="reg-more" onClick={() => go('cur-beat')}>All posts</button>}>
+        <Mod title="The wire" action={<button className="reg-more" onClick={() => go('cur-beat')}>All posts</button>}>
           <div className="posts">{app.feed.posts.slice(0, 4).map((p) => <PostRow key={p.id} p={p} />)}</div>
         </Mod>
       )}

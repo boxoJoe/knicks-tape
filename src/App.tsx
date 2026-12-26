@@ -198,7 +198,7 @@ const CURRENTS_NAV: NavItem[] = [
   { id: 'cur-baaja', label: 'BAAJA', icon: 'capitol', title: 'What BAAJA requires' },
   { id: 'cur-loads', label: 'Large loads', short: 'Loads', icon: 'plug', title: 'Large loads' },
   { id: 'cur-news', label: 'News', icon: 'wire', title: 'News' },
-  { id: 'cur-beat', label: 'The beat', icon: 'chat', title: 'The beat' },
+  { id: 'cur-beat', label: 'The wire', icon: 'chat', title: 'The wire' },
   { id: 'cur-saved', label: 'Saved', icon: 'saved', title: 'Saved' },
   { id: 'cur-sources', label: 'Settings', icon: 'sources', title: 'Settings' },
 ]
