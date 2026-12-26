@@ -2,11 +2,12 @@
 // cycle on one timeline with the federal dates, and one region in detail), the planned
 // transmission projects, the formula rate cases, and the news.
 import { useMemo, useState } from 'react'
-import { ORDER_1920_SCHEDULE_URL, PLANNING_REGIONS, type PlanningRegion } from '../../data/currents'
+import { ORDER_1920_READ, ORDER_1920_SCHEDULE_URL, PLANNING_REGIONS, type PlanningRegion } from '../../data/currents'
 import { documentUrl } from '../../data/currents-hot'
 import { openCase } from '../../data/currents-rates'
 import type { PlanDoc, PlanningData } from '../../data/planning'
 import { handoff, usePlanning, useRates, type PlanView } from '../../data/planning-state'
+import { CYCLES_READ } from '../../data/planning-cycles'
 import type { Story } from '../../data/types'
 import { useApp } from '../../state'
 import { ago } from '../../lib/time'
@@ -14,7 +15,7 @@ import { ExtLink, Mod, outletOf, StoryList } from '../register/parts'
 import { fmtDay, useCurrentsStories, useWidth } from './parts'
 import { useArrive } from './arrive'
 import { Board, NextUp, PLACE, Steps } from './PlanBoard'
-import { dayText, regionName } from './planning-parts'
+import { byHand, dayText, regionName } from './planning-parts'
 import { PlanProjects } from './PlanProjects'
 import { RateDesk } from './RateCases'
 
@@ -158,11 +159,11 @@ function Overview({ planning, stories, open, show, go }: { go: (r: string) => vo
       <NextUp pick={pick} law={showLaw} />
       {beside ? (
         <div className="cur-pbx">
-          <Mod title="Where each region stands"><Board value={sel} pick={(id) => id && setSel(id)} law={showLaw} /></Mod>
+          <Mod title="Where each region stands" note={byHand(CYCLES_READ)}><Board value={sel} pick={(id) => id && setSel(id)} law={showLaw} /></Mod>
           <Mod title={PLACE[sel] ?? regionName(sel)}>{detail(sel)}</Mod>
         </div>
       ) : (
-        <Mod title="Where each region stands"><Board value={sel} pick={setSel} law={showLaw} detail={detail} /></Mod>
+        <Mod title="Where each region stands" note={byHand(CYCLES_READ)}><Board value={sel} pick={setSel} law={showLaw} detail={detail} /></Mod>
       )}
       <div>
         <Mod title="Just posted" note={planning.updatedAt ? `Study documents from the regions’ own pages, read ${ago(planning.updatedAt)} ago` : 'Loading…'}>
@@ -181,7 +182,7 @@ function Overview({ planning, stories, open, show, go }: { go: (r: string) => vo
           </div>
         </Mod>
       </div>
-      <p className="cur-note">Order No. 1920 dates are <ExtLink href={ORDER_1920_SCHEDULE_URL}>FERC’s schedule</ExtLink>; extensions are granted from time to time, so check the docket. Filing status comes from FERC’s eLibrary.</p>
+      <p className="cur-note">Order No. 1920 dates are <ExtLink href={ORDER_1920_SCHEDULE_URL}>FERC’s schedule</ExtLink>, read by hand and current as of {dayText(ORDER_1920_READ)}; extensions are granted from time to time, so check the docket. Filing status comes from FERC’s eLibrary.</p>
     </div>
   )
 }

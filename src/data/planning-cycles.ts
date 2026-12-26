@@ -235,6 +235,8 @@ export const CYCLES: Cycle[] = [
 
 // ---------- the Bipartisan American Affordability and Jobs Act ----------
 export const BAAJA_SIGNED = '2026-12-03'
+/** When the dates below, and who has to act on each, were last read against the law's text. */
+export const BAAJA_READ = '2026-12-25'
 export const BAAJA_LAW_URL = 'https://www.ferc.gov/sites/default/files/2026-12/BILLS-119hr2347eas.pdf'
 export const BAAJA_FERC_URL = 'https://www.ferc.gov/BAAJA'
 /** region: every planning region FERC oversees (all but ERCOT). operator: the grid operators among them. nation: agencies only. */

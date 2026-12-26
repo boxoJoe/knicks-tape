@@ -8,7 +8,7 @@ import { docketUrl } from '../../data/currents'
 import { documentUrl } from '../../data/currents-hot'
 import { LOAD_STATUS, undecided, type LoadDocket } from '../../data/currents-loads'
 import { areaName, FERC_DAYS, LOAD_AREAS, LOAD_DOCKETS, LOAD_STATE, LOAD_TOPICS, loadStanding, LOADS_READ, loadStepEnd, STUDY_ROWS, type LoadArea, type LoadTopic } from '../../data/large-loads'
-import { EPR_AS_OF, EPR_LARGE, EPR_ROUNDS, MISO_EPR, SPP_DONE, SPP_NOV, SPP_PORTAL, SPP_READ, type SppStudies } from '../../data/load-studies'
+import { EPR_AS_OF, EPR_LARGE, EPR_ROUNDS, MISO_EPR, SPP_DONE, SPP_NOV, SPP_PORTAL, SPP_READ, STUDIES_READ, type SppStudies } from '../../data/load-studies'
 import { FILINGS_READ, LOAD_FILINGS } from '../../data/load-filings'
 import { changes, dead, liveItems, standing, watched, type LiveItem, type LiveStep, type LoadDates, type Standing } from '../../data/load-dates'
 import { endOf, startOf, type StepKind } from '../../data/planning-cycles'
@@ -20,7 +20,7 @@ import { Mod } from '../register/parts'
 import { DocLink, DocsProvider } from './DocView'
 import { Glossary } from './LoadGlossary'
 import { useWidth } from './parts'
-import { dayText } from './planning-parts'
+import { byHand, dayText } from './planning-parts'
 
 /** The planning board's hues, checked for color-blind separation on both themes. */
 const KIND: Record<StepKind, string> = { study: 'light-dark(#0891b2, #0e9bbd)', input: 'light-dark(#c2570c, #e07b1f)', decide: 'light-dark(#7c5cd6, #8f74e8)' }
@@ -340,7 +340,7 @@ function Running({ area, spp, checked, open }: { area: LoadArea | ''; spp?: SppS
           </button>
           <p className="key"><span><i className="a" />Approved</span><span><i className="b" />Results ready</span><span><i className="c" />In study</span></p>
           <button className="cur-follow" onClick={() => open({ item: 'miso-epr' })}>See the {EPR_LARGE.length} largest loads</button>
-          <p className="cur-note">Counted from <DocLink href={MISO_EPR} title="MISO’s review statistics">MISO’s Nov 3 slides</DocLink>. MISO also met on December 8, but no slides from that meeting were found. Two newer study tracks, for all large loads and for loads paired with generation, wait on FERC.</p>
+          <p className="cur-note">Counted from <DocLink href={MISO_EPR} title="MISO’s review statistics">MISO’s Nov 3 slides</DocLink>, read by hand on {dayText(STUDIES_READ)}. MISO also met on December 8, but no slides from that meeting were found. Two newer study tracks, for all large loads and for loads paired with generation, wait on FERC.</p>
         </section>
       )}
       {area !== 'MISO' && (
@@ -359,7 +359,7 @@ function Running({ area, spp, checked, open }: { area: LoadArea | ''; spp?: SppS
             </>
           )}
           <button className="cur-follow" onClick={() => open({ item: 'spp-hill' })}>See finished reports and dates</button>
-          <p className="cur-note">SPP studies each request on its own, not in rounds, and does not publish how many are still going. Study times are from <DocLink href={SPP_NOV} title="SPP’s large load meeting">its Nov 19 meeting</DocLink>. Requests are from <DocLink href={SPP_PORTAL} title="SPP’s study portal">its study portal</DocLink>, posted a month at a time{checked ? `, last checked ${since(checked)}` : ''}. They leave out loads studied before their power supply is lined up, which SPP lists only once a report is done.</p>
+          <p className="cur-note">SPP studies each request on its own, not in rounds, and does not publish how many are still going. Study times are from <DocLink href={SPP_NOV} title="SPP’s large load meeting">its Nov 19 meeting</DocLink>, read by hand on {dayText(STUDIES_READ)}. Requests are from <DocLink href={SPP_PORTAL} title="SPP’s study portal">its study portal</DocLink>, posted a month at a time{checked ? `, last checked ${since(checked)}` : ''}. They leave out loads studied before their power supply is lined up, which SPP lists only once a report is done.</p>
         </section>
       )}
     </div>
@@ -379,7 +379,7 @@ function EprList() {
         ))}
       </ul>
       <button className="cur-follow" onClick={() => setAll(!all)}>{all ? 'Fewer' : `All ${EPR_LARGE.length} of 500 MW or more`}</button>
-      <p className="cur-note">As of {dayText(EPR_AS_OF)}. Places are the states or zones MISO lists.</p>
+      <p className="cur-note">MISO’s figures as of {dayText(EPR_AS_OF)}, read by hand on {dayText(STUDIES_READ)}. Places are the states or zones MISO lists.</p>
     </div>
   )
 }
@@ -399,7 +399,7 @@ function SppReports({ spp }: { spp?: SppStudies }) {
           )
         })}
       </ul>
-      <p className="cur-note">SPP has said 12 studies are finished, so most reports are not posted here.</p>
+      <p className="cur-note">SPP has said 12 studies are finished, so most reports are not posted here. Names and sizes were read by hand on {dayText(STUDIES_READ)}.</p>
     </div>
   )
 }
@@ -625,7 +625,7 @@ function ItemCard({ i, all, by, dates, open }: { i: LiveItem; all: LiveItem[]; b
         </div>
       )}
       {see && <button className="cur-follow" onClick={() => open({ item: see.id })}>See also: {see.name}</button>}
-      <p className="cur-note">From {i.sources.map((s, n) => <span key={s.u}>{n > 0 && '; '}<DocLink href={s.u} title={s.t}>{s.t}</DocLink></span>)}. Written on {dayText(LOADS_READ)}. {w.auto > 0 ? `${w.auto === w.ahead ? (w.auto === 1 ? 'Its coming date updates' : 'All its coming dates update') : `${w.auto} of its ${w.ahead} coming dates update`} when ${i.area === 'ERCOT' ? 'ERCOT posts a new schedule' : i.id === 'bpa' ? 'Bonneville posts new workshop slides' : 'the operator files a new one'}${checked ? `, last checked ${since(checked)}` : ''}.` : w.ahead > 0 ? 'Its dates do not update on their own.' : ''}</p>
+      <p className="cur-note">From {i.sources.map((s, n) => <span key={s.u}>{n > 0 && '; '}<DocLink href={s.u} title={s.t}>{s.t}</DocLink></span>)}. {byHand(i.read ?? LOADS_READ)}. {w.auto > 0 ? `${w.auto === w.ahead ? (w.auto === 1 ? 'Its coming date updates' : 'All its coming dates update') : `${w.auto} of its ${w.ahead} coming dates update`} when ${i.area === 'ERCOT' ? 'ERCOT posts a new schedule' : i.id === 'bpa' ? 'Bonneville posts new workshop slides' : 'the operator files a new one'}${checked ? `, last checked ${since(checked)}` : ''}.` : w.ahead > 0 ? 'Its dates do not update on their own.' : ''}</p>
     </>
   )
 }
@@ -677,7 +677,7 @@ function DocketBody({ x, all, open, go }: { x: LoadDocket; all: LiveItem[]; open
         <button className={mine ? 'cur-follow on' : 'cur-follow'} aria-pressed={mine} onClick={() => toggleDocket(x.docket)}>{mine ? 'Following' : 'Follow docket'}</button>
         <button className="cur-follow" onClick={() => { handoff.ferc = x.docket; go('cur-dockets') }}>Open in FERC dockets</button>
       </div>
-      <p className="cur-note">{LOAD_FILINGS[x.docket] && `Summary written from the filing on ${dayText(FILINGS_READ)}. `}Status, deadlines and counts are read from FERC’s eLibrary.</p>
+      <p className="cur-note">{LOAD_FILINGS[x.docket] && `${byHand(FILINGS_READ, 'Summary written')}. `}Status, deadlines and counts are read from FERC’s eLibrary.</p>
     </>
   )
 }
@@ -772,11 +772,11 @@ export function LargeLoads({ go }: { go: (r: string) => void }) {
       {!items.length ? <p className="cur-note">Nothing on file for this pairing. Try all topics.</p>
         : view === 'region' ? <Board items={items} every={every} all={!area} by={by} sel={item?.id} open={open} only={setArea} />
         : <ByDate items={items} dockets={dockets} by={by} open={open} sel={item?.id} />}
-      <p className="cur-note">FERC’s answer to a filing is needed by the start date it asks for. When FERC accepts or rejects one, its dates change here on their own. ERCOT answers to the Texas PUC instead. ERCOT’s and Bonneville’s slide decks and the operators’ FERC filings are checked for new dates several times a day.</p>
+      <p className="cur-note">FERC’s answer to a filing is needed by the start date it asks for. When FERC accepts or rejects one, its dates change here on their own. ERCOT answers to the Texas PUC instead. ERCOT’s and Bonneville’s slide decks and the operators’ FERC filings are checked for new dates several times a day. The rest was read by hand and is current as of {dayText(LOADS_READ)}.</p>
     </Mod>
   )
   const studies = (
-    <Mod title="How long a study takes" note="Shortest first">
+    <Mod title="How long a study takes" note={`Shortest first. ${byHand(LOADS_READ)}`}>
       <Studies area={area} items={every} open={open} />
     </Mod>
   )
