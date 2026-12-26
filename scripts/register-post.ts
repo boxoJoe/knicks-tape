@@ -49,7 +49,8 @@ const posts = (snap.posts ?? []).filter((p) => !offbeat(p.text))
 
 // 2. the archive
 const hadArchive = existsSync(CACHE + 'register-archive.json')
-const old = read<{ stories: Story[] }>(CACHE + 'register-archive.json', { stories: [] }).stories
+// (a source taken out of the app takes its stories with it; they would be credited to another outlet)
+const old = read<{ stories: Story[] }>(CACHE + 'register-archive.json', { stories: [] }).stories.filter((s) => sourceById(s.sourceId).id === s.sourceId)
 const firstSeen = new Map(old.map((s) => [s.id, s.seenAt]))
 const byId = new Map<string, Story>()
 const age = (s: Story) => now - new Date(s.publishedAt).getTime()
