@@ -28,14 +28,13 @@ export interface Sheet {
   from: string[]
 }
 
-/** FT, WSJ, Politico and AP lead, in the order Joe asked for (2026-12-24). */
+/** The order Joe asked for: FT, WSJ, Politico and AP lead (2026-12-24), Axios moved up among them (2026-12-25). */
 export const SHEETS: Sheet[] = [
   { id: 'ft', name: 'FirstFT', tab: 'FT', outlet: 'Financial Times', url: 'https://www.ft.com', edition: 'r-sheet-ft', pick: /^FirstFT:/, from: ['r-ft'] },
   { id: 'wsj', name: 'WSJ Politics', tab: 'WSJ Politics', outlet: 'The Wall Street Journal', url: 'https://www.wsj.com/politics', edition: 'r-sheet-wsj', pick: /WSJ Politics Newsletter/i, before: 9, from: ['r-wsj-pol'] },
+  { id: 'axios', name: 'Axios AM', tab: 'Axios', outlet: 'Axios', url: 'https://www.axios.com/newsletters/axios-am', live: true, from: ['r-axios'] },
   { id: 'politico', name: 'Playbook', tab: 'Politico', outlet: 'Politico', url: 'https://www.politico.com/newsletters/playbook', edition: 'r-sheet-playbook', from: ['r-politico', 'r-politico-hill'] },
   { id: 'ap', name: 'Morning Wire', tab: 'AP', outlet: 'The Associated Press', url: 'https://apnews.com/newsletters', pick: /\/newsletter\/morning-wire\//, eve: true, from: ['r-ap'] },
-  { id: 'economist', name: 'The World in Brief', tab: 'Economist', outlet: 'The Economist', url: 'https://www.economist.com/the-world-in-brief', edition: 'r-sheet-economist', eve: true, from: ['r-economist', 'r-econ-us', 'r-econ-fin', 'r-econ-leaders', 'r-econ-briefing'] },
-  { id: 'axios', name: 'Axios AM', tab: 'Axios', outlet: 'Axios', url: 'https://www.axios.com/newsletters/axios-am', live: true, from: ['r-axios'] },
   { id: 'nyt', name: 'The Morning', tab: 'NYT', outlet: 'The New York Times', url: 'https://www.nytimes.com/newsletters', edition: 'r-sheet-nyt', from: ['r-nyt-pol'] },
   { id: 'punchbowl', name: 'Punchbowl News AM', tab: 'Punchbowl', outlet: 'Punchbowl News', url: 'https://punchbowl.news', from: ['r-punchbowl'] },
   { id: 'hill', name: 'Morning Report', tab: 'The Hill', outlet: 'The Hill', url: 'https://thehill.com/newsletters/morning-report/', edition: 'r-sheet-hill', from: ['r-hill'] },
