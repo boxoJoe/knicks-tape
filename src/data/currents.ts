@@ -330,10 +330,12 @@ export interface DocketInfo {
   note: string
   tags: string[]
 }
+/** When the notes below were written. They change only by hand. */
+export const DOCKETS_READ = '2026-12-20'
 export const DOCKETS: DocketInfo[] = [
   { docket: 'RM26-4', title: 'Interconnection of large loads', note: 'The rulemaking DOE asked FERC to open in October 2025. In June 2026 FERC answered with show-cause orders to PJM, MISO, SPP, CAISO, ISO-NE and NYISO and kept this docket open; the operators filed responses in November 2026.', tags: ['large loads', 'data centers'] },
-  { docket: 'ER27-531', title: 'PJM large-load tariff and Fast Energization', note: 'PJM tariff changes for large loads after the show-cause order. Comments were due Jan 15, 2027.', tags: ['PJM', 'large loads'] },
-  { docket: 'ER27-520', title: 'PJM owners: large and co-located load costs', note: 'PJM transmission owners on cost allocation and recovery for large and co-located loads. Comments were due Jan 15, 2027.', tags: ['PJM', 'large loads'] },
+  { docket: 'ER27-531', title: 'PJM large-load tariff and Fast Energization', note: 'PJM tariff changes for large loads after the show-cause order. The comment deadline is Jan 15, 2027.', tags: ['PJM', 'large loads'] },
+  { docket: 'ER27-520', title: 'PJM owners: large and co-located load costs', note: 'PJM transmission owners on cost allocation and recovery for large and co-located loads. The comment deadline is Jan 15, 2027.', tags: ['PJM', 'large loads'] },
   { docket: 'ER27-522', title: 'PJM operating rules for large computational loads', note: 'Operational requirements for large computing loads in PJM.', tags: ['PJM', 'large loads'] },
   { docket: 'EL25-49', title: 'PJM co-location', note: 'FERC’s show-cause proceeding on serving large loads co-located at PJM generating plants.', tags: ['PJM', 'co-location'] },
   { docket: 'RM21-17', title: 'Order No. 1920: long-term transmission planning', note: 'Long-term regional transmission planning and cost allocation. Planning regions file compliance on staggered dates through June 2027 (Planning tab).', tags: ['transmission', 'planning'] },
@@ -355,6 +357,8 @@ export interface PlanningRegion {
   secondNote?: string
   words: RegExp
 }
+/** When the filing deadlines below were read from FERC's schedule. */
+export const ORDER_1920_READ = '2026-12-20'
 export const ORDER_1920_SCHEDULE_URL = 'https://www.ferc.gov/news-events/news/order-no-1920-compliance-filings-schedule'
 export const PLANNING_REGIONS: PlanningRegion[] = [
   { id: 'SERTP', name: 'Southeastern RTP (SERTP)', market: false, area: 'Southeast: Southern Company, TVA and neighboring utilities', site: 'https://www.southeasternrtp.com', first: '2026-12-12', second: '2027-02-12', words: /\bsertp\b|southeastern regional transmission|southern company|\btva\b|tennessee valley/i },

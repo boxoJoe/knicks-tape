@@ -11,7 +11,7 @@
 // eLibrary into currents-loads.json (see currents-loads.ts). Comment deadlines, requested start
 // dates and what FERC has done come from there, never from here.
 import { documentUrl } from './currents-hot.ts'
-import { MISO_EPR, MISO_EPR_RULES, MISO_ERAS, SPP_MISSOURI, SPP_NOV, SPP_PORTAL, SPP_STAGES } from './load-studies.ts'
+import { MISO_EPR, MISO_EPR_RULES, MISO_ERAS, SPP_MISSOURI, SPP_NOV, SPP_PORTAL, SPP_STAGES, STUDIES_READ } from './load-studies.ts'
 import { BAAJA_LAW_URL, endOf, startOf, type LooseDay, type StepKind } from './planning-cycles.ts'
 
 export const LOADS_READ = '2026-12-24'
@@ -69,6 +69,8 @@ export interface LoadItem {
   /** another item to read beside this one */
   see?: string
   sources: { t: string; u: string }[]
+  /** when it was read, if later than the rest */
+  read?: string
 }
 
 // ---------- sources used more than once ----------
@@ -236,7 +238,7 @@ export const LOAD_ITEMS: LoadItem[] = [
   },
   // ---------- MISO ----------
   {
-    id: 'miso-epr', area: 'MISO', topic: 'connect', name: 'Expedited reviews running now (EPR)', state: 'force',
+    id: 'miso-epr', read: STUDIES_READ, area: 'MISO', topic: 'connect', name: 'Expedited reviews running now (EPR)', state: 'force',
     what: 'How MISO studies the grid work for new large loads today. Utilities send requests in rounds, and a round starts at least every other month. MISO checks each one for reliability problems, shows the results at a public meeting, and approves it after five business days for comments.',
     facts: [['In the three latest rounds', '46 requests, 18,656 MW of new load'], ['As of Nov 3, 2026', '5 approved, 5 with results ready, 36 in study'], ['Who can ask', 'Transmission owners only'], ['What follows it', 'The Large Load Project Review, if FERC accepts it']],
     steps: [
@@ -257,7 +259,7 @@ export const LOAD_ITEMS: LoadItem[] = [
     sources: [{ t: 'MISO’s filing, ER27-526', u: MISO_LLPR }],
   },
   {
-    id: 'miso-eras', area: 'MISO', topic: 'adequacy', name: 'Fast generator studies (ERAS)', state: 'force',
+    id: 'miso-eras', read: STUDIES_READ, area: 'MISO', topic: 'adequacy', name: 'Fast generator studies (ERAS)', state: 'force',
     what: 'A temporary fast lane for power plants that MISO’s utilities need soon, with one study period a quarter. It studies generation, not the loads themselves. FERC let MISO run it four months longer, through 2027.',
     facts: [['Applications by Jul 8, 2026', '64 projects, 31 GW, 70% gas'], ['Agreements done or nearly done', '40 projects, 19 GW'], ['Most it will take', '68 projects, 15 a quarter'], ['Places left', '8, for areas with retail choice']],
     steps: [
@@ -313,7 +315,7 @@ export const LOAD_ITEMS: LoadItem[] = [
   },
   // ---------- SPP ----------
   {
-    id: 'spp-hill', area: 'SPP', topic: 'connect', name: 'High impact load study (HILL)', state: 'force',
+    id: 'spp-hill', read: STUDIES_READ, area: 'SPP', topic: 'connect', name: 'High impact load study (HILL)', state: 'force',
     what: 'A large load gets its study within 90 days, and generation built to serve it goes through its own process within 150.',
     facts: [['Finished by Nov 19, 2026', '12 studies, 111 days on average'], ['What slowed them', 'Changes of scope, and bad or missing stability data'], ['If a study fails the electrical transient screen', '4 to 6 more months'], ['In Missouri by August', '11 requests, 3,871 MW'], ['Who must use it', '10 MW at 69 kV or below, 50 MW above'], ['Load study', '90 days'], ['With generation', '150 days in all'], ['Requests', 'Taken at any time, with no rounds']],
     steps: [

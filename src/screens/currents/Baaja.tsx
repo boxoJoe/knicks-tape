@@ -8,14 +8,14 @@ import { forDate, LAW_PARTS, passageOf, sectionsOf, type BaajaData, type LawDoc,
 import { docketUrl, PLANNING_REGIONS } from '../../data/currents'
 import { documentUrl } from '../../data/currents-hot'
 import { BAAJA_TRACKERS } from '../../data/currents-quality'
-import { BAAJA, BAAJA_FERC_URL, BAAJA_LAW_URL, BAAJA_SIGNED, endOf, LAW_ACTORS, LAW_NOW, LAW_TOPICS, lawAction, lawChain, lawDate, order1920For, startOf, type LawActor, type LawDate, type LawTopic } from '../../data/planning-cycles'
+import { BAAJA, BAAJA_FERC_URL, BAAJA_LAW_URL, BAAJA_READ, BAAJA_SIGNED, endOf, LAW_ACTORS, LAW_NOW, LAW_TOPICS, lawAction, lawChain, lawDate, order1920For, startOf, type LawActor, type LawDate, type LawTopic } from '../../data/planning-cycles'
 import { handoff, useBaaja, useLawText } from '../../data/planning-state'
 import type { Story } from '../../data/types'
 import { ago } from '../../lib/time'
 import { ExtLink, Mod } from '../register/parts'
 import { useCurrentsStories, useWidth } from './parts'
 import { ActorPill, ACTORS, daysTo, GROUPS, lanes, PLACE, type Mark } from './PlanBoard'
-import { dayText, regionName } from './planning-parts'
+import { byHand, dayText, regionName } from './planning-parts'
 
 const DAY = 864e5
 // ---------- the timeline ----------
@@ -315,7 +315,7 @@ export function Baaja({ open, activeId }: { open: OpenStory; activeId?: string }
   const item = (id: string, x: { law?: LawDate; when: string; sub: string; title: string; text: string; meta: string; past?: boolean }): ReactNode => <Item key={id} id={id} {...x} open={opened.includes(id)} toggle={() => toggle(id)} data={data} story={open} activeId={activeId} />
   return (
     <div className="screen cur-bj">
-      <Mod title="Every date on one timeline" note={<>Its planning, interconnection, permit, rate and market deadlines. The law is the Bipartisan American Affordability and Jobs Act, signed December 3, 2026. <ExtLink href={BAAJA_FERC_URL}>FERC’s page</ExtLink></>}>
+      <Mod title="Every date on one timeline" note={<>Its planning, interconnection, permit, rate and market deadlines. The law is the Bipartisan American Affordability and Jobs Act, signed December 3, 2026. <ExtLink href={BAAJA_FERC_URL}>FERC’s page</ExtLink>. {byHand(BAAJA_READ)}.</>}>
         <LawBoard value={picked} pick={pick} topic={topic} setTopic={setTopic} region={region} setRegion={setRegion} read={read} />
       </Mod>
       <Mod title={topic ? `${{ ...LAW_TOPICS, ...LAW_ACTORS }[topic]}: ${shown.length} dates` : `All ${shown.length} dates`} note="Open one for the law’s own words, the news about it and what has been filed at FERC." action={topic && <button className="reg-more" onClick={() => setTopic('')}>Show all {BAAJA.length}</button>}>
