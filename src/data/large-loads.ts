@@ -14,7 +14,7 @@ import { documentUrl } from './currents-hot.ts'
 import { MISO_EPR, MISO_EPR_RULES, MISO_ERAS, SPP_MISSOURI, SPP_NOV, SPP_PORTAL, SPP_STAGES, STUDIES_READ } from './load-studies.ts'
 import { BAAJA_LAW_URL, endOf, startOf, type LooseDay, type StepKind } from './planning-cycles.ts'
 
-export const LOADS_READ = '2026-12-24'
+export const LOADS_READ = '2026-12-27'
 
 export type LoadArea = 'ERCOT' | 'PJM' | 'MISO' | 'SPP' | 'CAISO' | 'NYISO' | 'ISONE' | 'US' | 'OUT'
 export const LOAD_AREAS: [LoadArea, string][] = [['ERCOT', 'ERCOT'], ['PJM', 'PJM'], ['MISO', 'MISO'], ['SPP', 'SPP'], ['CAISO', 'CAISO'], ['NYISO', 'NYISO'], ['ISONE', 'ISO-NE'], ['OUT', 'Outside the markets'], ['US', 'National']]
@@ -115,6 +115,9 @@ const TRISTATE_ORDER = documentUrl('20260814-3083')
 const BPA_NOV = 'https://www.bpa.gov/-/media/Aep/transmission/grid-access-transformation/Nov-18-Workshop-Presentation.pdf'
 const BPA_DEC = 'https://www.bpa.gov/-/media/Aep/transmission/grid-access-transformation/Dec16-17-Workshop-Presentation.pdf'
 const DUKE_NC = 'https://www.selc.org/wp-content/uploads/2026/10/2026-10-06-Duke-Energy-LLT-Settlement.pdf'
+const DUKE_ORDER = 'https://gcn.com/north-carolina-duke-energy-rate-hikes/23418/'
+const DUKE_WUNC = 'https://www.wunc.org/2026-11-18/nc-regulators-approve-new-rates-for-data-centers-in-rate-hike-plan'
+const DUKE_WLOS = 'https://wlos.com/news/local/nc-regulators-approve-duke-energy-rate-increases-data-center-protections'
 
 export const LOAD_ITEMS: LoadItem[] = [
   // ---------- ERCOT: the Texas PUC decides here, not FERC ----------
@@ -229,8 +232,8 @@ export const LOAD_ITEMS: LoadItem[] = [
   },
   {
     id: 'pjm-ops', area: 'PJM', topic: 'reliability', name: 'Computing load operating rules', state: 'asked',
-    what: 'Operating requirements for sites whose load runs through power electronics, so that they do not all drop off at once when voltage dips. PJM would report on them every year.',
-    facts: [['Who is covered', '25 MW or more of computing load'], ['Spared', 'Sites already agreed, being built or running']],
+    what: 'Operating requirements for sites whose load runs through power electronics, so that they do not all drop off at once when voltage dips.',
+    facts: [['Who is covered', '25 MW or more of computing load'], ['Sites already agreed, being built or running', 'Covered, with at least a year to comply']],
     steps: [],
     dockets: ['ER27-522'],
     see: 'nerc',
@@ -315,7 +318,7 @@ export const LOAD_ITEMS: LoadItem[] = [
   },
   // ---------- SPP ----------
   {
-    id: 'spp-hill', read: STUDIES_READ, area: 'SPP', topic: 'connect', name: 'High impact load study (HILL)', state: 'force',
+    id: 'spp-hill', read: '2026-12-25', area: 'SPP', topic: 'connect', name: 'High impact load study (HILL)', state: 'force',
     what: 'A large load gets its study within 90 days, and generation built to serve it goes through its own process within 150.',
     facts: [['Finished by Nov 19, 2026', '12 studies, 111 days on average'], ['What slowed them', 'Changes of scope, and bad or missing stability data'], ['If a study fails the electrical transient screen', '4 to 6 more months'], ['In Missouri by August', '11 requests, 3,871 MW'], ['Who must use it', '10 MW at 69 kV or below, 50 MW above'], ['Load study', '90 days'], ['With generation', '150 days in all'], ['Requests', 'Taken at any time, with no rounds']],
     steps: [
@@ -408,7 +411,7 @@ export const LOAD_ITEMS: LoadItem[] = [
   {
     id: 'isone-load', area: 'ISONE', topic: 'connect', name: 'Large load study process', state: 'asked',
     what: 'A regional process: apply to the ISO, meet within weeks, then a 90-day impact study. Loads with a utility study agreement before June 2027 stay under the old rules.',
-    facts: [['Who must use it', '50 MW or more at 60 kV or above'], ['Impact study', '90 days'], ['Extra analysis, if needed', '120 days'], ['Facilities study, optional', '90 days']],
+    facts: [['Who must use it', '50 MW or more above 60 kV'], ['Impact study', '90 days'], ['Extra analysis, if needed', '120 days'], ['Facilities study, optional', '90 days']],
     steps: [{ from: '2027-06-01', t: 'Applications start', k: 'input', key: true, u: ISONE_FILING }],
     dockets: ['ER27-484', 'EL26-72'],
     see: 'isone-service',
@@ -450,15 +453,16 @@ export const LOAD_ITEMS: LoadItem[] = [
     sources: [{ t: 'FERC’s Aug 14 order', u: TRISTATE_ORDER }],
   },
   {
-    id: 'duke-nc', area: 'OUT', topic: 'service', name: 'Duke’s North Carolina tariff', state: 'asked',
-    what: 'A settlement on Duke’s large load tariff before North Carolina’s regulators, not FERC. What the commission did with it since was not confirmed.',
-    facts: [['Dockets', 'E-7 Sub 1329, E-2 Sub 1380'], ['Asked to start', 'Jan 1, 2027']],
+    id: 'duke-nc', area: 'OUT', topic: 'service', name: 'Duke’s North Carolina tariff', state: 'force',
+    what: 'North Carolina’s regulators, not FERC, approved a separate rate schedule for data centers in Duke’s two rate cases. How to assign some transmission costs, and how to work out the charge for power plants left without a customer, are still to be settled.',
+    facts: [['Who is covered', 'Data centers over 50 MW'], ['Shortest contract', '10 to 15 years, and 15 above 100 MW'], ['Minimum bill', '75% of contracted demand'], ['Dockets', 'E-7 Sub 1329, E-2 Sub 1380']],
     steps: [
       { from: '2026-10-06', t: 'Settlement signed', k: 'decide', u: DUKE_NC },
-      { from: '2027-01-01', t: 'Asked to start', k: 'decide', soft: true, key: true, u: DUKE_NC },
+      { from: '2026-11-16', t: 'State commission approves the rates', k: 'decide', u: DUKE_ORDER },
+      { from: '2027-01-01', t: 'Duke’s new rates start', k: 'decide', note: 'The reports give this date for Duke’s new rates as a whole, not for the data center schedule by itself.', key: true, u: DUKE_WLOS },
     ],
     see: 'tristate',
-    sources: [{ t: 'The settlement, Oct 6, 2026', u: DUKE_NC }],
+    sources: [{ t: 'GCN on the Nov 16 orders', u: DUKE_ORDER }, { t: 'WUNC, Nov 18, 2026', u: DUKE_WUNC }, { t: 'WLOS on the start date', u: DUKE_WLOS }, { t: 'The settlement, Oct 6, 2026', u: DUKE_NC }],
   },
   // ---------- national ----------
   {

@@ -201,7 +201,7 @@ function DocketFocus({ docket, stories, hot, open, close }: { docket: string; st
   return (
     <Mod title={docket} note="Everything here on this docket" action={<button className="reg-more" onClick={close}>Close</button>}>
       <DocketCard v={v} hot={hot} open={open} full />
-      {DOCKETS.some((x) => x.docket === docket) && <p className="cur-note">{byHand(DOCKETS_READ, 'Description written')}.</p>}
+      {DOCKETS.some((x) => x.docket === docket) && <p className="cur-note">{byHand(DOCKETS_READ, 'Description checked')}.</p>}
       {rate && <ul className="cur-rates"><CaseRow c={rate} /></ul>}
     </Mod>
   )
@@ -254,7 +254,7 @@ function DocketCards({ stories, open, hot }: { stories: Story[]; hot: HotData; o
       <div className="cur-dockets">
         {ranked.map((v) => <DocketCard key={v.d.docket} v={v} hot={hot} open={open} heat={sort !== 'list'} />)}
       </div>
-      <p className="cur-note">{byHand(DOCKETS_READ, 'Docket descriptions written')}. Filings, notices and coverage refresh on their own.</p>
+      <p className="cur-note">{byHand(DOCKETS_READ, 'Docket descriptions checked')}. Filings, notices and coverage refresh on their own.</p>
     </Mod>
   )
 }

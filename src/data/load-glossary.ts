@@ -28,8 +28,8 @@ const p = (t: string, d: string, more: More = {}): LoadTerm => ({ t, d, ...more 
 
 export const termId = (x: LoadTerm) => (x.in ? `${x.t}@${x.in.join('+')}` : x.t)
 
-/** When the explanations were written. */
-export const TERMS_READ = '2026-12-25'
+/** When the explanations were last checked. */
+export const TERMS_READ = '2026-12-27'
 export const LOAD_TERMS: LoadTerm[] = [
   // ---------- the law and how a FERC case runs ----------
   a('FERC', 'Federal Energy Regulatory Commission', 'The federal agency that regulates interstate electricity transmission and wholesale power sales. Every case on this list is waiting on it.'),
@@ -80,6 +80,7 @@ export const LOAD_TERMS: LoadTerm[] = [
   a('CEC', 'California Energy Commission', 'California’s energy planning agency. Its demand forecast feeds CAISO’s transmission plan.'),
   a('CPUC', 'California Public Utilities Commission', 'The state agency that regulates California’s investor-owned utilities, including their retail rates.'),
   a('NYPSC', 'New York Public Service Commission', 'The state agency that regulates New York’s utilities and sets their delivery rates.', { re: 'New York (?:State )?Public Service Commission' }),
+  a('PSC', 'Public Service Commission', 'The name many states give the agency that regulates their utilities.'),
   a('NYDPS', 'New York State Department of Public Service', 'The staff agency that works for New York’s Public Service Commission.'),
   a('NYSRC', 'New York State Reliability Council', 'Sets reliability rules for New York that can be stricter than the national ones, including how much spare capacity the state needs.'),
   a('NPCC', 'Northeast Power Coordinating Council', 'NERC’s regional arm for New York, New England and eastern Canada.'),
@@ -141,7 +142,7 @@ export const LOAD_TERMS: LoadTerm[] = [
   a('APPA', 'American Public Power Association', 'The trade group for city-owned and other public utilities.'),
   a('NRECA', 'National Rural Electric Cooperative Association', 'The trade group for electric co-ops.'),
   a('TAPS', 'Transmission Access Policy Study Group', 'A group of utilities that depend on other companies’ transmission lines.'),
-  a('CEBA', 'Clean Energy Buyers Association', 'A trade group for large companies that buy clean power, including many tech companies.'),
+  a('CEBA', 'Corporate Energy Buyers Association', 'A trade group for large companies that buy clean power, including many tech companies. Until 2026 its filings used the name Clean Energy Buyers Association.', { re: '(?:corporate|clean) energy buyers association' }),
   a('ELCON', 'Electricity Consumers Resource Council', 'A trade group for large industrial electricity users.'),
   a('ECA', 'Electricity Customer Alliance', 'A group that speaks for large and small electricity customers on grid policy.', { re: 'Electricity Customers? Alliance' }),
   a('IECA', 'Industrial Energy Consumers of America', 'A trade group for manufacturers that use a lot of energy.'),
@@ -312,9 +313,11 @@ export const LOAD_TERMS: LoadTerm[] = [
   a('BRP', 'Baseline Reliability Project', 'A MISO transmission project needed to meet reliability standards, paid for by the local zone.', { in: ['MISO'], re: 'baseline reliability projects?' }),
   a('STAR', 'Short-Term Assessment of Reliability', 'New York’s quarterly check for reliability problems in the next five years.', { re: 'short-term assessment of reliability' }),
   a('RNA', 'Reliability Needs Assessment', 'New York’s look ahead, every two years, for reliability problems in later years.', { re: 'reliability needs assessment' }),
+  a('CLLOW', 'Co-Located Load Order Workshop', 'The public meetings where PJM explained how it would answer FERC’s orders on large and co-located loads.'),
   a('LTRA', 'Long-Term Reliability Assessment', 'NERC’s yearly report on whether each region will have enough power for the next ten years.', { re: 'long-term reliability assessments?' }),
   a('LTLF', 'Long-Term Load Forecasting', 'MISO’s outlook for electricity demand many years ahead.', { re: 'long-term load forecast(?:ing|s)?' }),
   a('CELT', 'Capacity, Energy, Loads and Transmission Report', 'ISO New England’s yearly forecast of demand and supply.'),
+  a('TPBPM', 'Transmission Planning Business Practices Manual', 'MISO’s how-to guide for planning its grid. It holds details of the large load review that are not in the tariff.'),
   a('BPM', 'Business Practices Manual', 'A grid operator’s how-to guide. It holds details that do not need FERC’s approval, which is why critics fight over what belongs in it.', { re: 'business practices? manuals?' }),
   a('GETs', 'Grid-Enhancing Technologies', 'Equipment and software that squeeze more out of existing lines, such as sensors that raise a line’s limit in cool weather. They can be faster than building.', { also: 'GETs?', re: 'grid[- ]enhancing technolog(?:y|ies)' }),
   a('ATTs', 'Alternative Transmission Technologies', 'A list of newer equipment FERC says must be considered in studies, including advanced wires and power flow controls.', { re: 'alternative transmission technolog(?:y|ies)' }),

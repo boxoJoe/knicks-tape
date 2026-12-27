@@ -99,7 +99,7 @@ export function Glossary({ dockets, area, terms, find, setFind, show }: {
             </div>
           ))}
           {!q && hits.length > FIRST + 5 && <button className="cur-follow" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${hits.length} terms`}</button>}
-          <p className="cur-note">Plain explanations, not the legal definitions. {byHand(TERMS_READ, 'Written')}. Each filing’s own wording is what counts. The build checks which open filings use each term, so the list changes as cases open and close.</p>
+          <p className="cur-note">Plain explanations, not the legal definitions. {byHand(TERMS_READ, 'Checked')}. Each filing’s own wording is what counts. The build checks which open filings use each term, so the list changes as cases open and close.</p>
         </>
       )}
     </section>
