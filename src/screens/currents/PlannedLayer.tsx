@@ -13,7 +13,7 @@ interface Hit { title: string; sub?: string; rows?: [string, string][]; link?: {
 const isDark = () => document.documentElement.dataset.theme === 'dark' || (document.documentElement.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
 const paint = (s: TxStatus) => TX_COLOR[s].match(/#\w{6}/g)![isDark() ? 1 : 0]
 
-function cardOf(list: PlacedProject[]): Hit {
+export function cardOf(list: PlacedProject[]): Hit {
   const p = list[0]
   if (list.length === 1)
     return {
