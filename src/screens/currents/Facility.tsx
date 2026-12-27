@@ -3,7 +3,7 @@
 // and the stories and FERC filings that name it or its owner.
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { isoById, type IsoId } from '../../data/currents'
-import { kvText, nearest, plain, searchAtlas, shortName, type Atlas, type Facility, type Kind, type Line, type LngLat, type Sub } from '../../data/currents-atlas'
+import { kvText, nearest, plain, searchAtlas, shortName, type Atlas, type Details, type Facility, type Kind, type Line, type LngLat, type Sub } from '../../data/currents-atlas'
 import { priceColor, pricePoint, reactorSite } from '../../data/currents-grid'
 import { usePersistent } from '../../lib/storage'
 import { useApp } from '../../state'
@@ -16,7 +16,7 @@ export const kvColor = (v = 0) => (v >= 550 ? '#00a5b3' : v >= 310 ? '#B54EB2' :
 const SUB_TYPE: Record<string, string> = { t: 'Transmission substation', d: 'Distribution substation', g: 'Generation substation', i: 'Industrial substation', r: 'Railway substation', x: 'Overhead to underground transition', s: 'Switching station', c: 'Converter station', p: 'Compensation station' }
 export const gridName = (id: string) => isoById(id)?.short ?? id
 
-export const kindOf = (f: Facility) => (f.kind === 'sub' ? (SUB_TYPE[f.type] ?? 'Substation') : f.kind === 'line' ? (f.underground ? 'Underground line' : 'Transmission line') : `${f.fuel ? f.fuel[0].toUpperCase() + f.fuel.slice(1) : 'Power'} plant`)
+export const kindOf = (f: Facility) => (f.kind === 'sub' ? (SUB_TYPE[f.type] ?? 'Substation') : f.kind === 'line' ? (f.underground ? 'Underground line' : 'Transmission line') : `${f.fuel ? f.fuel[0].toUpperCase() + f.fuel.slice(1).replace(/_/g, ' ') : 'Power'} plant`)
 export const titleOf = (f: Facility) => (f.kind === 'sub' ? shortName(f.name) : f.name)
 export const sizeOf = (f: Facility) => (f.kind === 'plant' ? (f.mw >= 1 ? `${Math.round(f.mw).toLocaleString()} MW` : '') : kvText(f.kv))
 export const Dot = ({ f }: { f: Facility }) => <i className={`cur-fd ${f.kind}`} style={{ background: f.kind === 'plant' ? (FUEL_COLOR[f.fuel] ?? '#84cc16') : kvColor(f.kv[0]) }} aria-hidden="true" />
@@ -188,6 +188,48 @@ function NearPrice({ iso, at }: { iso: IsoId; at: LngLat }) {
 /** A company's name without its legal ending: a filing is its own only when the applicant line carries that whole name. */
 const ownerName = (s: string) => plain(s.split(';')[0]).replace(/( (inc|llc|lp|co|corp|corporation|company))+$/, '').replace(/^the /, '')
 
+/** The constraints and outages placed at a facility. */
+export function liveAt(f: Facility, live: LiveItem[]) {
+  const ends = f.kind === 'line' ? f.ends : f.kind === 'sub' ? [f.i] : []
+  // on a line: something placed at both its ends, or at the one end it has; at a substation: anything there
+  return live.filter((x) => (f.kind === 'line' && ends.length > 1 && x.subs.length > 1 ? x.subs.every((n) => ends.includes(n)) : x.subs.some((n) => ends.includes(n))))
+}
+export function HereNow({ list }: { list: LiveItem[] }) {
+  if (!list.length) return null
+  return (
+    <section className="cur-fac-live">
+      <h3>Happening here now</h3>
+      <ul>
+        {list.slice(0, 8).map((x, n) => (
+          <li key={n} className={x.kind}>
+            <b>{x.kind === 'c' ? 'Binding' : 'Out'}</b>
+            <span>
+              {x.name}
+              <small>{x.note}{x.guess ? ' · matched from a shortened station code' : ''}</small>
+            </span>
+            <em>{x.value}</em>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+/** The first facts on a facility's card: whose it is, where, how long, what it joins. */
+export function basicRows(atlas: Atlas, f: Facility, details: Details | null): [string, string][] {
+  const iso = isoById(f.grid)?.id
+  return [
+    ...(f.owner ? [['Owner or operator', f.owner.replace(/;/g, ', ')] as [string, string]] : []),
+    ['Where', [f.state, f.grid ? `${gridName(f.grid)}${iso ? '' : ' (non-market)'}` : ''].filter(Boolean).join(', ')],
+    ...(f.kind === 'line' ? [['Mapped length', `${f.miles.toLocaleString()} miles`] as [string, string]] : []),
+    ...(f.kind === 'line' && f.circuits ? [['Circuits', String(f.circuits)] as [string, string]] : []),
+    ...(f.kind === 'line' && f.ref.length ? [['Line number', f.ref.join(', ').replace(/;/g, ', ')] as [string, string]] : []),
+    ...(f.kind === 'line' && f.ends.length ? [[f.ends.length > 1 ? 'Substations' : 'Substation at one end', f.ends.map((e) => shortName(atlas.subs[e].name)).join(' and ')] as [string, string]] : []),
+    ...(f.kind === 'line' ? lineRows(details, f) : f.kind === 'sub' ? subDetail(details, f.osm) : []),
+    ...(f.kind === 'plant' && f.since ? [['In service since', f.since] as [string, string]] : []),
+    ...(f.kind === 'plant' && f.eia ? [['EIA plant number', f.eia] as [string, string]] : []),
+  ]
+}
+
 export function FacilityCard({ atlas, f, live, onPick, onClose, go }: { atlas: Atlas; f: Facility; live: LiveItem[]; onPick: (f: Facility) => void; onClose: () => void; go: (r: string) => void }) {
   const { cur } = useApp()
   const stories = useCurrentsStories()
@@ -196,11 +238,7 @@ export function FacilityCard({ atlas, f, live, onPick, onClose, go }: { atlas: A
   const [all, setAll] = useState(false)
   useEffect(() => setAll(false), [f])
   const iso = isoById(f.grid)?.id
-  const mine = useMemo(() => {
-    const ends = f.kind === 'line' ? f.ends : f.kind === 'sub' ? [f.i] : []
-    // on a line: something placed at both its ends, or at the one end it has; at a substation: anything there
-    return live.filter((x) => (f.kind === 'line' && ends.length > 1 && x.subs.length > 1 ? x.subs.every((n) => ends.includes(n)) : x.subs.some((n) => ends.includes(n))))
-  }, [f, live])
+  const mine = useMemo(() => liveAt(f, live), [f, live])
   const lines = useMemo(() => (f.kind === 'sub' ? [...(atlas.linesAt.get(f.i) ?? [])].sort((a, b) => (b.kv[0] ?? 0) - (a.kv[0] ?? 0) || b.miles - a.miles) : []), [atlas, f])
   const plants = useMemo(() => nearest(atlas.plants.filter((p) => p.mw >= 20 && !(f.kind === 'plant' && p.i === f.i)), f.at, 15, 6).sort((a, b) => b.x.mw - a.x.mw), [atlas, f])
   const nearSubs = useMemo(() => (f.kind === 'plant' ? nearest(atlas.subs.filter((s) => (s.kv[0] ?? 0) >= 60), f.at, 10, 5) : []), [atlas, f])
@@ -218,17 +256,7 @@ export function FacilityCard({ atlas, f, live, onPick, onClose, go }: { atlas: A
     return cur.filings.filter((x) => ` ${plain(x.applicant)} `.includes(` ${name} `)).slice(0, 4)
   }, [cur.filings, f.owner])
   const alerts = cur.alerts.filter((a) => a.states.includes(f.state))
-  const facts: [string, string][] = [
-    ...(f.owner ? [['Owner or operator', f.owner.replace(/;/g, ', ')] as [string, string]] : []),
-    ['Where', [f.state, f.grid ? `${gridName(f.grid)}${iso ? '' : ' (non-market)'}` : ''].filter(Boolean).join(', ')],
-    ...(f.kind === 'line' ? [['Mapped length', `${f.miles.toLocaleString()} miles`] as [string, string]] : []),
-    ...(f.kind === 'line' && f.circuits ? [['Circuits', String(f.circuits)] as [string, string]] : []),
-    ...(f.kind === 'line' && f.ref.length ? [['Line number', f.ref.join(', ').replace(/;/g, ', ')] as [string, string]] : []),
-    ...(f.kind === 'line' && f.ends.length ? [[f.ends.length > 1 ? 'Substations' : 'Substation at one end', f.ends.map((e) => shortName(atlas.subs[e].name)).join(' and ')] as [string, string]] : []),
-    ...(f.kind === 'line' ? lineRows(details, f) : f.kind === 'sub' ? subDetail(details, f.osm) : []),
-    ...(f.kind === 'plant' && f.since ? [['In service since', f.since] as [string, string]] : []),
-    ...(f.kind === 'plant' && f.eia ? [['EIA plant number', f.eia] as [string, string]] : []),
-  ]
+  const facts = basicRows(atlas, f, details)
   const osmType = { n: 'node', w: 'way', r: 'relation' }[f.osm[0]]
   const lineRow = (l: Line) => {
     const far = l.ends.filter((e) => !(f.kind === 'sub' && e === f.i)).map((e) => shortName(atlas.subs[e].name))
@@ -269,23 +297,7 @@ export function FacilityCard({ atlas, f, live, onPick, onClose, go }: { atlas: A
         </div>
       </header>
 
-      {mine.length > 0 && (
-        <section className="cur-fac-live">
-          <h3>Happening here now</h3>
-          <ul>
-            {mine.slice(0, 8).map((x, n) => (
-              <li key={n} className={x.kind}>
-                <b>{x.kind === 'c' ? 'Binding' : 'Out'}</b>
-                <span>
-                  {x.name}
-                  <small>{x.note}{x.guess ? ' · matched from a shortened station code' : ''}</small>
-                </span>
-                <em>{x.value}</em>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <HereNow list={mine} />
       {!mine.length && iso && f.kind !== 'plant' && <p className="cur-fac-calm">No binding constraint or posted outage names this {f.kind === 'line' ? 'line' : 'substation'} right now{cur.isos[iso]?.outages.length ? '' : ` (${gridName(iso)}’s transmission outages are not posted openly)`}.</p>}
       {reactors.length > 0 && (
         <div className="cur-kpis">

@@ -8,11 +8,11 @@ import { useFleet } from '../../data/planning-state'
 import { FUEL_COLOR } from './Facility'
 import { dayText } from './planning-parts'
 
-const fuelOfTech = (t: string) => (/nuclear/i.test(t) ? 'nuclear' : /solar/i.test(t) ? 'solar' : /wind/i.test(t) ? 'wind' : /batter|storage|flywheel/i.test(t) ? 'battery' : /hydro/i.test(t) ? 'hydro' : /coal/i.test(t) ? 'coal' : /gas|petroleum/i.test(t) ? 'gas' : 'other')
-const mwOf = (l: Unit[]) => l.reduce((n, u) => n + u.nameplate, 0)
+export const fuelOfTech = (t: string) => (/nuclear/i.test(t) ? 'nuclear' : /solar/i.test(t) ? 'solar' : /wind/i.test(t) ? 'wind' : /batter|storage|flywheel/i.test(t) ? 'battery' : /hydro/i.test(t) ? 'hydro' : /coal/i.test(t) ? 'coal' : /gas|petroleum/i.test(t) ? 'gas' : 'other')
+export const mwOf = (l: Unit[]) => l.reduce((n, u) => n + u.nameplate, 0)
 const when = (s: string) => (s.length === 7 ? dayText(s) : s)
 
-function cardOf(p: FleetPlant, month: string) {
+export function comingCard(p: FleetPlant, month: string) {
   const byTech = new Map<string, Unit[]>()
   for (const u of p.planned) byTech.set(u.tech, [...(byTech.get(u.tech) ?? []), u])
   const due = [...new Set(p.planned.map((u) => u.on).filter(Boolean))].sort()
@@ -42,7 +42,7 @@ export function ComingPlants({ map, ready }: { map: RefObject<MlMap | null>; rea
     () =>
       list.map((p) => {
         const big = [...p.planned].sort((a, b) => b.nameplate - a.nameplate)[0]
-        return { type: 'Feature', properties: { mw: mwOf(p.planned), color: FUEL_COLOR[fuelOfTech(big.tech)] ?? '#84cc16', hit: JSON.stringify(cardOf(p, data!.month)) }, geometry: { type: 'Point', coordinates: p.at } }
+        return { type: 'Feature', properties: { mw: mwOf(p.planned), color: FUEL_COLOR[fuelOfTech(big.tech)] ?? '#84cc16', hit: JSON.stringify(comingCard(p, data!.month)) }, geometry: { type: 'Point', coordinates: p.at } }
       }),
     [list, data],
   )

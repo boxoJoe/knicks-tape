@@ -16,6 +16,7 @@ import { ExtLink } from '../register/parts'
 import { Diagnosis, StressBadge, useDiagnosis } from './Diagnosis'
 import { FacilityCard, FUEL_COLOR, kindOf, MapSearch, titleOf, type LiveItem } from './Facility'
 import { ComingPlants } from './ComingPlants'
+import { InView, useInView, viewOf, type View } from './InView'
 import { PlannedLayer } from './PlannedLayer'
 import { fmtClock, fmtDay, fmtGW, fmtPrice, fmtShadow, nowValue, valueAt } from './parts'
 
@@ -154,6 +155,10 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
   const [wide, setWide] = useState(false)
   const [side, setSide] = useState(false)
   const [keyOn, setKeyOn] = useState(false)
+  // what's in my view: the stretch of map on screen, once it is close enough to list
+  const [view, setView] = useState<View | null>(null)
+  const [listing, setListing] = useState(false)
+  const found = useInView(atlas, view)
   useEffect(() => {
     if (!wide) return
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && !(e.target instanceof HTMLInputElement) && setWide(false)
@@ -161,6 +166,7 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
     return () => document.removeEventListener('keydown', esc)
   }, [wide])
   const picked = useRef<Facility | null>(null)
+  const listTop = useRef(0)
   const drawn = useRef<unknown[]>([])
   const focusRef = useRef(focus)
   focusRef.current = focus
@@ -251,6 +257,8 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
       map.on('moveend', () => {
         if (!map) return
         const zoom = map.getZoom()
+        const b = map.getBounds()
+        setView(viewOf([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]))
         if (zoom >= 4.8) {
           const c = map.getCenter()
           const id = regionAt([c.lng, c.lat])
@@ -293,6 +301,16 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
   function open(f: Facility, fly = true) {
     setHit(null)
     setFacility(f)
+    mark(f, fly)
+    // side by side, the card starts from its top; stacked, the search box and map stay in view with the card beneath
+    if (card.current) {
+      if (!facility) listTop.current = card.current.scrollTop
+      card.current.scrollTop = 0
+    }
+    if (fly) requestAnimationFrame(() => col.current?.scrollIntoView({ block: 'start' }))
+  }
+  /** Light a facility up on the map. */
+  function mark(f: Facility, fly: boolean) {
     const map = mapRef.current
     const point = (at: LngLat, main: boolean) => ({ type: 'Feature', properties: { main }, geometry: { type: 'Point', coordinates: at } })
     const draw = (features: unknown[]) => (map?.getSource('picked') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features } as unknown as Parameters<GeoJSONSource['setData']>[0])
@@ -312,14 +330,16 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
         settled((m) => m.fitBounds([[Math.min(...x), Math.min(...y)], [Math.max(...x), Math.max(...y)]], { padding: 46, duration: 900, maxZoom: 12 }))
       }, () => {})
     picked.current = f
-    // side by side, the card starts from its top; stacked, the search box and map stay in view with the card beneath
-    if (card.current) card.current.scrollTop = 0
-    if (fly) requestAnimationFrame(() => col.current?.scrollIntoView({ block: 'start' }))
   }
   const close = () => {
+    setFacility(null)
+    unmark()
+    // back to the list where it was left
+    if (listing) requestAnimationFrame(() => card.current && (card.current.scrollTop = listTop.current))
+  }
+  const unmark = () => {
     picked.current = null
     drawn.current = []
-    setFacility(null)
     ;(mapRef.current?.getSource('picked') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: [] })
   }
   // arriving from search: open the facility asked for, and go to it again once the street map has loaded and reset the view
@@ -359,6 +379,23 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
     mapRef.current?.fitBounds([[-124.8, 24.5], [-66.9, 49.4]], { padding: 14, duration: 600 })
   }
 
+  /** Goes in to about 20 miles across, where nearly everywhere reads as a list. */
+  const closer = () => {
+    const m = mapRef.current
+    if (m) m.easeTo({ zoom: view ? m.getZoom() + Math.max(0.6, Math.log2(view.miles / 20)) : Math.max(m.getZoom() + 1, 10), duration: 700 })
+  }
+  const list = () => {
+    setHit(null)
+    if (facility) close()
+    if (listing && !facility) {
+      unmark()
+      return setListing(false)
+    }
+    // too much on screen to read as a list: go in closer first
+    if (found.crowded) closer()
+    setListing(true)
+    if (!wide) requestAnimationFrame(() => col.current?.scrollIntoView({ block: 'start' }))
+  }
   const widen = () => {
     setWide(!wide)
     setSide(false)
@@ -502,7 +539,7 @@ const daTxt = p.da !== undefined && Number.isFinite(p.da) ? `<em>DA ${fmtPrice(p
         : [{ l: 'under', c: missColor(-5) }, { l: 'on forecast', c: missColor(0) }, { l: '+2%', c: missColor(2) }, { l: '+4%', c: missColor(5) }, { l: '+8%', c: missColor(9) }]
 
   return (
-    <div className={`screen cur-mapscreen${facility && atlas ? ' reading' : ''}${wide ? ' wide' : ''}${wide && (side || (facility && atlas)) ? ' beside' : ''}`}>
+    <div className={`screen cur-mapscreen${atlas && (facility || listing) ? ' reading' : ''}${wide ? ' wide' : ''}${wide && (side || (atlas && (facility || listing))) ? ' beside' : ''}`}>
       <div className="cur-mapcol" ref={col}>
         <MapSearch atlas={atlas} failed={atlasFailed} near={() => { const m = mapRef.current; return m && m.getZoom() > 5 ? [m.getCenter().lng, m.getCenter().lat] : undefined }} onPick={(f) => open(f)} />
         <div className="cur-maptools">
@@ -518,7 +555,7 @@ const daTxt = p.da !== undefined && Number.isFinite(p.da) ? `<em>DA ${fmtPrice(p
             <button className={limitsOn ? 'chip on' : 'chip'} aria-pressed={limitsOn} onClick={() => setLimitsOn(!limitsOn)}>
               Constraints &amp; outages
             </button>
-            {wide && !facility && (
+            {wide && !facility && !listing && (
               <button className={side ? 'chip on' : 'chip'} aria-pressed={side} onClick={() => setSide(!side)}>
                 {iso ? `${isoById(iso)!.short} now` : region ? region.id : 'Where the stress is'}
               </button>
@@ -562,6 +599,11 @@ const daTxt = p.da !== undefined && Number.isFinite(p.da) ? `<em>DA ${fmtPrice(p
               </span>
             ))}
           </div>
+          {atlas && (view || listing) && (
+            <button className="cur-inview-go" aria-pressed={listing} onClick={list}>
+              {listing && !facility ? 'Close the list' : <>What’s in view{found.crowded ? '' : found.total ? <b>{found.total}</b> : null}</>}
+            </button>
+          )}
           {hit && (
             <div className="cur-maphit" role="dialog" aria-label={hit.title}>
               <button className="cur-maphit-x" onClick={() => setHit(null)} aria-label="Close">×</button>
@@ -599,6 +641,8 @@ const daTxt = p.da !== undefined && Number.isFinite(p.da) ? `<em>DA ${fmtPrice(p
       <aside className="cur-mapside" ref={card}>
         {facility && atlas ? (
           <FacilityCard atlas={atlas} f={facility} live={live} onPick={(f) => open(f)} onClose={close} go={go} />
+        ) : listing && atlas ? (
+          <InView atlas={atlas} view={view} found={found} live={live} onOpen={(f) => open(f, false)} onMark={(f) => (f ? mark(f, false) : unmark())} onCloser={closer} onClose={list} />
         ) : iso ? (
           <>
             <header className="cur-side-h" style={{ ['--iso' as string]: isoById(iso)!.color }}>

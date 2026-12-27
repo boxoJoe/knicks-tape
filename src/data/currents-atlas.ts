@@ -170,6 +170,40 @@ function milesToSegment(p: LngLat, a: LngLat, b: LngLat) {
   const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)))
   return Math.hypot(ax + t * dx, ay + t * dy) * MI
 }
+// ---------- what a stretch of map holds ----------
+/** west, south, east, north */
+export type Box = [number, number, number, number]
+export const inBox = (p: LngLat, b: Box) => p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3]
+/** Whether a path passes through a box, even where none of its points fall inside. */
+export function crosses(path: LngLat[], b: Box): boolean {
+  if (path.some((p) => inBox(p, b))) return true
+  for (let i = 1; i < path.length; i++) {
+    const [p, q] = [path[i - 1], path[i]]
+    let [from, to] = [0, 1]
+    for (const k of [0, 1] as const) {
+      const d = q[k] - p[k]
+      const [t1, t2] = [(b[k] - p[k]) / d, (b[k + 2] - p[k]) / d]
+      if (!d) {
+        if (p[k] < b[k] || p[k] > b[k + 2]) to = -1
+      } else {
+        from = Math.max(from, Math.min(t1, t2))
+        to = Math.min(to, Math.max(t1, t2))
+      }
+    }
+    if (from <= to) return true
+  }
+  return false
+}
+/** The lines that run through a box; `missing` when a state's routes did not load. */
+export async function linesIn(a: Atlas, b: Box): Promise<{ lines: Line[]; missing: boolean }> {
+  const mid: LngLat = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]
+  const reach = milesApart([b[0], b[1]], [b[2], b[3]]) / 2
+  const near = a.lines.filter((l) => milesApart(l.at, mid) <= l.miles + reach)
+  let missing = false
+  const hit = await Promise.all(near.map((l) => routeOf(l).then((parts) => parts.some((p) => crosses(p, b)), () => ((missing = true), false))))
+  return { lines: near.filter((_, i) => hit[i]), missing }
+}
+
 /** The atlas line running past a point: of the right voltage where that is known, and within reach miles. */
 export async function lineNear(a: Atlas, p: LngLat, reach: number, kv?: number): Promise<Line | null> {
   const near = a.lines.filter((l) => (!kv || !l.kv.length || l.kv.includes(kv)) && milesApart(l.at, p) <= l.miles + reach)
