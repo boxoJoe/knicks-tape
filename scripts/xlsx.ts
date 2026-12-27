@@ -35,7 +35,8 @@ const runs = (xml: string) => plain([...xml.replace(/<rPh[\s\S]*?<\/rPh>/g, '').
 const attr = (tag: string, name: string) => tag.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1]
 const column = (ref: string) => [...ref.replace(/\d+/g, '')].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1
 
-export function readXlsx(buf: Buffer): Sheet[] {
+/** `only`: read just the sheets whose name matches, where the workbook is big. */
+export function readXlsx(buf: Buffer, only?: RegExp): Sheet[] {
   const files = unzip(buf)
   // some programs write every tag with the prefix x:
   const text = (name: string) => files.get(name)?.toString('utf8').replace(/<(\/?)x:/g, '<$1') ?? ''
@@ -52,7 +53,7 @@ export function readXlsx(buf: Buffer): Sheet[] {
   const rels = new Map([...text('xl/_rels/workbook.xml.rels').matchAll(/<Relationship\b[^>]*>/g)].map((m) => [attr(m[0], 'Id') ?? '', attr(m[0], 'Target') ?? '']))
   const out: Sheet[] = []
   for (const m of text('xl/workbook.xml').matchAll(/<sheet\b[^>]*>/g)) {
-    if (/hidden/i.test(attr(m[0], 'state') ?? '')) continue
+    if (/hidden/i.test(attr(m[0], 'state') ?? '') || (only && !only.test(plain(attr(m[0], 'name') ?? '')))) continue
     const target = rels.get(attr(m[0], 'r:id') ?? '') ?? ''
     const xml = text(target.startsWith('/') ? target.slice(1) : `xl/${target}`)
     const rows: string[][] = []

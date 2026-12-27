@@ -8,9 +8,10 @@ import { priceColor, pricePoint, reactorSite } from '../../data/currents-grid'
 import { usePersistent } from '../../lib/storage'
 import { useApp } from '../../state'
 import { ExtLink } from '../register/parts'
+import { FacilityFacts, lineRows, subRows as subDetail, useDetails } from './FacilityFacts'
 import { fmtClock, fmtDay, fmtPrice, TimeChart, trackSeries, useCurrentsStories } from './parts'
 
-const FUEL_COLOR: Record<string, string> = { nuclear: '#a78bfa', coal: '#78716c', gas: '#f97316', oil: '#f97316', hydro: '#3b82f6', wind: '#22d3ee', solar: '#facc15', battery: '#ec4899' }
+export const FUEL_COLOR: Record<string, string> = { nuclear: '#a78bfa', coal: '#78716c', gas: '#f97316', oil: '#f97316', hydro: '#3b82f6', wind: '#22d3ee', solar: '#facc15', battery: '#ec4899' }
 export const kvColor = (v = 0) => (v >= 550 ? '#00a5b3' : v >= 310 ? '#B54EB2' : v >= 220 ? '#C73030' : v >= 132 ? '#B55D00' : v >= 52 ? '#8f7d0c' : '#64748b')
 const SUB_TYPE: Record<string, string> = { t: 'Transmission substation', d: 'Distribution substation', g: 'Generation substation', i: 'Industrial substation', r: 'Railway substation', x: 'Overhead to underground transition', s: 'Switching station', c: 'Converter station', p: 'Compensation station' }
 export const gridName = (id: string) => isoById(id)?.short ?? id
@@ -191,6 +192,7 @@ export function FacilityCard({ atlas, f, live, onPick, onClose, go }: { atlas: A
   const { cur } = useApp()
   const stories = useCurrentsStories()
   const wx = useWeather(f.at)
+  const details = useDetails()
   const [all, setAll] = useState(false)
   useEffect(() => setAll(false), [f])
   const iso = isoById(f.grid)?.id
@@ -222,6 +224,8 @@ export function FacilityCard({ atlas, f, live, onPick, onClose, go }: { atlas: A
     ...(f.kind === 'line' ? [['Mapped length', `${f.miles.toLocaleString()} miles`] as [string, string]] : []),
     ...(f.kind === 'line' && f.circuits ? [['Circuits', String(f.circuits)] as [string, string]] : []),
     ...(f.kind === 'line' && f.ref.length ? [['Line number', f.ref.join(', ').replace(/;/g, ', ')] as [string, string]] : []),
+    ...(f.kind === 'line' && f.ends.length ? [[f.ends.length > 1 ? 'Substations' : 'Substation at one end', f.ends.map((e) => shortName(atlas.subs[e].name)).join(' and ')] as [string, string]] : []),
+    ...(f.kind === 'line' ? lineRows(details, f) : f.kind === 'sub' ? subDetail(details, f.osm) : []),
     ...(f.kind === 'plant' && f.since ? [['In service since', f.since] as [string, string]] : []),
     ...(f.kind === 'plant' && f.eia ? [['EIA plant number', f.eia] as [string, string]] : []),
   ]
@@ -303,6 +307,8 @@ export function FacilityCard({ atlas, f, live, onPick, onClose, go }: { atlas: A
           </div>
         ))}
       </dl>
+
+      <FacilityFacts atlas={atlas} f={f} />
 
       {(wx || alerts.length > 0) && (
         <section>
@@ -388,7 +394,7 @@ export function FacilityCard({ atlas, f, live, onPick, onClose, go }: { atlas: A
         <ExtLink href={`https://openinframap.org/#13/${f.at[1]}/${f.at[0]}`}>Open Infrastructure Map</ExtLink>
         <ExtLink href={`https://www.google.com/maps/@${f.at[1]},${f.at[0]},900m/data=!3m1!1e3`}>Satellite</ExtLink>
       </p>
-      <p className="cur-note">Facility facts are from OpenStreetMap contributors (Overture Maps release {atlas.release}); a missing voltage or owner means nobody has recorded it. Grid footprints are approximate.</p>
+      <p className="cur-note">{f.osm.startsWith('eia:') ? 'This plant is not in the map’s own index, so its name, size and place are from EIA’s generator inventory. Lines and substations are' : 'Facility facts are'} from OpenStreetMap contributors (Overture Maps release {atlas.release}); a missing voltage or owner means nobody has recorded it. Grid footprints are approximate.</p>
     </article>
   )
 }

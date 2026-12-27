@@ -1,7 +1,8 @@
 // Currents' planning desk. Writes src/data/currents-planning.json (each region's
 // planning process: newest study documents and Order No. 1920 filings) and
 // src/data/currents-projects.json (every planned or under construction transmission
-// project the operators publish, placed at the substations it names).
+// project the operators publish, placed at the substations it names) and
+// src/data/currents-built.json (the finished ones, for the live map's line and substation cards).
 // Run by the scheduled GitHub build; no keys needed.
 //   node scripts/snapshot-currents-planning.ts
 //
@@ -12,13 +13,14 @@ import { unpackAtlas, lineBetween, milesApart, placeName, type Atlas, type Sub }
 import { localDay, RTO_APPLICANT, type IsoId } from '../src/data/currents.ts'
 import { dayAdd, librarySearch } from '../src/data/currents-hot.ts'
 import { caseStatus, rateTitle, RATE_STATUS, regionOf, utilityOf, type RateEvent } from '../src/data/currents-rates.ts'
-import { packProjects, parseCaisoProjects, parseErcotProjects, parseIsoneProjects, parseNorthernGridProjects, parseNyisoProjects, parsePjmProjects, parseScrtpProjects, parseSppProjects, unpackProjects, type PlacedProject, type PlanDoc, type PlanningData, type ProjectsFile, type Pt, type TxProject, type TxRead, type TxSource } from '../src/data/planning.ts'
+import { type BuiltFile, packProjects, parseCaisoProjects, parseErcotProjects, parseIsoneProjects, parseNorthernGridProjects, parseNyisoProjects, parsePjmProjects, parseScrtpProjects, parseSppProjects, unpackProjects, type PlacedProject, type PlanDoc, type PlanningData, type ProjectsFile, type Pt, type TxProject, type TxRead, type TxSource } from '../src/data/planning.ts'
 import { ask, parallel, UA, type Hit } from './elibrary.ts'
 import { pdfLines } from './pdf.ts'
 import { readXlsx, unzip } from './xlsx.ts'
 
 const OUT = new URL('../src/data/currents-planning.json', import.meta.url).pathname
 const OUT_PROJECTS = new URL('../src/data/currents-projects.json', import.meta.url).pathname
+const OUT_BUILT = new URL('../src/data/currents-built.json', import.meta.url).pathname
 const CACHE = new URL('../.cache/', import.meta.url).pathname
 mkdirSync(CACHE, { recursive: true })
 const read = <T,>(path: string, fallback: T): T => {
@@ -253,7 +255,7 @@ let atlas: Atlas | null = null
  * At the substations it names, or nowhere. A name shared by several substations, a match outside the
  * project's own states, or two ends too far apart for the voltage leave the project off the map.
  */
-function place(p: TxProject): Pt[] | undefined {
+function place(p: Pick<TxProject, 'region' | 'ends' | 'name' | 'states' | 'kv' | 'miles'>): Pt[] | undefined {
   if (!atlas) return
   const grid = GRID[p.region] as IsoId
   const names = p.ends?.length ? p.ends : [p.name]
@@ -274,9 +276,12 @@ function place(p: TxProject): Pt[] | undefined {
 const last = read<PlanningData | null>(OUT, null)
 const lastProjects = read<ProjectsFile | null>(OUT_PROJECTS, null)
 let projects: PlacedProject[] = lastProjects?.rows?.length ? unpackProjects(lastProjects) : []
+/** Finished work per list, only what could be placed: work nobody can be shown the site of is no use to the map. */
+const built: Record<string, BuiltFile['lists'][string]> = { ...(read<BuiltFile | null>(OUT_BUILT, null)?.lists ?? {}) }
+const HAS_BUILT = ['PJM', 'ERCOT', 'SPP', 'ISO-NE projects', 'ISO-NE asset condition']
 const lists: TxSource[] = [...(last?.lists ?? [])]
 const keyOf = (p: TxProject) => (p.region === 'ISONE' ? (p.id.startsWith('ACL') ? 'ISO-NE asset condition' : 'ISO-NE projects') : p.region)
-const stale = LISTS.filter((l) => (due(`list ${l.key}`, l.hours ?? 12) || !lists.some((x) => x.title === l.title)) && due(`tried ${l.key}`, 1))
+const stale = LISTS.filter((l) => (due(`list ${l.key}`, l.hours ?? 12) || !lists.some((x) => x.title === l.title) || (HAS_BUILT.includes(l.key) && !built[l.key])) && due(`tried ${l.key}`, 1))
 if (stale.length) {
   const raw = read<Parameters<typeof unpackAtlas>[0] | null>(new URL('../public/currents-atlas/index.json', import.meta.url).pathname, null)
   if (raw) atlas = unpackAtlas(raw)
@@ -290,6 +295,14 @@ await Promise.all(
     const had = projects.filter((p) => keyOf(p) === l.key).length
     if (r.read.projects.length < had * 0.5) return void log.push(`FAIL ${l.key}: only ${r.read.projects.length} projects (had ${had}); keeping the last list`)
     projects = [...projects.filter((p) => keyOf(p) !== l.key), ...r.read.projects.map((p) => ({ ...p, at: place(p) }))]
+    if (r.read.built?.length) {
+      const rows = r.read.built.flatMap((b): BuiltFile['lists'][string]['rows'] => {
+        const at = place(b)
+        return at ? [[b.id, b.name, b.owner ?? '', b.on, b.kv ?? 0, b.cost ?? 0, at.flat()]] : []
+      })
+      built[l.key] = { region: l.region, title: l.title, url: r.url, published: r.published, rows }
+      log.push(`ok   ${l.key}: ${r.read.built.length} finished, ${rows.length} placed`)
+    }
     const i = lists.findIndex((x) => x.title === l.title)
     const src: TxSource = { region: l.region, title: l.title, url: r.url, published: r.published, done: r.read.done, cancelled: r.read.cancelled }
     if (i < 0) lists.push(src)
@@ -365,6 +378,7 @@ if (touched) {
   projects.sort((a, b) => a.region.localeCompare(b.region) || order.indexOf(a.status) - order.indexOf(b.status) || a.id.localeCompare(b.id))
   writeFileSync(OUT_PROJECTS, JSON.stringify(packProjects(projects, now)))
 }
+if (touched) writeFileSync(OUT_BUILT, JSON.stringify({ updatedAt: now, lists: built } satisfies BuiltFile))
 writeFileSync(`${CACHE}currents-planning-seen.json`, JSON.stringify(seen))
 console.log(log.join('\n') || 'nothing due')
 console.log(`ok   Currents planning: ${projects.length} projects, ${projects.filter((p) => p.at).length} on the map`)

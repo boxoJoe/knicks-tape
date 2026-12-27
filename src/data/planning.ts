@@ -53,7 +53,7 @@ export const txStatus = (s: string): TxStatus | 'done' | 'cancelled' | null =>
   /cancel|withdrawn/i.test(s) ? 'cancelled' : /in.?service|complete/i.test(s) ? 'done' : /construction/i.test(s) ? 'building' : /planned/i.test(s) ? 'planned' : /proposed/i.test(s) ? 'proposed' : /concept/i.test(s) ? 'concept' : null
 
 /** ISO New England's RSP Project List or Asset Condition List: one row per project, the newest status and cost columns last. */
-export function parseIsoneProjects(rows: string[][], kind: 'RSP' | 'ACL'): { projects: TxProject[]; done: number; cancelled: number } {
+export function parseIsoneProjects(rows: string[][], kind: 'RSP' | 'ACL'): TxRead {
   const hi = rows.findIndex((r) => r.some((c) => /^Primary Driver/i.test(c)))
   if (hi < 0) throw new Error('no header row')
   const head = rows[hi].map((h) => h.replace(/\s+/g, ' ').trim())
@@ -62,16 +62,21 @@ export function parseIsoneProjects(rows: string[][], kind: 'RSP' | 'ACL'): { pro
   const c = { driver: 0, id: col(/^(Project|Asset Condition) ID$/i), state: col(/^State$/i), owner: col(/^Primary Equipment Owner/i), due: col(/In-Service/i), group: col(/^(Major Project|Asset Condition Grouping)$/i), name: col(/^(Project|Description)$/i), status: last(/^\w{3} ?-\d\d Status$/i), cost: last(/Estimated PTF Costs$/i) }
   if (c.id < 0 || c.name < 0 || c.status < 0) throw new Error(`columns moved: ${head.slice(0, 12).join(' | ')}`)
   const out: TxProject[] = []
+  const built: BuiltWork[] = []
   let done = 0
   let cancelled = 0
   for (const r of rows.slice(hi + 1)) {
     const st = txStatus(r[c.status] ?? '')
     if (st === 'done') done++
     else if (st === 'cancelled') cancelled++
-    if (!st || st === 'done' || st === 'cancelled' || !r[c.id]) continue
+    if (!st || st === 'cancelled' || !r[c.id]) continue
     const name = (r[c.name] || r[c.group] || '').replace(/\s+/g, ' ').trim()
     const money = Number((r[c.cost] ?? '').replace(/[$,\s]/g, ''))
     const note = (r[c.cost] ?? '').replace(/\s+/g, ' ')
+    if (st === 'done') {
+      if (/^\d{4}-\d\d-\d\d$/.test(r[c.due] ?? '')) built.push({ id: `${kind} ${r[c.id]}`, region: 'ISONE', name: tidy(name, 160), owner: r[c.owner] || undefined, states: (r[c.state] ?? '').split(/[^A-Z]+/).filter((x) => x.length === 2), on: r[c.due], kv: topKv(`${name} ${r[c.group] ?? ''}`), cost: money > 0 ? money : undefined })
+      continue
+    }
     out.push({
       id: `${kind} ${r[c.id]}`,
       region: 'ISONE',
@@ -87,7 +92,7 @@ export function parseIsoneProjects(rows: string[][], kind: 'RSP' | 'ACL'): { pro
       driver: r[c.driver] || undefined,
     })
   }
-  return { projects: out, done, cancelled }
+  return { projects: out, done, cancelled, built }
 }
 
 const tidy = (s: string | undefined, max = 220) => {
@@ -102,7 +107,26 @@ const usDay = (s: string | undefined) => {
   const m = s?.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/)
   return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : /^\d{4}-\d\d-\d\d$/.test(s ?? '') ? s : undefined
 }
-export interface TxRead { projects: TxProject[]; done: number; cancelled: number }
+/** Work the operator lists as finished: what the live map shows on a line's or substation's card. */
+export interface BuiltWork {
+  id: string
+  region: string
+  name: string
+  owner?: string
+  states: string[]
+  /** the day it went into service, as the operator gives it */
+  on: string
+  kv?: number
+  cost?: number
+  ends?: string[]
+  miles?: number
+}
+/** currents-built.json: finished work, by list. Each row: id, name, owner, in service, kV, cost, the substations it was placed at (lng, lat, ...). */
+export interface BuiltFile {
+  updatedAt: string
+  lists: Record<string, { region: string; title: string; url: string; published: string; rows: [string, string, string, string, number, number, number[]][] }>
+}
+export interface TxRead { projects: TxProject[]; done: number; cancelled: number; built?: BuiltWork[] }
 const STATES = /\b(AL|AZ|AR|CA|CO|CT|DE|DC|FL|GA|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\b/g
 const statesIn = (s: string | undefined) => [...new Set((s ?? '').match(STATES) ?? [])]
 /** Column finder over a header row: the first header that matches. */
@@ -119,7 +143,7 @@ const finder = (rows: string[][], first: RegExp) => {
 
 /** PJM's transmission construction status file (projectCostUpgrades.xml): baseline, supplemental and network upgrades. Costs are in millions. */
 export function parsePjmProjects(xml: string): TxRead {
-  const out: TxRead = { projects: [], done: 0, cancelled: 0 }
+  const out: TxRead & { built: BuiltWork[] } = { projects: [], done: 0, cancelled: 0, built: [] }
   const un = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(+n)).replace(/&amp;/g, '&')
   for (const m of xml.matchAll(/<Upgrade>([\s\S]*?)<\/Upgrade>/g)) {
     const f = (k: string) => un(m[1].match(new RegExp(`<${k}>([\\s\\S]*?)</${k}>`))?.[1] ?? '').trim()
@@ -128,10 +152,12 @@ export function parsePjmProjects(xml: string): TxRead {
     if (code === 'IS') out.done++
     else if (/^(cancelled|w)$/i.test(code)) out.cancelled++
     const status: TxStatus | null = /^UC/.test(code) ? 'building' : /^(EP|PL|On Hold)$/.test(code) ? 'planned' : code === 'Active' ? 'proposed' : null
-    if (!status) continue
-    const pct = Number(f('PercentComplete'))
     const cost = Number(f('CostEstimate'))
     const kv = f('Voltage').split(/[^\d.]+/).map(Number).filter((n) => n >= 34 && n <= 800)
+    const on = code === 'IS' ? usDay(f('ActualInServiceDate')) : undefined
+    if (on) out.built.push({ id: f('UpgradeId'), region: 'PJM', name: tidy(f('Description'), 160), owner: f('TransmissionOwner') || undefined, states: statesIn(f('State')), on, kv: kv.length ? Math.max(...kv) : undefined, cost: cost > 0 ? Math.round(cost * 1e6) : undefined, ends: f('Location').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 4) })
+    if (!status) continue
+    const pct = Number(f('PercentComplete'))
     out.projects.push({
       id: f('UpgradeId'),
       region: 'PJM',
@@ -153,15 +179,24 @@ export function parsePjmProjects(xml: string): TxRead {
 
 /** ERCOT's Transmission Project and Information Tracking workbook, public version (no costs in it). The people named in it are left out. */
 export function parseErcotProjects(sheets: { name: string; rows: string[][] }[]): TxRead {
-  const out: TxRead = { projects: [], done: 0, cancelled: 0 }
+  const out: TxRead & { built: BuiltWork[] } = { projects: [], done: 0, cancelled: 0, built: [] }
   for (const s of sheets) {
     const kind = s.name.match(/^(Future|Planned|Completed|Cancell?ed)TPIT/i)?.[1].toLowerCase()
     if (!kind) continue
     const { body, col } = finder(s.rows, /^ERCOT Project Number/i)
     if (kind[0] === 'c') {
       const n = body.filter((r) => r[0]).length
-      if (kind === 'completed') out.done += n
-      else out.cancelled += n
+      if (kind === 'completed') {
+        out.done += n
+        const c = { title: col(/^Project Title/i), from: col(/from. Location/i), to: col(/to. Location/i), owner: col(/^Transmission Owner \(/i), on: col(/^Actual In-Service/i), kv: col(/^Service Level/i), nu: col(/Miles New/i), re: col(/Miles Rebuilt/i) }
+        for (const r of body) {
+          const on = usDay(r[c.on])
+          if (!r[0] || !on) continue
+          const miles = (Number(r[c.nu]) || 0) + (Number(r[c.re]) || 0)
+          const kv = Math.max(0, ...(r[c.kv] ?? '').split(/[^\d.]+/).map(Number).filter((x) => x >= 34 && x <= 800))
+          out.built.push({ id: `TPIT ${r[0]}`, region: 'ERCOT', name: tidy(r[c.title], 160), owner: r[c.owner] || undefined, states: ['TX'], on, kv: kv || undefined, ends: [r[c.from], r[c.to]].map((x) => (x ?? '').trim()).filter((x) => /[a-z]{3}/i.test(x)), miles: miles > 0 ? Math.round(miles * 10) / 10 : undefined })
+        }
+      } else out.cancelled += n
       continue
     }
     const c = { title: col(/^Project Title/i), desc: col(/^Project Description/i), from: col(/from. Location/i), to: col(/to. Location/i), status: col(/^Transmission Status/i), owner: col(/^Transmission Owner \(/i), due: col(/^Projected In-Service/i), kv: col(/^Service Level/i), nu: col(/Miles New/i), re: col(/Miles Rebuilt/i), county: col(/^County Location for Sub/i), county2: col(/^County Location for End/i), tier: col(/^Planning Charter Tier/i) }
@@ -198,7 +233,7 @@ export function parseErcotProjects(sheets: { name: string; rows: string[][] }[])
 
 /** SPP's quarterly project tracking report: Appendix 1 (every upgrade) and Appendix 2 (how far the late ones have got). */
 export function parseSppProjects(one: string[][], two: string[][]): TxRead {
-  const out: TxRead = { projects: [], done: 0, cancelled: 0 }
+  const out: TxRead & { built: BuiltWork[] } = { projects: [], done: 0, cancelled: 0, built: [] }
   const building = new Set<string>()
   if (two.length) {
     const { body, col } = finder(two, /^NTC ID/i)
@@ -210,16 +245,19 @@ export function parseSppProjects(one: string[][], two: string[][]): TxRead {
   for (const r of body) {
     if (!r[c.uid]) continue
     const raw = r[c.status] ?? ''
-    if (/^(complete|in service)/i.test(raw)) {
-      out.done++
-      continue
-    }
+    const done = /^(complete|in service)/i.test(raw)
+    if (done) out.done++
     if (/withdrawn|cancel/i.test(raw)) {
       out.cancelled++
       continue
     }
     const miles = (Number(r[c.nu]) || 0) + (Number(r[c.re]) || 0)
     const kv = (r[c.kv] ?? '').split(/[^\d.]+/).map(Number).filter((n) => n >= 34 && n <= 800)
+    if (done) {
+      const on = usDay(r[c.due])
+      if (on && on <= new Date().toISOString().slice(0, 10)) out.built.push({ id: `SPP ${r[c.uid]}`, region: 'SPP', name: tidy(r[c.name] || r[c.group], 160), owner: r[c.owner] || undefined, states: statesIn(r[c.state]), on, kv: kv.length ? Math.max(...kv) : undefined, cost: dollars(r[c.cost]), ends: [r[c.from], r[c.to]].map((x) => (x ?? '').trim()).filter(Boolean), miles: miles > 0 ? Math.round(miles * 10) / 10 : undefined })
+      continue
+    }
     out.projects.push({
       id: `SPP ${r[c.uid]}`,
       region: 'SPP',

@@ -4,9 +4,9 @@
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { readRule } from '../../data/currents-read'
 import { useHot } from '../../data/currents-hot-state'
-import { loadAtlas, searchAtlas, type Atlas, type Facility } from '../../data/currents-atlas'
+import { searchAtlas, type Atlas, type Facility } from '../../data/currents-atlas'
 import { buildIndex, facilityRank, GROUP_SHORT, GROUPS, mapQuery, search, type Found, type Group, type To } from '../../data/currents-search'
-import { handoff, NO_TARIFFS, usePlanning, useProjects, useRates, useTariffs } from '../../data/planning-state'
+import { handoff, loadFullAtlas, NO_TARIFFS, usePlanning, useProjects, useRates, useTariffs } from '../../data/planning-state'
 import type { Post, Story } from '../../data/types'
 import { Block, Cols } from '../../components/Cols'
 import { PostRow } from '../../components/Social'
@@ -20,7 +20,7 @@ function useAtlas(on: boolean) {
   useEffect(() => {
     if (!on || s.atlas) return
     let alive = true
-    loadAtlas().then((atlas) => alive && set({ atlas, failed: false }), () => alive && set({ atlas: null, failed: true }))
+    loadFullAtlas().then((atlas) => alive && set({ atlas, failed: false }), () => alive && set({ atlas: null, failed: true }))
     return () => {
       alive = false
     }
