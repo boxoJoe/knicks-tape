@@ -3,8 +3,9 @@
 // load against the day-ahead and latest forecasts, hub prices day-ahead and
 // real-time, binding transmission constraints, generation and transmission
 // outages, the weather warnings in its footprint on a map, and its own event log.
-// Below: nuclear units below full power, and (with a key) the utilities outside the markets.
-import { Fragment, useMemo, useState, type ReactNode } from 'react'
+// The utilities outside the markets have their own half. Below either: the nuclear units of the
+// region being read, with every other region's behind a dropdown.
+import { Fragment, useState, type ReactNode } from 'react'
 import { constraintKey, ISOS, isoById, outageKey, trackPoints, type IsoId, type IsoSnapshot, type Reactor, type ZoneLoad } from '../../data/currents'
 import type { GridAsk } from '../../data/currents-search'
 import { handoff } from '../../data/planning-state'
@@ -712,9 +713,7 @@ function ReactorRows({ units }: { units: Reactor[] }) {
     <ul className="cur-reactors">
       {units.map((r) => (
         <li key={r.unit}>
-          <span>
-            {r.unit} {r.iso && <small>{isoById(r.iso)?.short}</small>}
-          </span>
+          <span>{r.unit}</span>
           <span className="cur-c-bar">
             <i style={{ width: `${r.power}%`, background: r.power === 0 ? '#ef4444' : r.power < 100 ? '#f59e0b' : '#22c55e' }} />
           </span>
@@ -725,13 +724,67 @@ function ReactorRows({ units }: { units: Reactor[] }) {
   )
 }
 
+type FleetRegion = IsoId | 'outside'
+const fleetOf = (units: Reactor[], region: FleetRegion) => units.filter((r) => (r.iso ?? 'outside') === region)
+const fleetName = (region: FleetRegion) => (region === 'outside' ? 'Outside the markets' : isoById(region)!.short)
+
+function FleetCount({ units }: { units: Reactor[] }) {
+  const full = units.filter((r) => r.power >= 100).length
+  const off = units.filter((r) => r.power === 0).length
+  return (
+    <p className="cur-sub">
+      <b>{full}</b> of {units.length} units at full power · <b>{units.length - full - off}</b> reduced · <b>{off}</b> offline
+    </p>
+  )
+}
+
+/** One region's units: the ones below full power, and the rest behind a dropdown. */
+function RegionFleet({ region, units }: { region: FleetRegion; units: Reactor[] }) {
+  const [open, setOpen] = useState(false)
+  const down = units.filter((r) => r.power < 100).sort((a, b) => a.power - b.power)
+  const full = units.filter((r) => r.power >= 100)
+  return (
+    <>
+      <h3 className="reg-h3">{fleetName(region)}</h3>
+      {units.length ? <FleetCount units={units} /> : <p className="empty sm">No nuclear units in this region.</p>}
+      {down.length > 0 && <ReactorRows units={down} />}
+      {full.length > 0 && (
+        <DropBar open={open} onToggle={() => setOpen(!open)}>
+          {open ? 'Hide' : 'Show'} the {full.length} {full.length === 1 ? 'unit' : 'units'} at full power
+        </DropBar>
+      )}
+      {open && <ReactorRows units={full} />}
+    </>
+  )
+}
+
+/** The nuclear units of the region being read, opening into every region's. */
+function NuclearFleet({ region, wide = false }: { region: FleetRegion; wide?: boolean }) {
+  const { cur } = useApp()
+  const [all, setAll] = useState(wide)
+  if (!cur.reactors.length) return <p className="empty sm">Waiting for the NRC’s daily report.</p>
+  const others = ([...ISOS.map((i) => i.id), 'outside'] as FleetRegion[]).filter((x) => x !== region && fleetOf(cur.reactors, x).length)
+  return (
+    <>
+      <RegionFleet key={region} region={region} units={fleetOf(cur.reactors, region)} />
+      <DropBar open={all} onToggle={() => setAll(!all)}>{all ? 'Hide the other regions' : 'Show all regions'}</DropBar>
+      {all && (
+        <>
+          <h3 className="reg-h3">All regions together</h3>
+          <FleetCount units={cur.reactors} />
+          {others.map((x) => (
+            <RegionFleet key={x} region={x} units={fleetOf(cur.reactors, x)} />
+          ))}
+        </>
+      )}
+    </>
+  )
+}
+
 export function Grid({ go }: { go: (r: string) => void }) {
   const app = useApp()
   const { cur } = app
   const pick = (ISOS.some((i) => i.id === app.isoPick) ? app.isoPick : 'PJM') as IsoId
-  const reactorsDown = useMemo(() => cur.reactors.filter((r) => r.power < 100).sort((a, b) => a.power - b.power), [cur.reactors])
-  const [fleet, setFleet] = useState(false)
-  const offline = reactorsDown.filter((r) => r.power === 0).length
   const [ask] = useState(() => {
     const g = handoff.grid
     delete handoff.grid
@@ -779,18 +832,7 @@ export function Grid({ go }: { go: (r: string) => void }) {
       )}
       <div id="cur-sec-nuclear" className="cur-sec">
       <Mod title="Nuclear fleet" note={cur.reactorDate ? `NRC daily status, ${fmtDay(cur.reactorDate + 'T12:00:00Z')}` : 'NRC daily status'}>
-        {cur.reactors.length ? (
-          <>
-            <p className="cur-sub">
-              <b>{cur.reactors.length - reactorsDown.length}</b> of {cur.reactors.length} units at full power · <b>{reactorsDown.length - offline}</b> reduced · <b>{offline}</b> offline
-            </p>
-            <ReactorRows units={reactorsDown} />
-            <DropBar open={fleet} onToggle={() => setFleet(!fleet)}>{fleet ? 'Hide the units at full power' : `Show the ${cur.reactors.length - reactorsDown.length} units at full power`}</DropBar>
-            {fleet && <ReactorRows units={cur.reactors.filter((r) => r.power >= 100)} />}
-          </>
-        ) : (
-          <p className="empty sm">Waiting for the NRC’s daily report.</p>
-        )}
+        <NuclearFleet region={area === 'outside' ? 'outside' : pick} wide={ask?.section === 'nuclear'} />
       </Mod>
       </div>
     </div>

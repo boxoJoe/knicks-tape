@@ -136,7 +136,6 @@ export const PLACE: Record<string, string> = { SERTP: 'Southeast (SERTP)', FRCC:
 
 export function Board({ value, pick, law, detail }: { value: string; pick: (id: string) => void; law: (id: string) => void; detail?: (id: string) => ReactNode }) {
   const cycles = useCycles()
-  const [far, setFar] = useState(false)
   const [box, w] = useWidth<HTMLDivElement>()
   const wide = w >= 520
   const side = wide ? 172 : 0
@@ -144,11 +143,11 @@ export function Board({ value, pick, law, detail }: { value: string; pick: (id: 
   const now = Date.now()
   const d0 = new Date(now)
   const t0 = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() - 1, 1, 5)
-  // twelve months ahead, or out to the last date the law sets
-  const t1 = far ? Math.max(endOf(LAW_BOARD.at(-1)!.d), now + 366 * DAY) + 28 * DAY : Date.UTC(d0.getUTCFullYear() + 1, d0.getUTCMonth() + 1, 1, 5)
+  // out to the last date the law sets, and never less than a year
+  const t1 = Math.max(endOf(LAW_BOARD.at(-1)!.d), now + 366 * DAY) + 28 * DAY
   const x = (t: number) => ((Math.min(t1, Math.max(t0, t)) - t0) / (t1 - t0)) * W
   const inside = (d: string) => startOf(d) >= t0 && startOf(d) < t1
-  const every = far ? (W < 480 ? 6 : 3) : W < 480 ? 2 : 1
+  const every = W < 480 ? 6 : 3
   const months: number[] = []
   for (let i = 0; ; i++) {
     const t = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() - 1 + i, 1, 5)
@@ -183,10 +182,6 @@ export function Board({ value, pick, law, detail }: { value: string; pick: (id: 
           <span><i className="di rto" />BAAJA: RTOs and regions act</span>
           <span><i className="today" />Today</span>
         </div>
-        <div className="cur-seg" role="group" aria-label="Time shown">
-          <button aria-pressed={!far} onClick={() => setFar(false)}>12 months</button>
-          <button aria-pressed={far} onClick={() => setFar(true)}>To {new Date(LAW_BOARD.at(-1)!.d).getUTCFullYear()}</button>
-        </div>
       </div>
       {axis}
       <div className="cur-pb-row law">
@@ -202,23 +197,19 @@ export function Board({ value, pick, law, detail }: { value: string; pick: (id: 
             return (
               <section key={who} aria-label={LAW_ACTORS[who]}>
                 <h4>{LAW_ACTORS[who]}</h4>
-                {placed.length ? (
-                  <div className="track" style={{ height: Math.max(...placed.map((p) => p.k + 1)) * 21 }}>
-                    {months.map((t) => <i key={t} className="grid" style={{ left: x(t) }} />)}
-                    <i className="now" style={{ left: x(now) }} />
-                    {placed.map(({ m, k, label }) => {
-                      const b = all.find((y) => y.id === m.key)!
-                      return (
-                        <button key={b.id} onClick={() => law(b.id)} className={label === 'before' ? 'lawpt back' : 'lawpt'} style={{ top: k * 21, ...(label === 'before' ? { right: W - m.a - 12 } : { left: m.a }) }} title={`${m.when}: ${b.t}`}>
-                          <i className={`di ${who}`} />
-                          {label && <em>{b.s}</em>}
-                        </button>
-                      )
-                    })}
-                  </div>
-                ) : (
-                  <button className="later" onClick={() => law(all[0].id)}><i className={`di ${who}`} />First planning deadline {dayText(all[0].d)}: {all[0].s}</button>
-                )}
+                <div className="track" style={{ height: Math.max(...placed.map((p) => p.k + 1)) * 21 }}>
+                  {months.map((t) => <i key={t} className="grid" style={{ left: x(t) }} />)}
+                  <i className="now" style={{ left: x(now) }} />
+                  {placed.map(({ m, k, label }) => {
+                    const b = all.find((y) => y.id === m.key)!
+                    return (
+                      <button key={b.id} onClick={() => law(b.id)} className={label === 'before' ? 'lawpt back' : 'lawpt'} style={{ top: k * 21, ...(label === 'before' ? { right: W - m.a - 12 } : { left: m.a }) }} title={`${m.when}: ${b.t}`}>
+                        <i className={`di ${who}`} />
+                        {label && <em>{b.s}</em>}
+                      </button>
+                    )
+                  })}
+                </div>
               </section>
             )
           })}
@@ -238,7 +229,7 @@ export function Board({ value, pick, law, detail }: { value: string; pick: (id: 
               }),
               ...order1920For(id).filter((f) => inside(f.d)).map((f): Mark => ({ key: f.d, a: x(startOf(f.d)) - 6, b: x(startOf(f.d)) + 6, t: 'Order 1920 filing', when: dayText(f.d), past: endOf(f.d) <= now, shape: 'sq' })),
             ]
-            const placed = lanes(marks, W, 4)
+            const placed = lanes(marks, W, 8)
             const h = Math.max(1, ...placed.map((p) => p.k + 1)) * 18 + 4
             const on = value === id
             const lead = st.on[0] ?? st.next
