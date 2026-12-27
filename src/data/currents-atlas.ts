@@ -51,6 +51,19 @@ interface Raw { release: string; ops: string[]; subs: RawSub[]; lines: RawLine[]
 export const shortName = (s: string) => s.replace(/\s*\b(electrical |electric |transmission |distribution )?(sub-?station|switch(ing)? ?(yard|station)|sub)\b\.?/gi, '').replace(/\s+/g, ' ').trim() || s
 export const kvText = (kv: number[]) => (kv.length ? `${kv.join('/')} kV` : 'voltage not recorded')
 
+/** A plant EIA lists and the map's index does not: EIA number, name, MW, fuel, owner, state, grid, longitude, latitude, first year. */
+export type MorePlant = [string, string, number, string, string, string, string, number, number, string]
+/** The index with EIA's missing plants added, and EIA's number put on the ones that had none (by map id). */
+export function withPlants(a: Atlas, more: MorePlant[] = [], numbers: Record<string, string> = {}): Atlas {
+  const own = a.plants.map((p) => (!p.eia && numbers[p.osm] ? { ...p, eia: numbers[p.osm] } : p))
+  return { ...a, plants: [...own, ...more.map((r, n): Plant => ({ kind: 'plant', i: own.length + n, eia: r[0], name: r[1], mw: r[2], fuel: r[3], owner: r[4], state: r[5], grid: r[6], at: [r[7], r[8]], since: r[9], osm: `eia:${r[0]}` }))] }
+}
+/** Whether two names open with the same telling word: "Millstone" and "Millstone Nuclear Power Station". */
+export function sameStart(x: string, y: string) {
+  const w = (s: string) => plain(s).split(' ').find((q) => q.length > 3 && !SKIP.has(q))
+  return !!w(x) && w(x) === w(y)
+}
+
 export function unpackAtlas(raw: Raw): Atlas {
   const op = (n: number) => raw.ops[n] ?? ''
   const subs = raw.subs.map((r, i): Sub => ({ kind: 'sub', i, name: r[0], kv: r[1], owner: op(r[2]), state: r[3], grid: r[4], at: [r[5], r[6]], type: r[7], osm: r[8] }))
@@ -113,6 +126,35 @@ export function decodeLine(s: string): LngLat[] {
   }
   return out
 }
+/** The rarer facts recorded on a line or substation, by its map id. */
+export interface LineDetail {
+  /** year in service, or first to last where its stretches differ */
+  since?: string
+  /** the share of its length, in percent, that carries a date, when not all of it does */
+  part?: number
+  /** wires per phase: "single", "double" */
+  bundle?: string
+  conductor?: string
+  cables?: string
+  dc?: 1
+  /** percent underground, when only some of it is */
+  under?: number
+  owner?: string
+  operators?: string[]
+  alt?: string
+  system?: string
+  checked?: string
+}
+export interface SubDetail { since?: string; rating?: string; ref?: string; place?: string; indoor?: 1; gas?: 1; checked?: string }
+export interface Details { lines: Record<string, LineDetail>; subs: Record<string, SubDetail> }
+let details: Promise<Details> | null = null
+/** Read when the first card opens (about 260 KB over the wire). */
+export function loadDetails(): Promise<Details> {
+  details ??= file<Details>('details.json')
+  details.catch(() => (details = null))
+  return details
+}
+
 /** Where a line runs. */
 export const routeOf = async (l: Line): Promise<LngLat[][]> => ((await routesOf(l.state))[l.i] ?? []).map(decodeLine)
 

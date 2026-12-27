@@ -4,16 +4,17 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { useEffect, useMemo, useState } from 'react'
 import { EMPTY_BAAJA, type BaajaData, type LawText } from './baaja'
-import type { Kind } from './currents-atlas'
+import { loadAtlas, withPlants, type Atlas, type Kind } from './currents-atlas'
 import type { GridAsk } from './currents-search'
 import { EMPTY_DOCS, type DocIndex } from './currents-docs'
 import { EMPTY_LOADS, type LoadsData } from './currents-loads'
 import { EMPTY_LOAD_TERMS, type LoadTerms } from './load-terms'
 import { EMPTY_LOAD_DATES, liveCycles, type LoadDates } from './load-dates'
+import { unpackFleet, type FleetFile, type FleetPlant, type MapFacts } from './currents-units'
 import { CYCLES } from './planning-cycles'
 import { EMPTY_RATES, type RatesData } from './currents-rates'
 import { EMPTY_TARIFFS, type TariffsData } from './currents-tariffs'
-import { EMPTY_PLANNING, unpackProjects, type PlacedProject, type PlanningData, type ProjectsFile } from './planning'
+import { EMPTY_PLANNING, type BuiltFile, unpackProjects, type PlacedProject, type PlanningData, type ProjectsFile } from './planning'
 
 const SITE = 'https://boxojoe.github.io/knicks-tape/'
 async function published<T>(name: string): Promise<T | null> {
@@ -71,6 +72,22 @@ const projects = shared<{ at: string; list: PlacedProject[] }>(async () => {
   const f = import.meta.env.DEV ? ((await import('./currents-projects.json')).default as unknown as ProjectsFile) : await published<ProjectsFile>('currents-projects.json')
   return f?.rows?.length ? { at: f.updatedAt, list: unpackProjects(f) } : null
 })
+const built = shared<BuiltFile>(async () => (import.meta.env.DEV ? ((await import('./currents-built.json')).default as unknown as BuiltFile) : published<BuiltFile>('currents-built.json')))
+const mapFacts = shared<MapFacts>(async () => (import.meta.env.DEV ? ((await import('./currents-mapfacts.json')).default as unknown as MapFacts) : published<MapFacts>('currents-mapfacts.json')))
+/** The map's index with EIA's list filling its gaps; the index alone when that list does not load. */
+export async function loadFullAtlas(): Promise<Atlas> {
+  const [a, m] = await Promise.all([loadAtlas(), mapFacts().catch(() => null)])
+  full ??= m?.more ? withPlants(a, m.more, m.numbers) : null
+  return full ?? a
+}
+let full: Atlas | null = null
+export interface Fleet { month: string; url: string; plants: FleetPlant[]; byId: Map<string, FleetPlant>; output: Record<string, Record<string, number>> }
+const fleet = shared<Fleet>(async () => {
+  const f = import.meta.env.DEV ? ((await import('./currents-fleet.json')).default as unknown as FleetFile) : await published<FleetFile>('currents-fleet.json')
+  if (!f?.plants?.length) return null
+  const plants = unpackFleet(f)
+  return { month: f.month, url: f.url, plants, byId: new Map(plants.map((p) => [p.id, p])), output: f.output ?? {} }
+})
 
 function useShared<T>(get: () => Promise<T | null>, on = true): { data: T | null; failed: boolean } {
   const [s, set] = useState<{ data: T | null; failed: boolean }>({ data: null, failed: false })
@@ -84,6 +101,11 @@ function useShared<T>(get: () => Promise<T | null>, on = true): { data: T | null
   }, [get, on])
   return s
 }
+/** Finished transmission work, by the substations it was placed at. */
+export const useBuilt = (on = true) => useShared(built, on)
+export const useMapFacts = (on = true) => useShared(mapFacts, on)
+/** EIA's list of every generating unit (about 1.2 MB over the wire, so only when a card or layer needs it). */
+export const useFleet = (on = true) => useShared(fleet, on)
 export const usePlanning = () => useShared(planning).data ?? EMPTY_PLANNING
 export const useRates = () => useShared(rates).data ?? EMPTY_RATES
 /** Transmission rates by utility and region, `failed` when the file could not be read. */

@@ -8,13 +8,14 @@ import type { GeoJSONSource, Map as MlMap, Marker, StyleSpecification } from 'ma
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { ISOS, isoById, PLANNING_REGIONS, type IsoId } from '../../data/currents'
 import geo from '../../data/currents-geo.json'
-import { lineBetween, lineNear, loadAtlas, nearest, plain, placeName, routeOf, shortName, type Atlas, type Facility, type LngLat } from '../../data/currents-atlas'
+import { lineBetween, lineNear, nearest, plain, placeName, routeOf, sameStart, shortName, type Atlas, type Facility, type LngLat } from '../../data/currents-atlas'
 import { priceColor, pricePoint, reactorSite, STATE_CENTER, STRESS_COLOR, STRESS_WORD } from '../../data/currents-grid'
 import { useApp } from '../../state'
-import { handoff } from '../../data/planning-state'
+import { handoff, loadFullAtlas } from '../../data/planning-state'
 import { ExtLink } from '../register/parts'
 import { Diagnosis, StressBadge, useDiagnosis } from './Diagnosis'
-import { FacilityCard, kindOf, MapSearch, titleOf, type LiveItem } from './Facility'
+import { FacilityCard, FUEL_COLOR, kindOf, MapSearch, titleOf, type LiveItem } from './Facility'
+import { ComingPlants } from './ComingPlants'
 import { PlannedLayer } from './PlannedLayer'
 import { fmtClock, fmtDay, fmtGW, fmtPrice, fmtShadow, nowValue, valueAt } from './parts'
 
@@ -143,12 +144,22 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
   const col = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let alive = true
-    loadAtlas().then((a) => alive && setAtlas(a), () => alive && setAtlasFailed(true))
+    loadFullAtlas().then((a) => alive && setAtlas(a), () => alive && setAtlasFailed(true))
     return () => {
       alive = false
     }
   }, [])
   const [limitsOn, setLimitsOn] = useState(true)
+  // widescreen: the map takes the whole window, its controls float on it, and a card opens beside it (or beneath, upright)
+  const [wide, setWide] = useState(false)
+  const [side, setSide] = useState(false)
+  const [keyOn, setKeyOn] = useState(false)
+  useEffect(() => {
+    if (!wide) return
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && !(e.target instanceof HTMLInputElement) && setWide(false)
+    document.addEventListener('keydown', esc)
+    return () => document.removeEventListener('keydown', esc)
+  }, [wide])
   const picked = useRef<Facility | null>(null)
   const drawn = useRef<unknown[]>([])
   const focusRef = useRef(focus)
@@ -202,7 +213,7 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
       })
       // one tap handler with a finger-sized target: limits first, then plants, substations and lines
       map.on('click', (e) => {
-        const layers = ['limits-pt', 'limits-line', 'limits-planned-pt', 'limits-planned-line', 'oim-plant', 'oim-sub', 'oim-line'].filter((id) => map!.getLayer(id))
+        const layers = ['limits-pt', 'limits-line', 'limits-coming', 'limits-planned-pt', 'limits-planned-line', 'oim-plant', 'oim-sub', 'oim-line'].filter((id) => map!.getLayer(id))
         if (!layers.length) return
         const box: [[number, number], [number, number]] = [[e.point.x - 9, e.point.y - 9], [e.point.x + 9, e.point.y + 9]]
         const found = map!.queryRenderedFeatures(box, { layers })
@@ -225,7 +236,7 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
           return
         }
         const near = nearest<Facility>(kind === 'sub' ? a.subs : a.plants, at, reach + 1.5, 6)
-        const same = near.find((x) => p.name && plain(x.x.name) === plain(String(p.name))) ?? (p.name ? undefined : near.find((x) => x.d < reach))
+        const same = near.find((x) => p.name && plain(x.x.name) === plain(String(p.name))) ?? (p.name ? near.find((x) => x.x.osm.startsWith('eia:') && sameStart(x.x.name, String(p.name))) : near.find((x) => x.d < reach))
         if (same) open(same.x, false)
         else fallback()
       })
@@ -272,6 +283,12 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  /** Moves the map once the page has laid itself out: in widescreen a card opening beside it changes its size. */
+  const settled = (move: (m: MlMap) => void) =>
+    setTimeout(() => {
+      mapRef.current?.resize()
+      if (mapRef.current) move(mapRef.current)
+    }, 60)
   /** Show a facility: draw it, open its card and, when it came from a list, go to it. */
   function open(f: Facility, fly = true) {
     setHit(null)
@@ -283,7 +300,7 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
     drawn.current = f.kind === 'line' ? ends : [point(f.at, true)]
     draw(drawn.current)
     if (f.kind !== 'line') {
-      if (fly) map?.flyTo({ center: f.at, zoom: Math.max(map.getZoom(), 11), duration: 900 })
+      if (fly) settled((m) => m.flyTo({ center: f.at, zoom: Math.max(m.getZoom(), 11), duration: 900 }))
     } else
       routeOf(f).then((parts) => {
         if (picked.current !== f) return
@@ -292,7 +309,7 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
         const all = parts.flat()
         if (!fly || !all.length) return
         const [x, y] = [all.map((c) => c[0]), all.map((c) => c[1])]
-        map?.fitBounds([[Math.min(...x), Math.min(...y)], [Math.max(...x), Math.max(...y)]], { padding: 46, duration: 900, maxZoom: 12 })
+        settled((m) => m.fitBounds([[Math.min(...x), Math.min(...y)], [Math.max(...x), Math.max(...y)]], { padding: 46, duration: 900, maxZoom: 12 }))
       }, () => {})
     picked.current = f
     // side by side, the card starts from its top; stacked, the search box and map stay in view with the card beneath
@@ -340,6 +357,13 @@ export default function GridMapScreen({ go }: { go: (r: string) => void }) {
   const home = () => {
     setFocus(null)
     mapRef.current?.fitBounds([[-124.8, 24.5], [-66.9, 49.4]], { padding: 14, duration: 600 })
+  }
+
+  const widen = () => {
+    setWide(!wide)
+    setSide(false)
+    // showing the whole country: show it at the new size; closer in, stay on the same spot
+    if (mapRef.current && mapRef.current.getZoom() < 4.6 && !focus) settled((m) => m.fitBounds([[-124.8, 24.5], [-66.9, 49.4]], { padding: 14, duration: 500 }))
   }
 
   // ----- footprints -----
@@ -478,7 +502,7 @@ const daTxt = p.da !== undefined && Number.isFinite(p.da) ? `<em>DA ${fmtPrice(p
         : [{ l: 'under', c: missColor(-5) }, { l: 'on forecast', c: missColor(0) }, { l: '+2%', c: missColor(2) }, { l: '+4%', c: missColor(5) }, { l: '+8%', c: missColor(9) }]
 
   return (
-    <div className={`screen cur-mapscreen${facility && atlas ? ' reading' : ''}`}>
+    <div className={`screen cur-mapscreen${facility && atlas ? ' reading' : ''}${wide ? ' wide' : ''}${wide && (side || (facility && atlas)) ? ' beside' : ''}`}>
       <div className="cur-mapcol" ref={col}>
         <MapSearch atlas={atlas} failed={atlasFailed} near={() => { const m = mapRef.current; return m && m.getZoom() > 5 ? [m.getCenter().lng, m.getCenter().lat] : undefined }} onPick={(f) => open(f)} />
         <div className="cur-maptools">
@@ -494,6 +518,11 @@ const daTxt = p.da !== undefined && Number.isFinite(p.da) ? `<em>DA ${fmtPrice(p
             <button className={limitsOn ? 'chip on' : 'chip'} aria-pressed={limitsOn} onClick={() => setLimitsOn(!limitsOn)}>
               Constraints &amp; outages
             </button>
+            {wide && !facility && (
+              <button className={side ? 'chip on' : 'chip'} aria-pressed={side} onClick={() => setSide(!side)}>
+                {iso ? `${isoById(iso)!.short} now` : region ? region.id : 'Where the stress is'}
+              </button>
+            )}
             {focus && (
               <button className="chip" onClick={home}>
                 ← Whole country
@@ -503,6 +532,28 @@ const daTxt = p.da !== undefined && Number.isFinite(p.da) ? `<em>DA ${fmtPrice(p
         </div>
         <div className="cur-mapbox" data-z="far">
           <div ref={box} className="cur-maplibre" />
+          <div className="cur-mapbtns">
+            <button onClick={widen} aria-pressed={wide} aria-label={wide ? 'Leave widescreen' : 'Widescreen'} title={wide ? 'Leave widescreen' : 'Widescreen'}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">{wide ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}</svg>
+            </button>
+            <button onClick={() => setKeyOn(!keyOn)} aria-pressed={keyOn} className="txt">Key</button>
+          </div>
+          {keyOn && (
+            <div className="cur-mapkey">
+              <b>Lines, kV</b>
+              {VOLT.slice(3).reverse().map(([v, c], n, a) => (
+                <span key={v}><i className="ln" style={{ background: c }} />{n ? `${v} to ${a[n - 1][0]}` : `${v} and up`}</span>
+              ))}
+              <b>Plants</b>
+              {Object.entries(FUEL_COLOR).filter(([k]) => k !== 'oil').map(([k, c]) => (
+                <span key={k}><i style={{ background: c }} />{k === 'gas' ? 'Gas and oil' : k[0].toUpperCase() + k.slice(1)}</span>
+              ))}
+              <span><i style={{ background: '#84cc16' }} />Other</span>
+              <b>Now</b>
+              <span><i className="ln" style={{ background: '#ef4444' }} />Constraint</span>
+              <span><i className="ln" style={{ background: '#f59e0b' }} />Outage</span>
+            </div>
+          )}
           <div className="cur-maplegend">
             {legend.map((x) => (
               <span key={x.l}>
@@ -535,7 +586,10 @@ const daTxt = p.da !== undefined && Number.isFinite(p.da) ? `<em>DA ${fmtPrice(p
             </div>
           )}
         </div>
-        <PlannedLayer map={mapRef} ready={ready} onHit={setHit} go={go} />
+        <div className="cur-coming">
+          <PlannedLayer map={mapRef} ready={ready} onHit={setHit} go={go} />
+          <ComingPlants map={mapRef} ready={ready} />
+        </div>
         <p className="cur-note">
           {base === 'bare' ? 'The street map did not load here, so only the grid layers are drawn. ' : ''}
           Search any substation, line or plant by name, or zoom in for prices (real-time and day-ahead), lines, substations and plants, and tap any of them for what is on file. Constraints (red) and transmission outages (amber) are drawn at the substations in their names{limitsOn && atlas ? `: ${placed.filter((x) => x.kind === 'c').length} constraints, ${placed.filter((x) => x.kind === 'o').length} outages placed now` : ''}. Footprints are approximate. Base map: OpenFreeMap and OpenStreetMap. Network: Open Infrastructure Map. Updated {cur.updatedAt ? fmtClock(cur.updatedAt) : '—'}.

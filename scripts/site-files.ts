@@ -59,6 +59,9 @@ export const SITE_FILES: SiteFile[] = [
   { site: 'currents-tariffs.json', local: 'src/data/currents-tariffs.json', seed: true, optional: true },
   { site: 'currents-planning.json', local: 'src/data/currents-planning.json', seed: true, optional: true },
   { site: 'currents-projects.json', local: 'src/data/currents-projects.json', seed: true, optional: true },
+  { site: 'currents-built.json', local: 'src/data/currents-built.json', seed: true, optional: true },
+  { site: 'currents-mapfacts.json', local: 'src/data/currents-mapfacts.json', seed: true, optional: true },
+  { site: 'currents-fleet.json', local: 'src/data/currents-fleet.json', seed: true, optional: true },
   { site: 'currents-more.json', local: 'src/data/currents-more.json', optional: true },
   // The Byte
   { site: 'byte-data.json', local: 'src/data/byte-snapshot.json', seed: true },

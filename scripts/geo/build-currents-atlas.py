@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Builds Currents' grid atlas: every named US substation, transmission line and power plant, searchable by name.
 
-Writes public/currents-atlas/index.json (names, voltages, owners, where, which line ends where) and one
-lines-<STATE>.json per state (each line's route). The files are kept in the repo, so the website needs
+Writes public/currents-atlas/index.json (names, voltages, owners, where, which line ends where), one
+lines-<STATE>.json per state (each line's route), and details.json (the rarer facts on record: year in
+service, conductor, bundle, ratings), which the map reads only when a card is opened. The files are kept in the repo, so the website needs
 nothing else; run this by hand, a few times a year, to pick up new construction.
 
   pip install pyarrow shapely requests
@@ -264,7 +265,7 @@ def build(work, states_path):
         elif len(own) == 1 and len(stops(ws)) <= 2: by_name[next(iter(own))].append(ws)
         else:
             # several named lines share towers, or a web of taps: list each name, then the unnamed stretches
-            for n in own: by_name[n].append([w for w in ws if n in called(w)])
+            for n in sorted(own): by_name[n].append([w for w in ws if n in called(w)])
             rest = collections.defaultdict(list)
             for w in ws:
                 if not called(w): rest[tight_of[w]].append(w)
@@ -288,6 +289,17 @@ def build(work, states_path):
             op_ix[s] = len(ops); ops.append(s)
         return op_ix[s]
 
+    details = {'lines': {}, 'subs': {}}
+
+    def since(tgs):
+        """The dates on record, oldest to newest: '1977', or '1977-2015' where stretches differ."""
+        y = sorted({m[0] for x in tgs for m in [re.match(r'(1[89]|20)\d\d', x.get('start_date') or '')] if m})
+        return '' if not y else y[0] if y[0] == y[-1] else f'{y[0]}-{y[-1]}'
+
+    def extra(into, key, **facts):
+        facts = {k: v for k, v in facts.items() if v}
+        if facts: into[key] = facts
+
     in_us = [i for i in range(len(sub)) if s_state[i]]
     sub_no, S_ = {}, []
     order = sorted((i for i in in_us if names[sub[i]]), key=lambda i: names[sub[i]].lower())
@@ -295,6 +307,7 @@ def build(work, states_path):
     for i in order:
         tg = tags[sub[i]]
         sub_no[i] = len(S_)
+        extra(details['subs'], osm[sub[i]], since=since([tg]), rating=tidy(tg.get('rating'))[:40], ref=tidy(tg.get('ref'))[:30], place=', '.join(x for x in (tidy(tg.get('addr:city')), tidy(tg.get('addr:county'))) if x), indoor=int(tg.get('location') == 'indoor') or '', gas=int(tg.get('gas_insulated') == 'yes') or '', checked=since([{'start_date': tg.get('check_date')}]))
         S_.append([names[sub[i]], volts(tg.get('voltage'))[:4], op(tg.get('operator') or tg.get('owner')), s_state[i], s_reg[i], round(s_pt[i].x, 4), round(s_pt[i].y, 4), SK.get(tg.get('substation', ''), ''), osm[sub[i]]])
 
     L_, routes = [], collections.defaultdict(dict)
@@ -318,6 +331,14 @@ def build(work, states_path):
         circuits = max([int(x['circuits']) for x in tg if str(x.get('circuits', '')).isdigit()] or [0])
         under = all(kind[way[w][0]] == 'cable' for w in ws)
         k = len(L_)
+        by_len = collections.Counter()
+        for w, x in zip(ws, tg): by_len[x.get('start_date', '')[:4]] += shapely.length(geom[way[w][0]])
+        total = sum(by_len.values()) or 1
+        dated = 1 - by_len[''] / total
+        ug = sum(shapely.length(geom[way[w][0]]) for w, x in zip(ws, tg) if kind[way[w][0]] == 'cable') / total
+        volt = max((x.get('frequency', '') for x in tg), key=lambda f: f == '0')
+        operators = [v for v, _ in collections.Counter(tidy(x.get('operator')) for x in tg if x.get('operator')).most_common(3)]
+        extra(details['lines'], osm[way[ws[0]][0]], since=since(tg), part=round(dated * 100) if 0 < dated < 0.9 else '', bundle=most('wires')[:20], conductor=', '.join(sorted({tidy(x['conductor'])[:40] for x in tg if x.get('conductor')})[:3]), cables=most('cables')[:12], dc=int(volt == '0') or '', under=round(ug * 100) if 0.01 < ug < 0.99 else '', owner=tidy(most('owner'))[:60], operators=operators if len(operators) > 1 else '', alt=tidy(most('alt_name'))[:80], system=most('transmission_system')[:20], checked=since([{'start_date': x.get('check_date')} for x in tg]))
         L_.append([own, ref, at, kv[:3], op(most('operator') or most('owner')), state, reg, round(length, 1), round(mid.x, 3), round(mid.y, 3), circuits, int(under), osm[way[ws[0]][0]]])
         simple = shapely.simplify(g, 0.0006)
         parts = [encode(shapely.get_coordinates(p)) for p in shapely.get_parts(simple)]
@@ -336,6 +357,10 @@ def build(work, states_path):
     for f in os.listdir(OUT): os.remove(os.path.join(OUT, f))
     dump = lambda name, v: json.dump(v, open(os.path.join(OUT, name), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     dump('index.json', {'release': open(os.path.join(work, 'release.txt')).read().strip(), 'ops': ops, 'subs': S_, 'lines': L_, 'plants': P_})
+    # two lines that begin with the same piece can't be told apart by it: say nothing about either
+    for key, n in collections.Counter(l[12] for l in L_).items():
+        if n > 1: details['lines'].pop(key, None)
+    dump('details.json', details)
     for s, v in routes.items(): dump(f'lines-{s}.json', v)
     print(len(S_), 'substations,', len(L_), 'lines,', len(P_), 'plants')
 
