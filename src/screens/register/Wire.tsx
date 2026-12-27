@@ -38,8 +38,10 @@ export function useWire(f: F = 'all', limit = 250, source = '') {
   const stories = useRegisterFeed()
   const posts = useRegisterPosts()
   const [opinion] = useWireOpinion()
+  // Technology outlets go quiet over weekends and holidays; a day and a half would drop them from The Byte's wire.
+  const hours = useApp().brand === 'byte' && f !== 'breaking' ? 7 * 24 : 36
   return useMemo(() => {
-    const cutoff = Date.now() - 36 * 3600e3
+    const cutoff = Date.now() - hours * 3600e3
     const breaking = /\bbreaking\b|just in|developing|live updates/i
     const everything: Item[] = [
       // Congress.gov's feed is on the Congress tab; it crowds the wire.
@@ -58,7 +60,7 @@ export function useWire(f: F = 'all', limit = 250, source = '') {
     if (source) list = list.filter((i) => from(i) === source)
     const items = list.sort((a, b) => b.t.localeCompare(a.t)).slice(0, limit)
     return { items, sources, total: list.length }
-  }, [stories, posts, opinion, f, limit, source])
+  }, [stories, posts, opinion, f, limit, source, hours])
 }
 
 /** The wire's rows: an hour heading, then time, outlet and headline (or the post; `full` shows all of it). */
@@ -164,7 +166,7 @@ export function Wire({ open, activeId, wide }: { open: (s: Story) => void; activ
       <div className="wire-two">
         <div className="wire-main">
           <WireList items={items} open={open} activeId={activeId} full={f === 'posts' || !!source} />
-          {!items.length && <p className="empty">{source ? `Nothing from ${source} here${f === 'posts' ? '' : ' in the last day and a half'}.` : 'Nothing on the wire yet.'}</p>}
+          {!items.length && <p className="empty">{source ? `Nothing from ${source} here${f === 'posts' ? '' : brand === 'byte' && f !== 'breaking' ? ' in the last week' : ' in the last day and a half'}.` : 'Nothing on the wire yet.'}</p>}
           {total > items.length && (
             <button className="crowd-more" onClick={() => setShown((n) => n + PAGE)}>
               Show {Math.min(PAGE, total - items.length)} more
