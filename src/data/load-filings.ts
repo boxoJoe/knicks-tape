@@ -3,7 +3,7 @@
 // opened the docket (and FERC's newest order in it, for the cases FERC started). Nothing here says
 // where a case stands: its status, deadlines and counts come from currents-loads.json, so a summary
 // stays true when FERC acts. A case the build finds later has no entry and shows the filing's words.
-export const FILINGS_READ = '2026-12-25'
+export const FILINGS_READ = '2026-12-27'
 
 export interface FilingSummary {
   what: string

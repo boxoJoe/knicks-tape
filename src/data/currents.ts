@@ -330,8 +330,8 @@ export interface DocketInfo {
   note: string
   tags: string[]
 }
-/** When the notes below were written. They change only by hand. */
-export const DOCKETS_READ = '2026-12-20'
+/** When the notes below were last checked. They change only by hand. */
+export const DOCKETS_READ = '2026-12-27'
 export const DOCKETS: DocketInfo[] = [
   { docket: 'RM26-4', title: 'Interconnection of large loads', note: 'The rulemaking DOE asked FERC to open in October 2025. In June 2026 FERC answered with show-cause orders to PJM, MISO, SPP, CAISO, ISO-NE and NYISO and kept this docket open; the operators filed responses in November 2026.', tags: ['large loads', 'data centers'] },
   { docket: 'ER27-531', title: 'PJM large-load tariff and Fast Energization', note: 'PJM tariff changes for large loads after the show-cause order. The comment deadline is Jan 15, 2027.', tags: ['PJM', 'large loads'] },

@@ -55,6 +55,7 @@ export const CYCLES: Cycle[] = [
   {
     region: 'PJM',
     name: '2026 RTEP, Window 1',
+    read: '2026-12-27',
     sources: [{ t: 'PJM: 2026 RTEP Window 1 update, Dec 21, 2026', u: 'https://www.pjm.com/-/media/DotCom/committees-groups/committees/teac/2026/20261221/20261221-item-01---2026-rtep-window-1-update.pdf' }],
     steps: [
       { from: '2026-03', to: '2026-06', t: 'Baseline studies', k: 'study' },
@@ -84,12 +85,13 @@ export const CYCLES: Cycle[] = [
   {
     region: 'SPP',
     name: '2027 ITP',
+    read: '2026-12-27',
     sources: [
       { t: 'SPP: 2027 ITP scope, table 7.1', u: 'https://www.spp.org/documents/75714/2027%20itp%20sunset%20&%20rtoe%20cpp%20transition%20assessment%20scope%20v1.0.pdf' },
-      { t: 'RTO Insider: 2026 ITP approved, Nov 19, 2026', u: 'https://www.rtoinsider.com/151794-spp-board-members-approve-itp/' },
+      { t: 'Public Power: 2026 ITP approved, Nov 19, 2026', u: 'https://www.publicpower.org/periodical/article/spp-board-approves-2026-integrated-transmission-plan' },
     ],
     steps: [
-      { from: '2026-11', t: '2026 ITP approved, $23.7 billion', k: 'decide', u: 'https://www.rtoinsider.com/151794-spp-board-members-approve-itp/' },
+      { from: '2026-11-17', t: '2026 ITP approved, $23.7 billion', k: 'decide', u: 'https://www.publicpower.org/periodical/article/spp-board-approves-2026-integrated-transmission-plan' },
       { from: '2026-10', to: '2027-02', t: 'Needs assessment', k: 'study' },
       { from: '2027-02', to: '2027-03', t: 'Project proposal window', k: 'input', key: true },
       { from: '2027-02', to: '2027-05', t: 'Solutions tested and grouped', k: 'study' },
@@ -116,6 +118,7 @@ export const CYCLES: Cycle[] = [
   {
     region: 'NYISO',
     name: '2027-2036 Comprehensive Reliability Plan',
+    read: '2026-12-27',
     sources: [
       { t: 'NYISO: 2026 Reliability Needs Assessment', u: 'https://www.nyiso.com/documents/20142/2248793/2026RNA-Report-Final.pdf' },
       { t: 'NYISO: projected schedule, Jul 16, 2026', u: 'https://www.nyiso.com/documents/20142/58534496/RPP_Reform_ESPWG_071626.pdf' },
@@ -132,6 +135,7 @@ export const CYCLES: Cycle[] = [
   {
     region: 'ISONE',
     name: 'Regional studies and the 2025 longer-term solicitation',
+    read: '2026-12-27',
     sources: [{ t: 'ISO-NE: planning needs and solutions, Dec 11, 2026', u: 'https://www.iso-ne.com/static-assets/documents/100042/2026-12-11_a2.2_iso-ne_regional_planning_needs_and_solutions.pdf' }],
     steps: [
       { from: '2026-09', t: 'Longer-term project selected', k: 'decide', note: 'The project, called TIDE, was picked from the 2025 request for proposals.' },
@@ -144,7 +148,7 @@ export const CYCLES: Cycle[] = [
   {
     region: 'ERCOT',
     name: 'Batch Zero in place of the 2026 regional plan',
-    read: '2026-12-24',
+    read: '2026-12-27',
     lead: 'Texas regulators excused ERCOT from its usual yearly Regional Transmission Plan on June 18, 2026. The Batch Zero study of large loads will produce the next transmission plan instead, and a new yearly process is being written to follow it. Projects that large loads do not drive are still reviewed one at a time.',
     sources: [
       { t: 'ERCOT: constraints and needs report, Dec 21, 2026', u: ERCOT_NEEDS },
@@ -177,6 +181,7 @@ export const CYCLES: Cycle[] = [
   {
     region: 'SERTP',
     name: '2027 cycle',
+    read: '2026-12-27',
     sources: [{ t: 'SERTP: fourth quarter meeting, Dec 2026', u: 'https://www.southeasternrtp.com/docs/general/2026/2026_SERTP_4th_Qtr_Presentation.pdf' }],
     steps: [
       { from: '2026-12', t: '2026 plan presented', k: 'decide' },
@@ -191,6 +196,7 @@ export const CYCLES: Cycle[] = [
   {
     region: 'FRCC',
     name: '2027-2028 regional process',
+    read: '2026-12-27',
     sources: [
       { t: 'FPL tariff, Attachment K, filed Jun 12, 2026 (ER26-2798)', u: 'https://elibrary.ferc.gov/eLibrary/filelist?accession_number=20260612-5041' },
     ],
@@ -206,6 +212,7 @@ export const CYCLES: Cycle[] = [
   {
     region: 'NorthernGrid',
     name: '2026-2027 Regional Plan',
+    read: '2026-12-27',
     sources: [{ t: 'NorthernGrid: 2026-2027 study scope', u: 'https://www.northerngrid.net/private-media/documents/NG_Study_Scope_2026_2027_yAcCvCa.pdf' }],
     steps: [
       { from: '2026-03-31', t: 'Member data due', k: 'input' },
@@ -220,6 +227,7 @@ export const CYCLES: Cycle[] = [
   {
     region: 'WestConnect',
     name: '2026-27 cycle',
+    read: '2026-12-27',
     sources: [{ t: 'WestConnect: interregional meeting, Mar 26, 2026', u: 'https://www.caiso.com/documents/presentation-westconnect-annual-interregional-coordination-meeting-mar-26-2026.pdf' }],
     steps: [
       { from: '2026-03-18', t: 'Study plan approved', k: 'decide' },
@@ -287,7 +295,7 @@ export const BAAJA: LawDate[] = [
   { id: 'queues', d: '2027-12-03', topic: 'connect', by: 'ferc', duty: 'FERC opens the rulemaking. Transmission providers have nothing due on this date.', t: 'FERC opens a rule on faster interconnection studies', s: 'Queue automation', who: 'FERC', what: 'The proposal has to get transmission providers using automation and AI to study generator requests.', then: 'FERC has to return to it at least every four years.', sec: 'Sec. 2110', scope: 'nation' },
   { id: 'data', d: '2027-12-03', topic: 'connect', by: 'ferc', duty: 'FERC issues the rule or order, and publishes the study standard with DOE.', t: 'Grid data opened to developers', s: 'Grid data rule', who: 'FERC, with DOE', what: 'At least one rule or order on sharing grid data, and a published standard for running interconnection studies automatically.', has: ['Requested grid data comes within 15 days unless FERC sets another limit', 'Complaints decided within 60 days when FERC finds a violation'], sec: 'Sec. 2111', scope: 'nation' },
   { id: 'gets', d: '2027-12-03', topic: 'market', by: 'ferc', duty: 'FERC issues the rule or order. Utilities then evaluate their systems on the schedule it sets.', t: 'Rule on grid-enhancing technology', s: 'Grid technology rule', who: 'FERC', what: 'Utilities have to check their systems for places where better wire and controls pay for themselves.', has: ['Where benefits beat costs, the utility has to install them', 'Decisions are reported to FERC', 'FERC sets a penalty for utilities that do not'], sec: 'Sec. 2109', scope: 'nation' },
-  { id: 'pricing-final', d: '2028-03-02', topic: 'cost', by: 'ferc', duty: 'FERC issues the final rule. Utilities then set or revise their rates.', t: 'Final data center transmission rate rule', s: 'Final rate rule', who: 'FERC', what: 'Due one year after FERC proposes it. This date assumes the proposal comes on its last day.', sec: 'Sec. 2107', scope: 'nation', soft: true },
+  { id: 'pricing-final', d: '2028-03-03', topic: 'cost', by: 'ferc', duty: 'FERC issues the final rule. Utilities then set or revise their rates.', t: 'Final data center transmission rate rule', s: 'Final rate rule', who: 'FERC', what: 'Due one year after FERC proposes it. This date assumes the proposal comes on its last day.', sec: 'Sec. 2107', scope: 'nation', soft: true },
   { id: 'combined', d: '2028-06-03', topic: 'plan', by: 'ferc', duty: 'FERC issues the rule. RTOs then file their combined process by December 3, 2028.', t: 'One process for plans and hookups', s: 'Combined process rule', who: 'FERC', what: 'A rule making RTOs combine generator interconnection with regional planning.', has: ['Looks 20 years out at demand and generation', 'Publishes places to connect, with a fixed fee per megawatt set in advance', 'One decision point, nonrefundable security and penalties for dropping out late'], sec: 'Sec. 2106', scope: 'operator', next: 'file', board: true },
   { id: 'permits', d: '2028-06-03', topic: 'permit', by: 'other', duty: 'The federal agencies update their rules and agreements.', t: 'Rules for one federal lead on line permits', s: 'Lead agency rules', who: 'Federal agencies', what: 'The deadline to update the rules and agreements for coordinating federal permits on transmission lines. FERC leads for lines it permits, Interior for lines on its offshore leases.', sec: 'Sec. 2101', scope: 'nation' },
   { id: 'btm-law', d: '2028-06-03', topic: 'market', by: 'rto', duty: 'RTOs’ market rules have to comply from this date.', t: 'Old behind-the-meter limits become unlawful', s: 'Old limits end', who: 'RTOs with FERC markets', what: 'From this date, market rules that shut out qualifying customer-sited power are treated as unjust and unreasonable.', sec: 'Sec. 2108', scope: 'operator' },

@@ -677,7 +677,7 @@ function DocketBody({ x, all, open, go }: { x: LoadDocket; all: LiveItem[]; open
         <button className={mine ? 'cur-follow on' : 'cur-follow'} aria-pressed={mine} onClick={() => toggleDocket(x.docket)}>{mine ? 'Following' : 'Follow docket'}</button>
         <button className="cur-follow" onClick={() => { handoff.ferc = x.docket; go('cur-dockets') }}>Open in FERC dockets</button>
       </div>
-      <p className="cur-note">{LOAD_FILINGS[x.docket] && `${byHand(FILINGS_READ, 'Summary written')}. `}Status, deadlines and counts are read from FERC’s eLibrary.</p>
+      <p className="cur-note">{LOAD_FILINGS[x.docket] && `${byHand(FILINGS_READ, 'Summary checked')}. `}Status, deadlines and counts are read from FERC’s eLibrary.</p>
     </>
   )
 }
